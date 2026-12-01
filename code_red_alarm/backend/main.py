@@ -869,14 +869,16 @@ async def dismiss_active_alarm(req: DismissRequest):
 
 
 async def _end_ring():
-    """Clear the ringing state and ask the speaker helper to stop and restore the volume."""
+    """Clear the ringing state and ask the speaker helper to stop and restore the volume. The stop names the alarm,
+    so if it arrives after the next alarm has already started, the helper ignores it."""
+    ending_id = (ring_state.alarm or {}).get("id")
     ring_state.is_ringing = False
     ring_state.alarm = None
     ring_state.math_question = None
     ring_state.math_solution = None
     try:
         async with httpx.AsyncClient(timeout=2.5, headers=BRIDGE_HEADERS) as client:
-            await client.post(f"{HOST_AUDIO_BRIDGE_URL}/stop", json={})
+            await client.post(f"{HOST_AUDIO_BRIDGE_URL}/stop", json={"alarm_id": ending_id} if ending_id else {})
     except Exception:
         pass
 

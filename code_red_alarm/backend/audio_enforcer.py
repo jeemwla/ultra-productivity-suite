@@ -24,6 +24,7 @@ import warnings as _w
 _w.filterwarnings("ignore")
 
 import argparse
+import hmac
 import json
 import math
 import os
@@ -62,6 +63,9 @@ BRIDGE_TOKEN = os.getenv("BRIDGE_TOKEN", "")
 ONESCRIPT_PATH = os.getenv("ONESCRIPT_PATH", "")
 CONFIG_PATH = os.path.join(os.environ.get("ULTRASUITE_DATA") or HERE, "device_config.json")
 DEFAULT_DURATION = int(os.getenv("DEFAULT_RING_DURATION_SEC", "600"))
+# How long /trigger waits for sound to really start before answering. The alarm engine's request times out at 2.5 s.
+START_CONFIRM_SEC = 1.5
+LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "[::1]")
 
 
 # ----------------------------------------------------------------------------- devices
@@ -202,6 +206,11 @@ def siren_pcm(sr: int, seconds: float = 2.0) -> bytes:
 _PCM_CACHE = {}
 
 
+class _StartSignal(threading.Event):
+    """Set when one ring's sound starts or the ring ends; played tells the two apart."""
+    played = False
+
+
 class Siren:
     def __init__(self):
         self.lock = threading.Lock()
@@ -213,8 +222,12 @@ class Siren:
         self.duration = DEFAULT_DURATION
         self.device_used = None
         self.last_error = None
+        self.playing = False
+        self._ready = _StartSignal()
 
-    def start(self, alarm_id: str, duration: int, code_red: bool) -> bool:
+    def start(self, alarm_id: str, duration: int, code_red: bool, confirm_sec: float = START_CONFIRM_SEC) -> bool:
+        """True once sound is really playing (or the output is still opening after confirm_sec). False when it is
+        already ringing, or when every output failed, so the alarm engine logs a failure and retries."""
         with self.lock:
             if self.is_ringing:
                 return False
@@ -223,11 +236,26 @@ class Siren:
             self.duration = max(1, int(duration or DEFAULT_DURATION))
             self.started_at = time.time()
             self.last_error = None
+            self.device_used = None
+            self.playing = False
+            ready = self._ready = _StartSignal()  # this start's own signal, so a later start can't change the answer
             threading.Thread(target=self._run, daemon=True).start()
-            return True
+        finished_or_playing = ready.wait(confirm_sec)
+        return ready.played or not finished_or_playing
 
-    def stop(self):
-        self.stop_event.set()
+    def _sound_started(self):
+        self.playing = True
+        self._ready.played = True
+        self._ready.set()
+
+    def stop(self, alarm_id=None) -> bool:
+        """Stop the siren. With an alarm_id, only when that alarm is the one ringing, so a late stop for an alarm
+        that was just dismissed can't silence the next one."""
+        with self.lock:
+            if alarm_id is not None and self.alarm_id is not None and str(alarm_id) != str(self.alarm_id):
+                return False
+            self.stop_event.set()
+            return True
 
     def _play_sd(self, dev_idx, deadline):
         info = sd.query_devices(dev_idx) if dev_idx is not None else sd.query_devices(kind="output")
@@ -236,6 +264,7 @@ class Siren:
         chunk = (sr // 10) * 4  # 100 ms of stereo int16
         with sd.RawOutputStream(samplerate=sr, channels=2, dtype="int16", device=dev_idx) as stream:
             self.device_used = info["name"]
+            self._sound_started()
             pos = 0
             while not self.stop_event.is_set() and time.time() < deadline:
                 end = pos + chunk
@@ -244,6 +273,23 @@ class Siren:
                 stream.write(part)
 
     def _run(self):
+        ready = self._ready
+        try:
+            self._ring()
+        except Exception as exc:
+            self.last_error = f"Siren stopped: {exc}"
+            print(f"[bridge] {self.last_error}")
+        finally:
+            # Covers a failure before _ring's own cleanup, such as an unreadable config: without this the helper
+            # would stay "ringing" and refuse every later alarm.
+            ready.set()
+            with self.lock:
+                if self._ready is ready:  # no newer ring has started since
+                    self.is_ringing, self.code_red, self.alarm_id = False, False, None
+                    self.playing = False
+
+    def _ring(self):
+        ready = self._ready
         cfg = load_config()
         name = cfg.get("output", "default")
         deadline = self.started_at + self.duration
@@ -292,6 +338,7 @@ class Siren:
                         w.writeframes(siren_pcm(44100))
                 self.device_used = "System default output"
                 winsound.PlaySound(wav, winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_LOOP)
+                self._sound_started()
                 while not self.stop_event.is_set() and time.time() < deadline:
                     time.sleep(0.2)
                 winsound.PlaySound(None, winsound.SND_PURGE)
@@ -307,14 +354,17 @@ class Siren:
                     pass
             if PYCAW_OK:
                 CoUninitialize()
+            ready.set()  # wakes a start() still waiting; it reports failure unless sound played
             with self.lock:
                 self.is_ringing, self.code_red, self.alarm_id = False, False, None
+                self.playing = False
 
     def status(self) -> dict:
         elapsed = int(time.time() - self.started_at) if self.is_ringing and self.started_at else 0
         cfg = load_config()
         return {
             "is_ringing": self.is_ringing,
+            "playing": self.playing,
             "code_red_active": self.code_red,
             "active_alarm_id": self.alarm_id,
             "elapsed_sec": elapsed,
@@ -347,6 +397,18 @@ def run_onescript(enable: bool) -> dict:
 
 
 # ----------------------------------------------------------------------------- HTTP
+def request_allowed(token, headers) -> bool:
+    """With a token, the request must carry it. Without one (a hand-made settings file), only a local program may
+    call: web pages always send Origin or Sec-Fetch-Site, and a DNS-rebinding page sends a foreign Host."""
+    if token:
+        return hmac.compare_digest(headers.get("X-Bridge-Token", "").encode(), token.encode())
+    if headers.get("Origin") or headers.get("Sec-Fetch-Site"):
+        return False
+    host = (headers.get("Host") or "").strip().lower()
+    name = host.split("]")[0] + "]" if host.startswith("[") else host.split(":")[0]
+    return name in LOOPBACK_HOSTS
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass
@@ -360,7 +422,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _auth(self):
-        if not BRIDGE_TOKEN or self.headers.get("X-Bridge-Token", "") == BRIDGE_TOKEN:
+        if request_allowed(BRIDGE_TOKEN, self.headers):
             return True
         self._send({"error": "Missing or wrong X-Bridge-Token"}, 401)
         return False
@@ -396,8 +458,7 @@ class Handler(BaseHTTPRequestHandler):
                                   bool(data.get("code_red", False)))
             self._send({"ok": True, "started": started, **siren.status()})
         elif self.path == "/stop":
-            siren.stop()
-            self._send({"ok": True})
+            self._send({"ok": True, "stopped": siren.stop(data.get("alarm_id"))})
         elif self.path == "/output":
             cfg = load_config()
             if "output" in data:

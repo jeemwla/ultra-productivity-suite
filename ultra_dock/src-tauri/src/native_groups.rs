@@ -184,10 +184,11 @@ mod win {
     fn get_string(store: &IPropertyStore, pid: u32) -> Option<Option<String>> {
         let mut value = unsafe { store.GetValue(&key(pid)).ok()? };
         let vt = unsafe { value.Anonymous.Anonymous.vt };
-        let text = if vt == VT_LPWSTR { Some(unsafe { value.Anonymous.Anonymous.Anonymous.pwszVal.to_string().ok()? }) }
-            else if vt == VT_EMPTY { None } else { unsafe { let _ = PropVariantClear(&mut value); } return None };
+        // Decide the answer first, then always clear: windows' PROPVARIANT has no Drop, so an early return leaks it.
+        let text = if vt == VT_LPWSTR { unsafe { value.Anonymous.Anonymous.Anonymous.pwszVal.to_string() }.ok().map(Some) }
+            else if vt == VT_EMPTY { Some(None) } else { None };
         unsafe { let _ = PropVariantClear(&mut value); }
-        Some(text)
+        text
     }
 
     /// The window store hands PreventPinning back as a string (measured: VT_LPWSTR after a VT_BOOL
