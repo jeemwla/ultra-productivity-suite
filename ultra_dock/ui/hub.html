@@ -307,6 +307,8 @@ async function editions() {
     const icon = `hubicons/${ed.edition === "Dev" ? "dev/" : ""}${APP_ICON[app]}.png`;
     const label = (ed.names && ed.names[app]) || app;
     if (!installed) return `<td class="muted"><span class="edc"><img src="${icon}" alt="" />${label}</span><span class="small">Not installed</span></td>`;
+    // Insights and the feedback inbox are owner extras: Public stays exactly what every user installs.
+    if (app === "insights" && ed.edition !== "Dev") return `<td class="muted"><span class="edc"><img src="${icon}" alt="" />${label}</span><span class="small">Owner extra: opens in the Dev edition</span></td>`;
     const port = ed.ports[portKey];
     const status = (await reachable(port)) ? `Running · port ${port}` : `Not running (port ${port})`;
     return `<td><span class="edc"><img src="${icon}" alt="" />${label}</span><span class="small">${status}</span>` +
@@ -319,7 +321,7 @@ async function editions() {
   }
   const out = [];
   for (const [app, portKey] of apps) {
-    if (app === "insights" && !info.insights_installed && !(dev && dev.installed)) continue;
+    if (app === "insights" && !info.insights_installed && !(dev && (dev.installed || dev.current))) continue;
     out.push(`<tr>${await cell(pub, app, portKey)}${await cell(dev, app, portKey)}</tr>`);
   }
   const dockCell = (ed) => !ed ? `<td class="muted">--</td>` : `<td${ed.current || ed.installed ? "" : ` class="muted"`}><span class="edc"><img src="hubicons/${ed.edition === "Dev" ? "dev/" : ""}dock.png" alt="" />${(ed.names && ed.names.dock) || "Ultra Dock"}</span><span class="small">${

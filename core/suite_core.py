@@ -176,11 +176,14 @@ def load_settings():
     """Dev: repo .env. Installed: %APPDATA%\\UltraSuite\\settings.env (created with safe defaults)."""
     path = edition_runtime.settings_file(PROFILE, ROOT, FROZEN, CONF_DIR)  # Dev never reads the repo's .env
     if not os.path.exists(path):
+        # The router and OneScript lines are owner extras: only the Dev edition's new settings file lists them.
+        owner_lines = (f"GLINET_ROUTER_IP={_gateway()}\nGLINET_ADMIN_PASSWORD=\nONESCRIPT_PATH=\n"
+                       if edition_runtime.owner_features(PROFILE) else "")
         with open(path, "w", encoding="utf-8") as f:
             f.write("# Ultra Suite settings (private to this PC)\n"
                     f"BRIDGE_TOKEN={secrets.token_hex(20)}\n"
-                    f"GLINET_ROUTER_IP={_gateway()}\n"
-                    "GLINET_ADMIN_PASSWORD=\nONESCRIPT_PATH=\nALARM_SPEAKER_MATCH=\nDEFAULT_RING_DURATION_SEC=600\n"
+                    + owner_lines +
+                    "ALARM_SPEAKER_MATCH=\nDEFAULT_RING_DURATION_SEC=600\n"
                     "TELEMETRY=ask\n")
     try:
         with open(path, encoding="utf-8-sig", errors="replace") as f:
@@ -300,8 +303,10 @@ def run_services():
     sentinel_app = importlib.import_module("sentinel_backend.main").app
 
     insights = None
-    # Public: only on the owner's PC. Dev is an owner-only build, so its local Insights sandbox always runs
-    # (its own ports and database, never the public collector or Funnel).
+    # Public on the owner's PC (ULTRASUITE_OWNER=1) runs only the headless collector behind Tailscale Funnel, so
+    # every user's feedback keeps arriving. Its dashboard and feedback inbox are owner extras and open only in Dev,
+    # which reads that database read-only next to its own sandbox (its own ports, never the public collector).
+    public_collector_only = not edition_runtime.owner_features(PROFILE)
     if os.environ.get("ULTRASUITE_OWNER") == "1" or PROFILE.is_dev:
         try:
             insights = load_module("ultra_insights", os.path.join(ROOT, "insights", "insights.py"))
@@ -316,10 +321,10 @@ def run_services():
     alarm_servers = [server(alarm_app, alarm_port, "on")] if port_free("Code Red Alarm", alarm_port) else []
     other_servers = [server(sentinel_app, sentinel_port, "on")] if port_free("PC Sentinel", sentinel_port) else []
     if insights:
-        other_servers += [server(app_, port) for app_, label, port in
-                          ((insights.collector, "the Insights collector", PORTS["insights_collector"]),
-                           (insights.dashboard, "the Insights dashboard", PORTS["insights_dashboard"]))
-                          if port_free(label, port)]
+        parts = [(insights.collector, "the Insights collector", PORTS["insights_collector"])]
+        if not public_collector_only:
+            parts.append((insights.dashboard, "the Insights dashboard", PORTS["insights_dashboard"]))
+        other_servers += [server(app_, port) for app_, label, port in parts if port_free(label, port)]
     groups = [g for g in (ServiceLoop("alarm", alarm_servers), ServiceLoop("services", other_servers)) if g.servers]
 
     hooked = install_stop_signals()

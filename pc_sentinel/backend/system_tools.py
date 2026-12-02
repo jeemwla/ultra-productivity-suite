@@ -82,7 +82,8 @@ def _gpu_by_pid() -> dict:
 
 
 def _run(args, timeout=20):
-    return subprocess.run(args, capture_output=True, text=True, timeout=timeout, creationflags=NO_WINDOW if IS_WIN else 0)
+    from .console_text import run  # OEM/UTF-8 aware, so non-English plan names read correctly
+    return run(args, timeout=timeout)
 
 
 # ----------------------------------------------------------------------------- top apps
@@ -338,8 +339,12 @@ class DISPLAY_DEVICEW(ctypes.Structure):
 def displays():
     if not IS_WIN:
         return {"displays": []}
-    from . import display_identity
+    from . import display_identity, display_details
     identities = display_identity.active_targets()
+    try:
+        extra = display_details.details()
+    except Exception:
+        extra = {}
     u32 = ctypes.windll.user32
     out, i = [], 0
     while True:
@@ -369,9 +374,14 @@ def displays():
             if mon.StateFlags & 1:  # DISPLAY_DEVICE_ACTIVE, excludes stale disconnected monitor children.
                 monitors.append({"device_path": mon.DeviceID, "description": mon.DeviceString})
         identity = display_identity.describe_display(dd.DeviceName, monitors, identities["targets"])
-        out.append({"device": dd.DeviceName, **identity, "gpu": dd.DeviceString,
-                    "width": cur.dmPelsWidth, "height": cur.dmPelsHeight, "hz": int(cur.dmDisplayFrequency),
-                    "rates": sorted(rates), "primary": bool(dd.StateFlags & 0x4)})
+        row = {"device": dd.DeviceName, **identity, "gpu": dd.DeviceString,
+               "width": cur.dmPelsWidth, "height": cur.dmPelsHeight, "hz": int(cur.dmDisplayFrequency),
+               "rates": sorted(rates), "primary": bool(dd.StateFlags & 0x4)}
+        try:
+            row = display_details.merge(row, extra, monitors)
+        except Exception:
+            pass
+        out.append(row)
     return {"displays": sorted(out, key=lambda d: not d["primary"]), "identity_query_status": identities["status"]}
 
 
@@ -444,25 +454,86 @@ LHM_CFG = """<?xml version="1.0" encoding="utf-8"?>
 <add key="startMinMenuItem" value="true" /><add key="minTrayMenuItem" value="true" /></appSettings></configuration>"""
 
 
+LHM_EXE = "LibreHardwareMonitor.exe"
+LHM_RELEASES = "https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases"
+
+
+def lhm_candidates(environ=None, running=None):
+    """Every place LibreHardwareMonitor is commonly installed, on any drive: a running copy, PATH, Program Files,
+    per-user and machine-wide winget packages, Scoop and Chocolatey. Only paths, nothing is opened here."""
+    environ = os.environ if environ is None else environ
+    out = list(running or [])
+    import shutil
+    found = shutil.which("LibreHardwareMonitor")
+    if found:
+        out.append(found)
+    for var in ("ProgramW6432", "ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"):
+        base = environ.get(var)
+        if base:
+            out.append(os.path.join(base, "LibreHardwareMonitor", LHM_EXE))
+            out.append(os.path.join(base, "Programs", "LibreHardwareMonitor", LHM_EXE))
+    for var, *rest in (("LOCALAPPDATA", "Microsoft", "WinGet", "Packages"), ("ProgramW6432", "WinGet", "Packages"),
+                       ("ProgramFiles", "WinGet", "Packages")):
+        base = environ.get(var)
+        if base:
+            out.append(("winget", os.path.join(base, *rest)))
+    profile = environ.get("USERPROFILE")
+    if profile:
+        out.append(os.path.join(profile, "scoop", "apps", "librehardwaremonitor", "current", LHM_EXE))
+    choco = environ.get("ChocolateyInstall") or (os.path.join(environ["ProgramData"], "chocolatey") if environ.get("ProgramData") else None)
+    if choco:
+        out.append(os.path.join(choco, "lib", "librehardwaremonitor", "tools", LHM_EXE))
+    return out
+
+
+def _running_lhm():
+    paths = []
+    try:
+        for p in psutil.process_iter(["name", "exe"]):
+            if (p.info.get("name") or "").lower() == LHM_EXE.lower() and p.info.get("exe"):
+                paths.append(p.info["exe"])
+    except Exception:
+        pass
+    return paths
+
+
+def find_lhm(environ=None, running=None, exists=os.path.exists, isdir=os.path.isdir, listdir=os.listdir):
+    """Path of an installed LibreHardwareMonitor.exe, or None."""
+    for item in lhm_candidates(environ, _running_lhm() if running is None else running):
+        if isinstance(item, tuple):  # a winget packages folder: LibreHardwareMonitor.LibreHardwareMonitor_<source>
+            base = item[1]
+            try:
+                names = listdir(base) if isdir(base) else []
+            except OSError:
+                names = []
+            for d in names:
+                if d.lower().startswith("librehardwaremonitor"):
+                    p = os.path.join(base, d, LHM_EXE)
+                    if exists(p):
+                        return p
+        elif item and exists(item):
+            return item
+    return None
+
+
 def setup_lhm():
     if not IS_WIN:
         raise HTTPException(400, "Windows only")
-    base = os.path.expandvars(r"%LOCALAPPDATA%\Microsoft\WinGet\Packages")
-    def find():
-        if os.path.isdir(base):
-            for d in os.listdir(base):
-                if d.lower().startswith("librehardwaremonitor"):
-                    p = os.path.join(base, d, "LibreHardwareMonitor.exe")
-                    if os.path.exists(p):
-                        return p
-        return None
-    exe = find()
+    import shutil
+    exe = find_lhm()
     if not exe:
-        r = _run(["winget", "install", "--id", "LibreHardwareMonitor.LibreHardwareMonitor", "-e", "--silent",
+        if not shutil.which("winget"):
+            raise HTTPException(503, "This PC has no winget (App Installer), so automatic setup can't run. Download "
+                                     f"LibreHardwareMonitor from {LHM_RELEASES}, unzip it to a folder such as "
+                                     "Program Files\\LibreHardwareMonitor, start it once and choose Options > Remote Web Server > Run.")
+        try:
+            _run(["winget", "install", "--id", "LibreHardwareMonitor.LibreHardwareMonitor", "-e", "--silent",
                   "--accept-source-agreements", "--accept-package-agreements", "--disable-interactivity"], timeout=300)
-        exe = find()
+        except Exception:
+            pass
+        exe = find_lhm()
         if not exe:
-            raise HTTPException(500, "Install didn't finish. Get it from github.com/LibreHardwareMonitor/LibreHardwareMonitor")
+            raise HTTPException(500, f"Install didn't finish. Get it from {LHM_RELEASES}")
     cfg = os.path.join(os.path.dirname(exe), "LibreHardwareMonitor.config")
     if not os.path.exists(cfg):
         open(cfg, "w", encoding="utf-8").write(LHM_CFG)

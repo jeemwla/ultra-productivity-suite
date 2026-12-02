@@ -55,6 +55,13 @@ h1{font:600 20px/1.2 var(--fd);display:flex;align-items:center;gap:8px} header p
 .bar span:last-child{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink-2)}
 .fb{display:grid;gap:8px;max-height:340px;overflow:auto}.fb>div{border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13.5px;white-space:pre-wrap;overflow-wrap:anywhere}
 .fb small{display:flex;justify-content:space-between;gap:8px;color:var(--ink-3);font-size:12px;margin-bottom:2px;white-space:normal}
+.fb.inbox{max-height:520px}.fb .meta{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
+.fb .app{font-weight:700;color:var(--ink-2)}.fb .ed{padding:0 6px;border-radius:99px;background:var(--surface-2);color:var(--ink-2)}.fb .ed.dev{color:var(--s1)}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.tools select,.tools input,.src{height:32px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:500 13px var(--font);padding:0 10px}
+.tools input{flex:1 1 180px;min-width:0}.tools .seg button{height:26px;padding:0 10px;font-size:12.5px}
+.tools select:focus-visible,.tools input:focus-visible,.src:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.more{margin-top:10px}
 .rm{border:0;background:transparent;color:var(--ink-3);font:600 12px var(--font);cursor:pointer;padding:0 4px;border-radius:6px}.rm:hover{color:var(--critical)}
 .tbl{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;color:var(--ink-3);font-size:12px;font-weight:600;padding:6px 8px}td{padding:6px 8px;border-top:1px solid var(--line);white-space:nowrap}
@@ -74,7 +81,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;colo
 <div class="wrap">
   <header>
     <div><h1>Ultra Suite Insights <span class="badge" id="edition" hidden>Dev sandbox</span></h1><p>Installs, uninstalls, feedback and GitHub, live</p></div>
-    <div class="right"><span data-theme-slot></span><span class="chip" id="live" role="status" aria-live="polite"><span class="dot wait"></span>Loading…</span>
+    <div class="right"><span data-theme-slot></span><select class="src" id="src" hidden aria-label="Data source" title="Which database the dashboard reads"></select><span class="chip" id="live" role="status" aria-live="polite"><span class="dot wait"></span>Loading…</span>
       <a class="btn" id="export" href="/api/export.csv?range=month" download title="Download this period's events as a CSV file">Export CSV</a>
       <div class="seg" id="seg" role="group" aria-label="Period"><button type="button" data-r="day">Day</button><button type="button" data-r="week">Week</button><button type="button" data-r="month" aria-pressed="true">Month</button><button type="button" data-r="year">Year</button></div></div>
   </header>
@@ -95,7 +102,11 @@ table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;colo
     <section class="card"><div class="ch"><h2>Why people uninstall</h2><span id="rs-sub"></span></div><div class="cb"><div class="bars" id="reasons"></div></div></section>
   </div>
   <div class="grid">
-    <section class="card"><div class="ch"><h2>Feedback inbox</h2><span>newest first</span></div><div class="cb"><div class="fb" id="fb"></div></div></section>
+    <section class="card"><div class="ch"><h2>Feedback inbox</h2><span id="fb-sub">newest first</span></div><div class="cb">
+      <div class="tools" id="fb-tools"><select id="fb-app" aria-label="App"><option value="">All apps</option></select>
+        <div class="seg" id="fb-kind" role="group" aria-label="Kind"><button type="button" data-k="" aria-pressed="true">All</button><button type="button" data-k="idea">Ideas</button><button type="button" data-k="bug">Bugs</button><button type="button" data-k="love">Love</button><button type="button" data-k="uninstall">Uninstall</button></div>
+        <input type="search" id="fb-q" placeholder="Search messages" aria-label="Search messages"></div>
+      <div class="fb inbox" id="fb" aria-live="polite"></div><button type="button" class="btn more" id="fb-more" hidden>Show more</button></div></section>
     <section class="card"><div class="ch"><h2>GitHub</h2><span id="gh-sub"></span></div><div class="cb"><div class="gh" id="gh"></div><div class="note" id="gh-note"></div></div></section>
   </div>
   <section class="card"><div class="ch"><h2>Recent activity</h2><span>anonymous</span></div><div class="cb tbl"><table><thead><tr><th scope="col">When</th><th scope="col">Event</th><th scope="col">Version</th><th scope="col">Reason</th></tr></thead><tbody id="recent"></tbody></table></div></section>
@@ -126,6 +137,18 @@ function keyStep(key,i,n){
   if(key==="ArrowRight") return i==null?0:Math.min(n-1,i+1);
   return undefined;
 }
+/* Feedback inbox: the request for the chosen source and filters, and one message's header line. */
+function inboxUrl(s){
+  const p=new URLSearchParams(); if(s.source) p.set("source",s.source); if(s.app) p.set("app",s.app); if(s.kind) p.set("kind",s.kind);
+  const q=(s.q||"").trim(); if(q) p.set("q",q.slice(0,200)); p.set("limit",String(s.limit||50)); return "/api/feedback?"+p.toString();
+}
+function inboxMeta(it){
+  const out=[it.app_name||it.app||"Unknown app", it.kind_name||it.kind||""];
+  out.push(it.edition_inferred?`${it.edition} (assumed)`:it.edition||"");
+  if(it.version) out.push("v"+it.version); if(it.os) out.push(it.os); if(it.reason) out.push(it.reason.replace(/-/g," "));
+  return out.filter(Boolean);
+}
+function srcParam(source){ return source?"&source="+encodeURIComponent(source):""; }
 function quietMotion(){ const m=document.documentElement.dataset.motion; return m==="off"||m==="reduced"||(window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches); }
 /* end pure helpers */
 let range="month", data=null, lastOk=0, lastTry=0, seq=0, ctl=null, hover=null;
@@ -180,7 +203,6 @@ function render(){
   const rs=data.reasons||[], rmax=Math.max(1,...rs.map(r=>r[1]));
   $("rs-sub").textContent=plur(c.uninstall||0,"uninstalls");
   $("reasons").innerHTML=rs.length?rs.map(([k,v])=>`<div class="bar"><span title="${esc(k.replace(/-/g," "))}">${esc(k.replace(/-/g," "))}</span><span class="t"><i style="width:${v/rmax*100}%"></i></span><span>${v}</span></div>`).join(""):`<div class="empty">No uninstalls in this period</div>`;
-  $("fb").innerHTML=(data.feedback||[]).length?data.feedback.map(f=>`<div><small><span>${when(f.ts)} · ${esc(f.type)}${f.reason?" · "+esc(f.reason):""}${f.version?" · v"+esc(f.version):""}</span>${f.id!=null?`<button type="button" class="rm" data-id="${esc(f.id)}" aria-label="Remove this ${esc(f.type)} message">Remove</button>`:""}</small>${esc(f.message)}</div>`).join(""):`<div class="empty">No feedback yet. It appears here the moment someone sends it.</div>`;
   const tr=g.traffic;
   $("gh").innerHTML=`<div><b>${n0(g.downloads_total)}</b><span>downloads</span></div><div><b>${n0(g.stars)}</b><span>stars</span></div><div><b>${n0(g.forks)}</b><span>forks</span></div>`+
     (tr?`<div><b>${n0(tr.views)}</b><span>page views (14 d)</span></div><div><b>${n0(tr.visitors)}</b><span>unique visitors (14 d)</span></div><div><b>${n0(tr.clones)}</b><span>clones (14 d)</span></div>`:"")+
@@ -192,22 +214,55 @@ function setLive(ok,why){ const s=liveText(ok,lastOk,why); $("live").innerHTML=`
 /* Only the newest request may paint: switching periods quickly can't show an older period's numbers. */
 async function load(){
   const my=++seq; lastTry=Date.now(); if(ctl) ctl.abort(); ctl=new AbortController();
-  try{ const r=await fetch(`/api/stats?range=${range}`,{signal:ctl.signal,cache:"no-store"});
+  try{ const r=await fetch(`/api/stats?range=${range}${srcParam(inbox.source)}`,{signal:ctl.signal,cache:"no-store"});
     if(!r.ok) throw new Error(`the dashboard answered ${r.status}`);
     const d=await r.json(); if(my!==seq) return; data=d; lastOk=Date.now(); render(); setLive(true); }
   catch(e){ if(e.name==="AbortError"||my!==seq) return; setLive(false,e.message||"no connection"); }
+  loadInbox();
 }
-function syncRange(){ $("seg").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.r===range)); $("export").href=`/api/export.csv?range=${range}`; }
+/* Every message from every app, from the chosen source, with app, kind and text filters. */
+const inbox={source:"",app:"",kind:"",q:"",limit:50}; let inboxSeq=0, inboxApps="";
+async function loadInbox(){
+  const my=++inboxSeq;
+  try{ const r=await fetch(inboxUrl(inbox),{cache:"no-store"}); if(!r.ok) throw new Error(String(r.status));
+    const d=await r.json(); if(my===inboxSeq) renderInbox(d); }
+  catch{ if(my===inboxSeq&&!$("fb").children.length) $("fb").innerHTML=`<div class="empty">The feedback inbox didn't load. It retries with the next refresh.</div>`; }
+}
+function renderInbox(d){
+  const apps=(d.apps||[]).map(a=>`<option value="${esc(a.app)}">${esc(a.name)} (${a.count})</option>`).join("");
+  if(apps!==inboxApps){ inboxApps=apps; $("fb-app").innerHTML=`<option value="">All apps (${d.all||0})</option>`+apps; $("fb-app").value=inbox.app; }
+  const filtered=inbox.app||inbox.kind||inbox.q.trim();
+  $("fb-sub").textContent=filtered?`${n0(d.total)} of ${n0(d.all)} messages`:`${n0(d.all)} messages, newest first`;
+  const items=d.items||[];
+  $("fb").innerHTML=items.length?items.map(it=>`<div><small><span class="meta"><span class="app">${esc(inboxMeta(it)[0])}</span>${inboxMeta(it).slice(1).map((m,i)=>i===1?`<span class="ed${it.edition==="Dev"?" dev":""}">${esc(m)}</span>`:`<span>${esc(m)}</span>`).join("")}<span>${when(it.ts)}</span></span>${it.id!=null?`<button type="button" class="rm" data-id="${esc(it.id)}" aria-label="Remove this ${esc(it.kind_name||"")} message">Remove</button>`:""}</small>${esc(it.message)}</div>`).join("")
+    :`<div class="empty">${filtered?"No messages match these filters.":"No feedback yet. It appears here the moment someone sends it."}</div>`;
+  $("fb-more").hidden=!(d.total>items.length);
+}
+function syncRange(){ $("seg").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.r===range)); $("export").href=`/api/export.csv?range=${range}${srcParam(inbox.source)}`; }
+$("fb-app").addEventListener("change",()=>{ inbox.app=$("fb-app").value; inbox.limit=50; loadInbox(); });
+$("fb-kind").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; inbox.kind=b.dataset.k; inbox.limit=50;
+  $("fb-kind").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b)); loadInbox(); });
+let qTimer=0; $("fb-q").addEventListener("input",()=>{ clearTimeout(qTimer); qTimer=setTimeout(()=>{ inbox.q=$("fb-q").value; inbox.limit=50; loadInbox(); },250); });
+$("fb-more").addEventListener("click",()=>{ inbox.limit=Math.min(500,inbox.limit+50); loadInbox(); });
+$("src").addEventListener("change",()=>{ inbox.source=$("src").value; inbox.app=""; inbox.limit=50; inboxApps=""; try{ localStorage.setItem("insights.source",inbox.source); }catch{} syncRange(); load(); });
 $("seg").addEventListener("click",e=>{const b=e.target.closest("button"); if(!b) return; range=rangeFrom(b.dataset.r); try{ localStorage.setItem("insights.range",range); }catch{} hover=null; syncRange(); load();});
 $("fb").addEventListener("click",async e=>{ const b=e.target.closest(".rm"); if(!b) return;
   if(!confirm("Remove this message from Insights? This deletes it from the database and can't be undone.")) return;
   b.disabled=true;
-  try{ const r=await fetch("/api/delete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ids:[Number(b.dataset.id)]})}); if(!r.ok) throw new Error(String(r.status)); load(); }
+  try{ const r=await fetch(`/api/delete?${srcParam(inbox.source).slice(1)}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ids:[Number(b.dataset.id)]})}); if(!r.ok) throw new Error(String(r.status)); load(); }
   catch{ b.disabled=false; b.textContent="Couldn't remove, retry"; } });
 /* Polling pauses while the tab is hidden and catches up as soon as it is visible again. */
 setInterval(()=>{ if(!document.hidden) load(); },POLL_MS);
 document.addEventListener("visibilitychange",()=>{ if(!document.hidden&&Date.now()-lastTry>=POLL_MS) load(); });
 fetch("/api/about",{cache:"no-store"}).then(r=>r.ok?r.json():{}).then(a=>{ if(a.edition==="Dev"){ $("edition").hidden=false; document.title="Ultra Suite Insights (Dev)"; } }).catch(()=>{});
+/* Dev on the owner's PC also reads the Public collector's database (read-only for the numbers); the choice is remembered. */
+fetch("/api/sources",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(s=>{
+  if(!s||!Array.isArray(s.sources)) return; const names=s.sources.map(x=>x.name); let saved="";
+  try{ saved=localStorage.getItem("insights.source")||""; }catch{}
+  const pick=names.includes(saved)?saved:s.default;
+  $("src").innerHTML=s.sources.map(x=>`<option value="${esc(x.name)}">${esc(x.label)}</option>`).join(""); $("src").value=pick; $("src").hidden=names.length<2;
+  if(pick!==(inbox.source||s.default)){ inbox.source=pick; syncRange(); load(); } else inbox.source=pick;
+}).catch(()=>{});
 syncRange(); load();
 </script>
 </body>

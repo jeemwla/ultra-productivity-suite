@@ -38,6 +38,7 @@ os.makedirs(DATA, exist_ok=True)
 DB = os.path.join(DATA, "insights.db")
 REPO = os.environ.get("INSIGHTS_REPO", "jeemwla/ultra-productivity-suite")
 TYPES = {"install", "uninstall", "feedback", "heartbeat"}
+EDITIONS = {"Public", "Dev"}
 CHART_TYPES = ("install", "uninstall", "feedback")
 RANGES = {"day": 1, "week": 7, "month": 30, "year": 365}
 MAX_BODY = 4096
@@ -60,6 +61,8 @@ def _ensure_schema(path):
                          reason TEXT, message TEXT, anon TEXT)""")
             c.execute("CREATE INDEX IF NOT EXISTS ev_ts ON events(ts)")
             c.execute("CREATE INDEX IF NOT EXISTS ev_anon ON events(anon)")
+            if "edition" not in {row[1] for row in c.execute("PRAGMA table_info(events)")}:
+                c.execute("ALTER TABLE events ADD COLUMN edition TEXT")  # which edition sent it (versions after 2.2.33)
             c.commit()
         finally:
             c.close()
@@ -80,6 +83,76 @@ def db():
         raise
     finally:
         c.close()
+
+
+# ----------------------------------------------------------------------------- data sources (Dev: production read-only)
+SOURCE_LABELS = {"production": "Every user (Public collector, read-only)", "local": "This edition's own database"}
+
+
+def production_db() -> str:
+    """The Public collector's database, set by the Dev core; empty everywhere else."""
+    return os.environ.get("ULTRASUITE_INSIGHTS_PRODUCTION_DB", "")
+
+
+def sources() -> dict:
+    """{name: path} the dashboard may read. "production" exists only in Dev on a PC that runs the Public collector."""
+    out = {}
+    prod = production_db()
+    if prod and os.path.exists(prod) and os.path.normcase(os.path.abspath(prod)) != os.path.normcase(os.path.abspath(DB)):
+        out["production"] = prod
+    out["local"] = DB
+    return out
+
+
+def source_path(source=None):
+    available = sources()
+    if source in available:
+        return source, available[source]
+    if source not in (None, ""):
+        raise HTTPException(400, "Unknown data source.")
+    name = "production" if "production" in available else "local"
+    return name, available[name]
+
+
+@contextlib.contextmanager
+def reader(source=None):
+    """A read connection. The production database opens read-only: Dev never writes it while reading."""
+    name, path = source_path(source)
+    if name == "local":
+        with db() as c:
+            yield c
+        return
+    from pathlib import Path
+    c = sqlite3.connect(Path(os.path.abspath(path)).as_uri() + "?mode=ro", uri=True, timeout=5)
+    try:
+        c.execute("PRAGMA busy_timeout=5000")
+        yield c
+    finally:
+        c.close()
+
+
+@contextlib.contextmanager
+def writer(source=None):
+    """Owner cleanup (delete test events) on the chosen source. Production keeps its schema untouched."""
+    name, path = source_path(source)
+    if name == "local":
+        with db() as c:
+            yield c
+        return
+    c = sqlite3.connect(path, timeout=5)
+    try:
+        c.execute("PRAGMA busy_timeout=5000")
+        yield c
+        c.commit()
+    except BaseException:
+        c.rollback()
+        raise
+    finally:
+        c.close()
+
+
+def _has_edition(c) -> bool:
+    return "edition" in {row[1] for row in c.execute("PRAGMA table_info(events)")}
 
 
 # ----------------------------------------------------------------------------- public collector
@@ -160,7 +233,7 @@ async def read_capped(request: Request, cap: int = MAX_BODY) -> bytes:
 
 def _insert_event(row):
     with db() as c:
-        c.execute("INSERT INTO events(ts,type,version,os,reason,message,anon) VALUES(?,?,?,?,?,?,?)", row)
+        c.execute("INSERT INTO events(ts,type,version,os,reason,message,anon,edition) VALUES(?,?,?,?,?,?,?,?)", row)
 
 
 @collector.post("/v1/event")
@@ -180,8 +253,10 @@ async def event(request: Request):
     # rate limit by anonymous id and by the sender's address (address is used in memory only, never stored)
     if _limited(anon) or _limited("addr:" + client_key(request), 120):
         raise HTTPException(429, "slow down")
+    edition = _clean(e.get("edition"), 10)
     row = (time.time(), kind, _clean(e.get("version"), 20), _clean(e.get("os"), 20),
-           _clean(e.get("reason"), 40), _clean(e.get("message"), 1000, multiline=True), anon)
+           _clean(e.get("reason"), 40), _clean(e.get("message"), 1000, multiline=True), anon,
+           edition if edition in EDITIONS else None)
     await run_in_threadpool(_insert_event, row)
     return {"ok": True}
 
@@ -319,13 +394,13 @@ def normalize_range(value) -> str:
     return value if value in RANGES else "month"
 
 
-def summarize(range_name: str, now: Optional[float] = None) -> dict:
+def summarize(range_name: str, now: Optional[float] = None, source: Optional[str] = None) -> dict:
     """Everything the dashboard shows except GitHub. Heartbeats are counted in SQL instead of loaded row by row,
     so a year of daily check-ins from many PCs stays cheap."""
     days = RANGES[range_name]
     now = time.time() if now is None else now
     since = now - days * 86400
-    with db() as c:
+    with reader(source) as c:
         counts = dict(c.execute("SELECT type, COUNT(*) FROM events WHERE ts>=? GROUP BY type", (since,)).fetchall())
         alltime = dict(c.execute("SELECT type, COUNT(*) FROM events GROUP BY type").fetchall())
         active_ids = c.execute("SELECT COUNT(DISTINCT anon) FROM events WHERE ts>=? AND type IN ('heartbeat','install')",
@@ -358,8 +433,8 @@ def summarize(range_name: str, now: Optional[float] = None) -> dict:
 
 
 @dashboard.get("/api/stats")
-async def stats(range: str = "month"):
-    data = await run_in_threadpool(summarize, normalize_range(range))
+async def stats(range: str = "month", source: str = ""):
+    data = await run_in_threadpool(summarize, normalize_range(range), None, source or None)
     data["github"] = await github_stats()
     data["collector"] = os.environ.get("ULTRASUITE_COLLECTOR_PUBLIC", "")
     return JSONResponse(data)
@@ -372,11 +447,11 @@ def _csv_cell(v):
 
 
 @dashboard.get("/api/export.csv")
-def export_csv(range: str = "year"):
+def export_csv(range: str = "year", source: str = ""):
     """The selected period's events (newest first) as a CSV file for a spreadsheet."""
     name = normalize_range(range)
     since = time.time() - RANGES[name] * 86400
-    with db() as c:
+    with reader(source or None) as c:
         rows = c.execute("SELECT id,ts,type,version,os,reason,message,anon FROM events WHERE ts>=? ORDER BY ts DESC",
                          (since,)).fetchall()
     out = io.StringIO()
@@ -412,16 +487,78 @@ def parse_delete(body) -> tuple:
 
 
 @dashboard.post("/api/delete")
-def delete_events(body: dict):
+def delete_events(body: dict, source: str = ""):
     """Owner-only cleanup: delete events by anonymous id (e.g. your own test events) or by row ids."""
     anon, ids = parse_delete(body)
-    with db() as c:
+    with writer(source or None) as c:
         n = 0
         if anon:
             n += c.execute("DELETE FROM events WHERE anon=?", (anon,)).rowcount
         if ids:
             n += c.execute(f"DELETE FROM events WHERE id IN ({','.join('?' * len(ids))})", ids).rowcount
     return {"ok": True, "deleted": n}
+
+
+# ----------------------------------------------------------------------------- feedback inbox (Dev)
+APP_NAMES = {"sentinel": "PC Sentinel", "alarm": "Code Red Alarm", "dock": "Ultra Dock", "hub": "Ultra Suite hub",
+             "insights": "Insights", "uninstall": "Uninstall survey"}
+KIND_NAMES = {"idea": "Idea", "bug": "Bug", "love": "Love", "uninstall": "Uninstall reason"}
+INBOX_SCAN = 5000  # newest messages considered; feedback volume is small
+
+
+def feedback_item(row, default_edition):
+    """Pure: one events row to an inbox item: which app sent it, when, its text and edition."""
+    i, ts, kind, reason, message, version, os_name, edition = row
+    if kind == "uninstall":
+        app, sort = "uninstall", "uninstall"
+        detail = reason or None
+    else:
+        app, _, sort = (reason or "").partition(":")
+        app = app.strip().lower() or "unknown"
+        sort = sort.strip().lower() if sort.strip().lower() in ("idea", "bug", "love") else "idea"
+        detail = None
+    return {"id": i, "ts": ts, "app": app, "app_name": APP_NAMES.get(app, app.title()), "kind": sort,
+            "kind_name": KIND_NAMES.get(sort, sort.title()), "message": message or "", "reason": detail,
+            "version": version or None, "os": os_name or None,
+            "edition": edition if edition in EDITIONS else default_edition,
+            "edition_inferred": edition not in EDITIONS}
+
+
+def feedback_inbox(source=None, app=None, kind=None, q=None, limit=100, offset=0) -> dict:
+    """Every message sent from every app (feedback and uninstall-survey text), newest first, filterable."""
+    name, _ = source_path(source)
+    # Dev refuses to send feedback and has no collector, so a production row without an edition came from Public.
+    default_edition = "Public" if name == "production" else os.environ.get("ULTRASUITE_EDITION") or "Public"
+    with reader(source) as c:
+        edition_col = "edition" if _has_edition(c) else "NULL"
+        rows = c.execute(f"SELECT id,ts,type,reason,message,version,os,{edition_col} FROM events "
+                         "WHERE type IN ('feedback','uninstall') AND COALESCE(message,'')<>'' "
+                         "ORDER BY ts DESC, id DESC LIMIT ?", (INBOX_SCAN,)).fetchall()
+    items = [feedback_item(r, default_edition) for r in rows]
+    apps = {}
+    for it in items:
+        apps[it["app"]] = apps.get(it["app"], 0) + 1
+    needle = (q or "").strip().casefold()
+    shown = [it for it in items if (not app or it["app"] == app) and (not kind or it["kind"] == kind)
+             and (not needle or needle in it["message"].casefold() or needle in (it["reason"] or "").casefold())]
+    limit = max(1, min(500, int(limit)))
+    offset = max(0, int(offset))
+    return {"source": name, "source_label": SOURCE_LABELS[name], "total": len(shown), "all": len(items),
+            "apps": [{"app": k, "name": APP_NAMES.get(k, k.title()), "count": v} for k, v in sorted(apps.items(), key=lambda kv: -kv[1])],
+            "items": shown[offset:offset + limit], "limit": limit, "offset": offset}
+
+
+@dashboard.get("/api/sources")
+def list_sources():
+    names = sources()
+    current, _ = source_path(None)
+    return {"default": current, "sources": [{"name": n, "label": SOURCE_LABELS[n]} for n in names],
+            "edition": os.environ.get("ULTRASUITE_EDITION") or "Public"}
+
+
+@dashboard.get("/api/feedback")
+def get_feedback(source: str = "", app: str = "", kind: str = "", q: str = "", limit: int = 100, offset: int = 0):
+    return feedback_inbox(source or None, app[:40] or None, kind[:20] or None, q[:200] or None, limit, offset)
 
 
 try:

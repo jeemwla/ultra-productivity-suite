@@ -6,7 +6,16 @@ import threading
 import time
 from pathlib import Path
 
-PAGES = ("overview", "performance", "cooling", "power", "storage", "network", "speed", "sensors", "system", "battery")
+PAGES = ("overview", "performance", "cooling", "power", "hardware", "storage", "network", "speed", "sensors", "system", "battery")
+# Router VPN controls and router latency belong to the owner's GL.iNet setup. They are owner extras: the Dev edition
+# keeps them; Public (what every user installs, also on the owner's PC) never shows or runs them.
+OWNER_EXTRAS = ("router_vpn", "router_ping")
+
+
+def owner_extras_enabled(environ=None) -> bool:
+    """True only in the Dev edition (the core sets ULTRASUITE_OWNER_FEATURES from the edition profile)."""
+    environ = os.environ if environ is None else environ
+    return environ.get("ULTRASUITE_OWNER_FEATURES") == "1"
 LOCK = threading.RLock()
 
 
@@ -89,11 +98,22 @@ def load(*, _test_path=None):
             value, revision, status = _read(destination)
             if stamp is not None:
                 _cache["value"] = (stamp, (value, revision, status))
-    return {**value, "pages": dict(value["pages"]), "revision": str(revision), "storage_status": status}
+    return _effective({**value, "pages": dict(value["pages"]), "revision": str(revision), "storage_status": status})
+
+
+def _effective(value):
+    """Public: owner extras read as off whatever an older version saved, and the page is told they don't exist."""
+    owner = owner_extras_enabled()
+    if not owner:
+        value.update({k: False for k in OWNER_EXTRAS})
+    value["owner_extras"] = owner
+    return value
 
 
 def save(changes, *, _test_path=None):
     destination = Path(_test_path) if _test_path is not None else path()
+    if not owner_extras_enabled() and isinstance(changes, dict) and any(changes.get(k) is True for k in OWNER_EXTRAS):
+        raise ValueError("Router VPN controls and router latency are owner extras, available in the Dev edition only.")
     with LOCK:
         current, revision, _ = _read(destination)
         value = validate(changes, current)
@@ -112,7 +132,7 @@ def save(changes, *, _test_path=None):
         finally:
             if temporary is not None:
                 temporary.unlink(missing_ok=True)
-    return {**value, "revision": str(revision), "storage_status": "ok"}
+    return _effective({**value, "pages": dict(value["pages"]), "revision": str(revision), "storage_status": "ok"})
 
 
 def register(app):
