@@ -27,6 +27,8 @@ Scope: origin/main at 3e9ef20 (2.2.33): local services in `core/`, `pc_sentinel/
 
 The public collector (`POST /v1/event`) caps bodies at 4096 bytes, validates the event type, rate-limits per key with a bounded table, and stores no IP addresses (`insights/insights.py`).
 
+Rust: GitHub Dependabot lists 2 open moderate alerts in `ultra_dock/src-tauri/Cargo.lock`: `cookie` (GHSA-8wcq-xq25-7fhm, fixed in 0.18.3) and `glib` (GHSA-wrw7-89jp-8q8g, fixed in 0.20.0). Both are transitive through Tauri; `glib` is the Linux GTK binding and is not built for the Windows installer. Not fixed on this branch: updating them means a Tauri dependency bump and a release build, which belongs to the release owner.
+
 Dependencies: `pip-audit` 2.10.1 on `requirements.txt` (28 resolved packages): no known vulnerabilities on 2026-12-03. `requirements.txt` uses `>=` ranges, so a future build can pull a different version than the one audited.
 
 Added: `.github/workflows/security.yml` (pip-audit on both requirement files, gitleaks over full history). The unittest suite passes (565 tests).
