@@ -125,6 +125,30 @@ class InstallFinders(unittest.TestCase):
         self.assertNotIn(r"D:\FanControl", bases)
 
 
+class PowerPlanSwitch(unittest.TestCase):
+    LIST = ("Power Scheme GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (Balanced) *\n"
+            "Power Scheme GUID: 8C5E7FDA-E8BF-4A96-9A85-A6E23A8C635C  (High performance)\n")
+
+    def run_stage(self, guid):
+        calls = []
+
+        def fake(args, timeout=20):
+            calls.append(args)
+            out = self.LIST if args[:2] == ["powercfg", "/list"] else ""
+            return system_tools.subprocess.CompletedProcess(args, 0, out, "")
+        with patch.object(system_tools, "IS_WIN", True), patch.object(system_tools, "_run", fake):
+            system_tools.set_power_plan(guid)
+        return [c for c in calls if c[:2] == ["powercfg", "/setactive"]]
+
+    def test_only_a_listed_plan_is_activated_with_windows_spelling(self):
+        self.assertEqual(self.run_stage("8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"),
+                         [["powercfg", "/setactive", "8C5E7FDA-E8BF-4A96-9A85-A6E23A8C635C"]])
+        from fastapi import HTTPException
+        with self.assertRaises(HTTPException) as ctx:
+            self.run_stage("00000000-0000-0000-0000-000000000000")
+        self.assertEqual(ctx.exception.status_code, 400)
+
+
 class DisplayDetails(unittest.TestCase):
     def test_color_state_old_and_new_windows(self):
         self.assertEqual(display_details.color_state(0b11, 10),

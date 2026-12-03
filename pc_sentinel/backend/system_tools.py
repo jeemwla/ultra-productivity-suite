@@ -311,7 +311,12 @@ def valid_group_id(value) -> bool:
 def set_power_plan(guid: str):
     if not isinstance(guid, str) or not re.fullmatch(r"[0-9a-fA-F-]{36}", guid):
         raise HTTPException(400, "Unknown power plan")
-    r = _run(["powercfg", "/setactive", guid])
+    # Only a plan Windows lists can be activated, and the GUID passed on is Windows' own spelling of it.
+    installed = {p["guid"].lower(): p["guid"] for p in power_plans()["plans"]}
+    target = installed.get(guid.lower())
+    if target is None:
+        raise HTTPException(400, "That power plan isn't installed on this PC")
+    r = _run(["powercfg", "/setactive", target])
     if r.returncode != 0:
         raise HTTPException(500, "Windows didn't accept that power plan")
     return power_plans()
