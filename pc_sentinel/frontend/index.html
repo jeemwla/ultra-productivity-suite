@@ -6,13 +6,13 @@
 <meta name="theme-color" content="#0f1012" media="(prefers-color-scheme: dark)" />
 <meta name="theme-color" content="#f5f6f8" media="(prefers-color-scheme: light)" />
 <title>PC Sentinel</title>
-<script src="/__ui/theme.js"></script><script src="/__dev/reload.js"></script>
+<script src="/__ui/theme.js"></script><script src="/__dev/reload.js"></script><script src="/ui/fan_motion.js"></script><script src="/ui/hardware_panels.js"></script>
 <link rel="icon" type="image/png" href="/__ui/icons/sentinel.png" />
 <style>
 :root{
   --bg:#f4f5f7; --surface:#fcfcfb; --surface-2:#eff0f2; --line:#e3e5e9; --line-strong:#d0d4da;
   --ink:#0b0b0b; --ink-2:#52514e; --ink-3:#7d7c78;
-  --series:#2a78d6; --series-2:#eb6834; --series-track:#dbe8f9; --grid:#e8e9ec;
+  --series:#2a78d6; --series-2:#eb6834; --series-3:#1baf7a; --series-neutral:#7d7c78; --series-track:#dbe8f9; --grid:#e8e9ec;
   --good:#0ca30c; --warning:#d99a00; --critical:#d03b3b;
   --good-soft:#e5f5e5; --warning-soft:#fff4dc; --critical-soft:#fbe9e9;
   --accent:#2a78d6; --accent-ink:#fff; --accent-soft:#e3eefb;
@@ -23,7 +23,7 @@
 @media (prefers-color-scheme: dark){:root{
   --bg:#0f1012; --surface:#17181b; --surface-2:#1f2024; --line:#26282d; --line-strong:#34363c;
   --ink:#f0efec; --ink-2:#c3c2b7; --ink-3:#8f8e86;
-  --series:#3987e5; --series-2:#d95926; --series-track:#1b3150; --grid:#26282d;
+  --series:#3987e5; --series-2:#d95926; --series-3:#199e70; --series-neutral:#8f8e86; --series-track:#1b3150; --grid:#26282d;
   --good:#3dd68c; --warning:#fab219; --critical:#ec5d5e;
   --good-soft:#132a17; --warning-soft:#33280f; --critical-soft:#371919; --accent:#3987e5; --accent-soft:#1a2b44;
 }}
@@ -123,6 +123,9 @@ a{color:var(--accent);text-decoration:none}
 
 /* charts */
 .chart{position:relative}
+/* Axis labels sit over the SVG (which stretches), so text never distorts. Recessive ink, tabular numbers. */
+.chart .ax{position:absolute;right:4px;transform:translateY(-100%);font-size:10.5px;line-height:1;padding-bottom:2px;color:var(--ink-3);font-variant-numeric:tabular-nums;pointer-events:none}
+.chart-time{display:flex;justify-content:space-between;font-size:10.5px;color:var(--ink-3);margin-top:2px;font-variant-numeric:tabular-nums}
 .chart svg{display:block;width:100%;height:170px}
 .chart .tip{position:absolute;top:0;transform:translateX(-50%);background:var(--ink);color:var(--surface);font-size:11.5px;padding:4px 8px;border-radius:6px;white-space:nowrap;pointer-events:none}
 .chart .cursor{position:absolute;top:0;bottom:0;width:1px;background:var(--line-strong);pointer-events:none}
@@ -160,6 +163,7 @@ a{color:var(--accent);text-decoration:none}
 .chart.st-empty{position:relative}.chart.st-empty::after{content:"Download and upload speeds are drawn here while a test runs.";position:absolute;inset:0;display:grid;place-items:center;padding:0 16px;text-align:center;color:var(--ink-3r);font-size:13px;pointer-events:none} /* touch screens cannot hover, so Rename stays visible there */
 .fan .sb{font-size:12px;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fan .bars{display:grid;gap:5px}.fan .bl{display:flex;justify-content:space-between;font-size:11px;color:var(--ink-3)}
+.fan[data-state=stopped] .blade svg{opacity:.6}.fan[data-state=no_sensor] .blade,.fan[data-state=control_only] .blade{outline:1px dashed var(--line-strong);outline-offset:-1px}
 .fan .rpm{text-align:right;font:600 22px/1 var(--font-display)}.fan .rpm small{display:block;font-size:11px;color:var(--ink-3);font-weight:600;margin-top:3px}
 
 /* power */
@@ -176,6 +180,36 @@ a{color:var(--accent);text-decoration:none}
 .plan[aria-pressed=true] .r{border-color:var(--accent)}.plan[aria-pressed=true] .r::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--accent)}
 .plan b{font-weight:600}.plan small{display:block;color:var(--ink-3);font-size:12px}
 .disp{border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.psu-chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{height:30px;padding:0 11px;border-radius:99px;border:1px solid var(--line-strong);background:var(--surface);font-size:12.5px;font-weight:600;color:var(--ink-2)}
+.chip:hover{border-color:var(--accent);color:var(--ink)}.chip[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--ink)}
+.chip:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+/* PSU verdict: the status color carries the frame and icon; the words and numbers carry the meaning. */
+.psu-v{border:1px solid var(--line);border-left-width:4px;border-radius:12px;padding:12px 14px;display:grid;gap:8px}
+.psu-v.good{border-color:var(--good);background:var(--good-soft)}.psu-v.tight{border-color:var(--warning);background:var(--warning-soft)}
+.psu-v.too_small{border-color:var(--critical);background:var(--critical-soft)}
+.psu-v-h{display:flex;align-items:center;gap:10px;font-size:15px}
+.psu-v-ic{width:24px;height:24px;border-radius:99px;display:grid;place-items:center;font-weight:800;font-size:13px;color:#fff;flex:none}
+.psu-v.good .psu-v-ic{background:var(--good)}.psu-v.tight .psu-v-ic{background:var(--warning)}.psu-v.too_small .psu-v-ic{background:var(--critical)}
+.psu-v.too_small .psu-v-h b{color:var(--critical)}
+.psu-bar{position:relative;height:12px;border-radius:99px;background:var(--surface-2);margin:22px 0 6px}
+.psu-bar .fill{position:absolute;inset:0 auto 0 0;border-radius:99px;background:var(--ink-3)}
+.psu-v.good .psu-bar .fill{background:var(--good)}.psu-v.tight .psu-bar .fill{background:var(--warning)}.psu-v.too_small .psu-bar .fill{background:var(--critical)}
+.psu-bar .mk{position:absolute;top:-6px;bottom:-6px;width:2px;background:var(--ink);transform:translateX(-1px)}
+.psu-bar .mk em{position:absolute;bottom:100%;font:600 11px/1.2 var(--font);font-style:normal;color:var(--ink-2);white-space:nowrap;margin-bottom:2px}
+.psu-bar .mk.need em{right:4px}.psu-bar .mk.rec em{left:4px}.psu-bar .mk.rec{background:var(--ink-3)}
+.psu-nums{font-size:13px}.psu-nums .num{text-align:right}
+.disp .facts{margin-top:4px;font-size:12.5px;color:var(--ink-2)}
+/* Hardware page: one bordered block per device, facts as a two-column table; modules nest a step quieter. */
+.hw-list{display:grid;gap:10px}
+.hw-item{border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.hw-item .h{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.hw-item.sub{border-style:dashed;padding:10px 12px}.hw-item.dim{opacity:.72}
+.hw-item.warn{border-color:var(--warning);background:var(--warning-soft)}
+.slots{display:flex;align-items:center;gap:4px;margin-top:12px;font-size:12.5px;color:var(--ink-2)}
+.slots i{width:10px;height:22px;border-radius:3px;border:1px solid var(--line-strong)}.slots i.on{background:var(--series);border-color:var(--series)}
+.slots span{margin-left:8px}
+.hw-virt{display:flex;align-items:center;gap:6px;cursor:pointer}
 .disp .h{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
 
 /* drives */
@@ -431,7 +465,7 @@ table.wr td .btn{height:30px;padding:0 10px}
     <div class="content">
       <div class="banner warning" id="conn" hidden role="status"><div class="ic">!</div><div><div class="t" id="conn-t">Live data paused</div><div class="s" id="conn-s"></div></div></div>
       <div class="banner info" id="upd" hidden><div class="ic">↑</div><div><div class="t" id="upd-t">Update available</div><div class="s" id="upd-s"></div></div><div class="act"><button class="btn" id="upd-later">Later</button><button class="btn primary" id="upd-go">Update now</button></div></div>
-      <div class="banner warning" id="basic" hidden><div class="ic">i</div><div><div class="t" id="basic-t">Basic sensor mode</div><div class="s" id="basic-s"></div></div><div class="act"><button class="btn primary" id="lhm-go">Set up full sensors</button></div></div>
+      <div class="banner warning" id="basic" hidden><div class="ic">i</div><div><div class="t" id="basic-t">Basic sensor mode</div><div class="s" id="basic-s"></div></div><div class="act"><button class="btn primary" id="lhm-go">Set up full sensors</button><button class="btn primary" id="sensor-retry" type="button" hidden>Try again</button></div></div>
 
       <!-- OVERVIEW -->
       <section class="page" id="p-overview">
@@ -461,7 +495,7 @@ table.wr td .btn{height:30px;padding:0 10px}
           <section class="card"><div class="ch"><h2 id="pf-gpu-name">Graphics</h2><span class="sub" id="pf-gpu-sub"></span></div><div class="cb">
             <div class="legend"><span><i style="background:var(--series-2)"></i>GPU load %</span></div><div class="chart" data-chart="gpu"><svg viewBox="0 0 800 170" preserveAspectRatio="none" role="img"></svg></div></div></section>
           <section class="card"><div class="ch"><h2>Memory</h2><span class="sub" id="pf-mem-sub"></span></div><div class="cb">
-            <div class="legend"><span><i style="background:var(--good)"></i>Memory in use %</span></div><div class="chart" data-chart="ram"><svg viewBox="0 0 800 170" preserveAspectRatio="none" role="img"></svg></div></div></section>
+            <div class="legend"><span><i style="background:var(--series-3)"></i>Memory in use %</span></div><div class="chart" data-chart="ram"><svg viewBox="0 0 800 170" preserveAspectRatio="none" role="img"></svg></div></div></section>
         </div>
         <section class="card mt" id="pf-temps-card"><div class="ch"><h2>Temperatures</h2><span class="sub">CPU and GPU, °C</span></div><div class="cb">
           <div class="grid g2" id="pf-temps"><div><div class="legend"><span><i style="background:var(--series)"></i>CPU °C</span></div><div class="chart" data-chart="cput"><svg viewBox="0 0 800 170" preserveAspectRatio="none" role="img"></svg></div></div>
@@ -491,7 +525,9 @@ table.wr td .btn{height:30px;padding:0 10px}
               <div class="mt form-actions"><button type="button" class="btn" id="psu-use" disabled>Use these details</button><button type="button" class="btn" id="psu-catalog-retry">Load / retry catalog</button></div>
               <p class="muted mt" id="psu-choice-status" role="status"></p><p class="muted mt">Factual specifications from <a href="https://psutierlist.org" target="_blank" rel="noopener noreferrer">SPL's PSU Tier List</a>. Series ranges are not a list of available models. No tier ratings are included.</p>
             </details>
-            <div class="field mt"><label for="psu-w">Rated output (W)</label><input id="psu-w" type="number" min="50" max="5000" step="1" placeholder="e.g. 1000"></div>
+            <div class="field mt"><label for="psu-w">Rated output (W)</label><input id="psu-w" type="number" min="50" max="5000" step="1" placeholder="e.g. 1000" aria-describedby="psu-verdict"></div>
+            <div class="psu-chips mt" role="group" aria-label="Common PSU ratings"><button type="button" class="chip" data-psu-w="450">450 W</button><button type="button" class="chip" data-psu-w="550">550 W</button><button type="button" class="chip" data-psu-w="650">650 W</button><button type="button" class="chip" data-psu-w="750">750 W</button><button type="button" class="chip" data-psu-w="850">850 W</button><button type="button" class="chip" data-psu-w="1000">1000 W</button><button type="button" class="chip" data-psu-w="1200">1200 W</button><button type="button" class="chip" data-psu-w="1600">1600 W</button></div>
+            <div class="mt" id="psu-verdict" aria-live="polite"></div>
             <div class="field mt"><label for="psu-model">Model</label><input type="text" id="psu-model" maxlength="120" placeholder="Optional model name"></div>
             <div class="field mt"><label for="psu-size">Size / form factor</label><input type="text" id="psu-size" maxlength="40" placeholder="e.g. ATX, SFX, SFX-L"></div>
             <div class="mt form-actions"><button class="btn primary" type="button" id="psu-save">Save PSU details</button><button class="btn" type="button" id="psu-clear">Clear</button></div><p class="muted mt" id="psu-save-status" role="status"></p></div>
@@ -502,6 +538,19 @@ table.wr td .btn{height:30px;padding:0 10px}
             <div class="plans" id="plans"><div class="empty">Loading…</div></div><div class="maxp mt" id="maxp" hidden><h3>Max Performance (optional)</h3><p class="muted" id="maxp-desc"></p><ul class="muted maxp-list" id="maxp-list"></ul><p class="muted">Tuned for this PC: laptops, Windows on Arm, Modern Standby laptops, hybrid Intel CPUs and dual-CCD Ryzen X3D chips each get only the settings that help them. Battery settings and your other plans are never changed. Expect small gains in some games and tasks, and more heat and power use.</p><div class="mt form-actions"><button class="btn primary" type="button" id="maxp-use">Create and use Max Performance</button><button class="btn" type="button" id="maxp-back" hidden>Go back to my previous plan</button></div><p class="muted mt" id="maxp-status" role="status"></p><h3 class="mt">Measured difference</h3><div class="mt form-actions"><button class="btn" type="button" id="bench-go">Measure this PC now</button></div><div class="mt" id="bench-body" aria-live="polite"></div></div></div></section>
         </div>
         <section class="card mt"><div class="ch"><h2>Displays</h2><span class="sub">Lower refresh rates save power; higher feel smoother</span></div><div class="cb"><div class="grid g2" id="disps"></div></div></section>
+      </section>
+
+      <!-- HARDWARE: what this PC is made of, read from Windows (no admin, nothing changed) -->
+      <section class="page" id="p-hardware">
+        <div class="grid g2">
+          <section class="card"><div class="ch"><h2>Displays</h2><span class="sub" id="hw-disp-sub"></span></div><div class="cb"><div class="hw-list" id="hw-disps"><div class="empty">Loading…</div></div></div></section>
+          <section class="card"><div class="ch"><h2>Graphics</h2><span class="sub">Adapters and drivers</span></div><div class="cb"><div class="hw-list" id="hw-gpus"><div class="empty">Loading…</div></div></div></section>
+          <section class="card"><div class="ch"><h2>Memory</h2><span class="sub">Modules and speed</span></div><div class="cb" id="hw-mem"><div class="empty">Loading…</div></div></section>
+          <section class="card"><div class="ch"><h2>This PC</h2><span class="sub">Processor, firmware and Windows</span></div><div class="cb" id="hw-sys"><div class="empty">Loading…</div></div></section>
+          <section class="card"><div class="ch"><h2>Drives</h2><span class="sub">Health as reported by Windows</span></div><div class="cb"><div class="hw-list" id="hw-drives"><div class="empty">Loading…</div></div></div></section>
+          <section class="card"><div class="ch"><h2>Network adapters</h2><label class="sub hw-virt"><input type="checkbox" id="hw-virtual"> Show virtual</label></div><div class="cb"><div class="hw-list" id="hw-net"><div class="empty">Loading…</div></div></div></section>
+        </div>
+        <p class="muted mt" id="hw-status" role="status"></p>
       </section>
 
       <!-- STORAGE -->
@@ -649,6 +698,7 @@ const PAGES = [
   ["performance", "Performance", "CPU, graphics and memory over the last 2 minutes", '<path d="M3 17l5-5 4 4 8-8M14 8h6v6"/>'],
   ["cooling", "Cooling", "Every fan, how fast it spins, and what drives it", '<circle cx="12" cy="12" r="2"/><path d="M12 10c0-4 1-7 4-7 3 0 3 4-4 7zM14 12c4 0 7 1 7 4 0 3-4 3-7-4zM12 14c0 4-1 7-4 7-3 0-3-4 4-7zM10 12c-4 0-7-1-7-4 0-3 4-3 7 4z"/>'],
   ["power", "Power", "System power, power plans and display refresh rates", '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>'],
+  ["hardware", "Hardware", "Every display, graphics card, memory module, drive and network adapter", '<rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/>'],
   ["storage", "Storage", "Drive health, wear and space", '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 15h.01M11 15h6"/>'],
   ["network", "Network", "Latency, throughput and VPN", '<path d="M5 12.5a10 10 0 0114 0M8.5 16a5 5 0 017 0M2 9a15 15 0 0120 0"/><circle cx="12" cy="19.5" r="1"/>'],
   ["speed", "Speed test", "Ping, download and upload in about 25 seconds", '<path d="M12 14l4-4M4 18a9 9 0 1116 0"/>'],
@@ -707,6 +757,7 @@ function go(p, push = true){
   $("main").scrollTo({ top: 0 });
   if (p === "performance") document.querySelectorAll(".chart svg").forEach(s => s._init = false);
   if (p === "power") { loadPower(); loadBench(); }
+  if (p === "hardware") loadHardware();
   if (p === "settings") api("/api/power/catalog/refresh").then(r => { const el = $("psu-refresh-status"); if (!el) return; const when = r.last_success_ts ? new Date(r.last_success_ts * 1000).toLocaleDateString() : null;
     el.textContent = `Source: ${r.source.name} (public sheet, credited in the PSU picker). ` + (when ? `Last refreshed ${when}: ${r.records} models.` : "Not refreshed yet; the bundled catalog is in use.") + (r.last_error ? ` Last attempt failed: ${r.last_error}` : ""); }).catch(() => {}); if (p === "speed") { drawGauge(); drawSpeedChart(); } if (p === "battery") loadBattery();
   render();
@@ -723,20 +774,30 @@ document.addEventListener("touchend", (e) => { if (tx == null) return; const dx 
   const vis = PAGES.filter(x => !$("nav-" + x[0]).hidden).map(x => x[0]); const i = vis.indexOf(page); const n = vis[i + (dx < 0 ? 1 : -1)]; if (n) go(n); }, { passive: true });
 
 /* ---------- charts ---------- */
-const H = { cpu: [], gpu: [], ram: [], pw: [], cput: [], gput: [] }; const HMAX = 120;
+const H = { cpu: [], gpu: [], ram: [], pw: [], cput: [], gput: [] }; const HMAX = 120, POLL_S = 1;
+/* The smallest round step (1, 1.2, 1.5, 2 ... 8 x 10^n) at or above v: chart tops that halve into round numbers. */
+function niceMax(v){ if (!(v > 0)) return 10; const p = Math.pow(10, Math.floor(Math.log10(v))); for (const m of [1, 1.2, 1.6, 2, 2.4, 3, 4, 5, 6, 8, 10]) if (m * p >= v - 1e-9) return Math.round(m * p * 1000) / 1000; return 10 * p; }
 const CHART_NAMES = { cpu: "Processor load", gpu: "Graphics load", ram: "Memory in use", cput: "Processor temperature", gput: "Graphics temperature" };
 function chartLabel(key, vals, u){ const name = CHART_NAMES[key] || "Chart";
   if (!vals.length) return `${name}: no readings yet`;
   return `${name} over the last ${Math.max(1, Math.round(vals.length / 60))} min: now ${auto(vals[vals.length - 1])}${u}, lowest ${auto(Math.min(...vals))}${u}, highest ${auto(Math.max(...vals))}${u}`; }
 function lineChart(key, arr, color, fixedMax, unit){
   const svg = document.querySelector(`[data-chart="${key}"] svg`); if (!svg) return;
-  const W = 800, Hh = 170, vals = arr.filter(v => v != null), max = fixedMax || Math.max(10, ...vals) * 1.15;
+  const W = 800, Hh = 170, vals = arr.filter(v => v != null), u0 = unit || "%";
+  // A round top value (100 %, or 50 / 60 / 80 / 100 °C) so the gridlines land on numbers worth reading.
+  const max = fixedMax || niceMax(Math.max(10, ...vals) * 1.1);
   const x = (i) => 4 + ((i + (HMAX - arr.length)) / (HMAX - 1)) * (W - 8), y = (v) => Hh - 6 - (v / max) * (Hh - 18);
   const pts = arr.map((v, i) => v == null ? null : [x(i), y(v)]).filter(Boolean);
-  if (!svg._init || svg._max !== Math.round(max)) { svg._max = Math.round(max);
-    svg.innerHTML = `${[.25, .5, .75, 1].map(f => `<line x1="0" x2="${W}" y1="${y(max / (fixedMax ? 1 : 1.15) * f)}" y2="${y(max / (fixedMax ? 1 : 1.15) * f)}" stroke="var(--grid)" vector-effect="non-scaling-stroke"/>`).join("")}
+  if (!svg._init || svg._max !== max) { svg._max = max;
+    svg.innerHTML = `${[.25, .5, .75, 1].map(f => `<line x1="0" x2="${W}" y1="${y(max * f)}" y2="${y(max * f)}" stroke="var(--grid)" vector-effect="non-scaling-stroke"/>`).join("")}
       <line x1="0" x2="${W}" y1="${Hh - 6}" y2="${Hh - 6}" stroke="var(--line-strong)" vector-effect="non-scaling-stroke"/>
-      <path class="ar" fill="${color}" opacity=".1"/><path class="ln" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`; svg._init = true; }
+      <path class="ar" fill="${color}" opacity=".1"/><path class="ln" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`; svg._init = true;
+    const box0 = svg.parentElement; box0.querySelectorAll(".ax").forEach(a => a.remove());
+    for (const f of [.5, 1]) { const a = document.createElement("span"); a.className = "ax"; a.setAttribute("aria-hidden", "true");
+      a.style.top = `${y(max * f) / Hh * 100}%`; a.textContent = `${auto(max * f)}${u0}`; box0.appendChild(a); }
+    if (!box0.nextElementSibling || !box0.nextElementSibling.classList.contains("chart-time")) {
+      const t = document.createElement("div"); t.className = "chart-time"; t.setAttribute("aria-hidden", "true");
+      t.innerHTML = `<span>${Math.round(HMAX * POLL_S / 60)} min ago</span><span>now</span>`; box0.after(t); } }
   const d = smooth(pts); svg.querySelector(".ln").setAttribute("d", d);
   svg.querySelector(".ar").setAttribute("d", pts.length > 1 ? d + ` L${pts[pts.length - 1][0]},${Hh - 6} L${pts[0][0]},${Hh - 6} Z` : "");
   svg.parentElement._data = { arr, unit: unit || "%" };
@@ -785,7 +846,7 @@ function drawTrend(id, arr){ const a = arr.slice(-60).filter(v => v != null); if
   $("tl-" + id).setAttribute("d", d); $("ta-" + id).setAttribute("d", d + ` L${pts[pts.length - 1][0]},42 L${pts[0][0]},42 Z`); }
 function buildTiles(){ if ($("t-cpu")) return; const tile = (id, l, u, c, href) => `<a class="card tile" href="#${href}" style="color:inherit"><div class="l"><span>${l}</span><span id="t-${id}-sub"></span></div>
   <div class="v"><span class="num" id="t-${id}">–</span><small id="t-${id}-u">${u}</small></div><div class="m num" id="t-${id}-m"></div>${trend(id, c)}<div class="status good" id="t-${id}-st">Normal</div></a>`;
-  $("ovc-cpu").innerHTML = tile("cpu", "Processor", "°C", "var(--series)", "performance"); $("ovc-gpu").innerHTML = tile("gpu", "Graphics", "°C", "var(--series-2)", "performance"); $("ovc-ram").innerHTML = tile("ram", "Memory", "%", "var(--good)", "performance"); $("ovc-pw").innerHTML = tile("pw", "System power", "W", "var(--warning)", "power"); }
+  $("ovc-cpu").innerHTML = tile("cpu", "Processor", "°C", "var(--series)", "performance"); $("ovc-gpu").innerHTML = tile("gpu", "Graphics", "°C", "var(--series-2)", "performance"); $("ovc-ram").innerHTML = tile("ram", "Memory", "%", "var(--series-3)", "performance"); $("ovc-pw").innerHTML = tile("pw", "System power", "W", "var(--series-neutral)", "power"); }
 /* A score that lost points (memory almost full, a warm part) is still healthy, but a green check with "All good" over a warning reads as a contradiction. */
 function healthView(h, hl){ const notes = (h.notes || []).length;
   if (hl === "good" && h.label === "All good" && h.score < 100 && notes) return { cls: "info", icon: "i", label: notes === 1 ? "Healthy, one thing to watch" : `Healthy, ${notes} things to watch` };
@@ -926,7 +987,7 @@ function renderPowerCtl(){
     $("plans").innerHTML = plans.plans.map(p => `<button class="plan" data-g="${p.guid}" aria-pressed="${p.active}"><span class="r"></span><span><b>${esc(p.name)}</b><small>${esc(PLAN_DESC[p.name.toLowerCase()] || "Custom plan")}</small></span></button>`).join("") || `<div class="empty">No power plans reported</div>`;
     $("qc-plan").innerHTML = quickPlans(plans.plans).map(p => `<button data-g="${p.guid}" aria-pressed="${p.active}">${esc(p.name.replace(/ performance$/i, ""))}</button>`).join(""); }
   if (disps) { const seg = (d) => `<div class="seg" data-dev="${esc(d.device)}">${d.rates.map(r => `<button data-hz="${r}" aria-pressed="${r === d.hz}">${r} Hz</button>`).join("")}</div>`;
-    $("disps").innerHTML = disps.displays.map((d, i) => `<div class="disp"><div class="h"><b>${esc(d.model || d.name || "Unknown monitor")}${d.primary ? " (main)" : ""} · ${d.width}×${d.height}</b><span class="muted">Display ${i + 1} · ${esc(d.gpu)}</span></div><p class="muted" style="margin-top:6px">${d.identity_status === "multiple_targets" ? `Mirrored targets: ${(d.monitors || []).map(m => esc(m.name || "Unknown monitor")).join(", ")}` : d.model ? "Windows/EDID-reported model" : "Model unavailable; no prediction selected"}</p><div style="margin-top:10px">${seg(d)}</div></div>`).join("") || `<div class="empty">No displays reported</div>`;
+    $("disps").innerHTML = disps.displays.map((d, i) => `<div class="disp"><div class="h"><b>${esc(d.model || d.name || "Unknown monitor")}${d.primary ? " (main)" : ""} · ${d.width}×${d.height}</b><span class="muted">Display ${i + 1} · ${esc(d.gpu)}</span></div><p class="muted" style="margin-top:6px">${d.identity_status === "multiple_targets" ? `Mirrored targets: ${(d.monitors || []).map(m => esc(m.name || "Unknown monitor")).join(", ")}` : d.model ? "Windows/EDID-reported model" : "Model unavailable; no prediction selected"}</p>${HardwarePanels.displayFacts(d).length ? `<p class="facts">${esc(HardwarePanels.displayFacts(d).join(" · "))}</p>` : ""}<div style="margin-top:10px">${seg(d)}</div></div>`).join("") || `<div class="empty">No displays reported</div>`;
     const p = disps.displays.find(d => d.primary) || disps.displays[0]; $("qc-disp").innerHTML = p && p.rates.length > 1 ? `<div class="muted" style="margin-bottom:6px">Main display refresh rate</div>${seg(p)}` : ""; }
 }
 document.addEventListener("click", async (e) => {
@@ -954,27 +1015,39 @@ function renderPower(){
   $("pw-quality").textContent=v.label;$("pw-wall").textContent=v.wall;
   const unknown=p.coverage?.unknown_components||[];
   $("pw-coverage").textContent=v.kind==="unknown"?"No usable component power readings. Missing sensors remain unknown, never zero.":(v.kind==="modeled"?"CPU/GPU readings plus fixed allowances. This is not a measured whole-PC total.":"Only available component readings are added. Missing components prevent a system estimate.")+(unknown.length?" Missing: "+unknown.join(", ")+".":"");
-  const colors=["var(--series)","var(--series-2)","#1baf7a","#eda100","#e87ba4","#6250d6","#8f8e86"];
+  // Validated categorical slots in fixed order; a 4th part and every estimate share the neutral ink, so no hue is
+  // cycled or invented (estimates are also named "(estimate)" in the legend).
+  const SLOT=["var(--series)","var(--series-2)","var(--series-3)"],colorFor=(x,i)=>/\(estimate\)$/.test(x[0])||i>=SLOT.length?"var(--series-neutral)":SLOT[i];
   const measuredParts=Object.entries(p.measured||{}).filter(x=>validWatts(x[1]));
   if(!validWatts(p.measured?.["Graphics card"]))for(const [i,gpu] of (p.gpu_readings||[]).entries())if(validWatts(gpu.watts))measuredParts.push([gpu.name||`GPU ${i+1}`,gpu.watts]);
   const remainder=validWatts(p.measured_subtotal_w)?Math.round((p.measured_subtotal_w-measuredParts.reduce((a,x)=>a+x[1],0))*10)/10:0;
   if(remainder>0)measuredParts.push(["Other reported component readings",remainder]);
   const parts=[...measuredParts,...(v.kind==="modeled"?Object.entries(p.estimated||{}).map(([k,w])=>[k+" (estimate)",w]):[])].filter(x=>validWatts(x[1]));
   const total=parts.reduce((a,x)=>a+x[1],0)||1;
-  $("pw-stack").innerHTML=parts.map((x,i)=>`<i style="background:${colors[i%colors.length]};width:${x[1]/total*100}%" title="${esc(x[0])}: ${n1(x[1])} W"></i>`).join("");
-  $("pw-legend").innerHTML=parts.map((x,i)=>`<div><span><i style="background:${colors[i%colors.length]}"></i>${esc(x[0])}</span><span class="num">${n1(x[1])} W</span></div>`).join("");
+  $("pw-stack").innerHTML=parts.map((x,i)=>`<i style="background:${colorFor(x,i)};width:${x[1]/total*100}%" title="${esc(x[0])}: ${n1(x[1])} W"></i>`).join("");
+  $("pw-legend").innerHTML=parts.map((x,i)=>`<div><span><i style="background:${colorFor(x,i)}"></i>${esc(x[0])}</span><span class="num">${n1(x[1])} W</span></div>`).join("");
   $("pw-assumptions").textContent=Object.entries(p.estimate_assumptions||{}).map(([k,a])=>k+": "+a).join(" ")||"No disclosed system model is available from this sensor source.";
   $("desktop-psu").hidden=laptop;$("laptop-power-note").hidden=!laptop;$("psu-meter").hidden=true;
   for(const [id,key] of [["psu-w","rated_watts"],["psu-model","model"],["psu-size","form_factor"]])if(!powerSaving&&document.activeElement!==$(id)&&!$(id).dataset.dirty)$(id).value=powerContext?.[key]??"";
   const justSaved=!powerContextError&&Date.now()-powerSavedAt<5000;
   $("psu-save-status").classList?.toggle("just-saved",justSaved);
   $("psu-save-status").textContent=powerContextError||(justSaved?(powerSavedClear?"Cleared. No PSU details are stored.":"Saved at "+new Date(powerSavedAt).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})+". These details stay on this PC."):powerContext?.storage_status==="ok"?"Saved locally. User-supplied PSU details.":powerContext?.storage_status==="invalid"?"Saved details are invalid. Enter them again to replace the invalid record.":"Optional. No PSU capacity has been assumed.");
-  setSt("psu-st","idle",laptop?"Laptop battery and charger context": "PSU adequacy cannot be assessed from component estimates");
-  $("psu-peak").textContent=!laptop&&validWatts(powerContext?.rated_watts)?`Rated output: ${n0(powerContext.rated_watts)} W. A capacity rating is not current consumption. A quiet load advisory requires sustained, complete measured system power; these sensors do not provide that coverage.`:"A PSU upgrade notice requires reliable complete power measurements. No upgrade diagnosis is made from this estimate.";
+  setSt("psu-st","idle",laptop?"Laptop battery and charger context": "Live draw is not measured at the wall");
+  $("psu-peak").textContent=!laptop&&validWatts(powerContext?.rated_watts)?`Rated output: ${n0(powerContext.rated_watts)} W, the most it can deliver, not current consumption. The sizing check above compares it with the parts' published limits.`:"The sizing check above uses the parts' published power limits, not a live measurement.";
+  if(!laptop&&String($("psu-w").value??"").trim()!==psuCheckedFor)checkPsu();
   $("psu-save").disabled=powerSaving;$("psu-clear").disabled=powerSaving;
   $("psu-save").textContent=powerSaving?"Saving…":justSaved&&!powerSavedClear?"Saved":"Save PSU details";
 }
 for(const id of ["psu-w","psu-model","psu-size"])$(id).addEventListener("input",()=>{$(id).dataset.dirty="true";$(id).dataset.editVersion=String(Number($(id).dataset.editVersion||0)+1);});
+/* PSU sizing verdict: recomputed as the rating is typed or picked (nothing is saved until Save PSU details). */
+let psuCheckTimer=0,psuCheckSeq=0,psuVerdict=null,psuCheckedFor=null;
+async function checkPsu(){const raw=String($("psu-w").value??"").trim(),n=Number(raw),seq=++psuCheckSeq;psuCheckedFor=raw;
+  const q=raw!==""&&Number.isFinite(n)&&n>=50&&n<=5000?`?watts=${n}`:"";
+  try{const v=await api("/api/power/psu-check"+q);if(seq!==psuCheckSeq)return;psuVerdict=v;}catch{if(seq!==psuCheckSeq)return;psuVerdict=null;}
+  const html=SentinelPanels.psuVerdictHtml(psuVerdict);if($("psu-verdict").dataset.sig!==html){$("psu-verdict").dataset.sig=html;$("psu-verdict").innerHTML=html;}
+  document.querySelectorAll("[data-psu-w]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.psuW===raw)));}
+$("psu-w").addEventListener("input",()=>{clearTimeout(psuCheckTimer);psuCheckTimer=setTimeout(checkPsu,250);});
+document.querySelectorAll("[data-psu-w]").forEach(b=>b.addEventListener("click",()=>{$("psu-w").value=b.dataset.psuW;$("psu-w").dispatchEvent(new Event("input",{bubbles:true}));}));
 async function savePowerContext(clear){
   if(powerSaving)return;const raw=$("psu-w").value.trim(),rating=raw===""?null:Number(raw);
   if(!clear&&rating!==null&&(!validWatts(rating)||rating<50||rating>5000)){powerContextError="Rated output must be between 50 and 5000 W, or blank.";renderPower();return;}
@@ -995,7 +1068,7 @@ function renderPerformance(){
   $("pf-cpu-sub").textContent = [dev.cores && `${dev.cores} cores`, dev.threads && `${dev.threads} threads`, clk && clk.length && `${n0(Math.max(...clk))} MHz now`, s.cpu_load != null && `${n0(s.cpu_load)}% load`].filter(Boolean).join(" · ");
   $("pf-gpu-name").textContent = s.gpu_name || "Graphics"; $("pf-gpu-sub").textContent = [s.gpu_load != null && `${n0(s.gpu_load)}% load`, s.gpu_power != null && `${n0(s.gpu_power)} W`].filter(Boolean).join(" · ");
   $("pf-mem-sub").textContent = s.ram_used_gb != null ? `${n1(s.ram_used_gb)} of ${n1(s.ram_total_gb)} GB` : "";
-  lineChart("cpu", H.cpu, css("--series"), 100); lineChart("gpu", H.gpu, css("--series-2"), 100); lineChart("ram", H.ram, css("--good"), 100);
+  lineChart("cpu", H.cpu, css("--series"), 100); lineChart("gpu", H.gpu, css("--series-2"), 100); lineChart("ram", H.ram, css("--series-3"), 100);
   const hasT = H.cput.some(v => v != null) || H.gput.some(v => v != null); $("pf-temps-empty").hidden = hasT; $("pf-temps").hidden = !hasT;
   if (hasT) { lineChart("cput", H.cput, css("--series"), null, "°C"); lineChart("gput", H.gput, css("--series-2"), null, "°C"); }
   let th = (cpu ? cpu.sensors : []).filter(x => x.type === "Load" && /thread/i.test(x.name));
@@ -1006,13 +1079,32 @@ function renderPerformance(){
   th.forEach((t, i) => { const c = box.children[i]; if (!c) return; const bar = c.querySelector("i"); bar.style.height = Math.max(2, Math.min(100, t.value)) + "%"; bar.classList.toggle("hot", t.value > 85); c.title = `${t.name}: ${n0(t.value)}%`; });
 }
 
+/* ---------- hardware ---------- */
+let hwInfo = null, hwAt = 0, hwBusy = false;
+async function loadHardware(){ if (hwBusy || (hwInfo && Date.now() - hwAt < 300000 && disps)) { renderHardware(); return; } hwBusy = true;
+  $("hw-status").textContent = hwInfo ? "" : "Reading hardware details from Windows…";
+  try { const [h, d] = await Promise.all([api("/api/hardware"), disps ? Promise.resolve(disps) : api("/api/display")]); hwInfo = h; disps = d; hwAt = Date.now();
+    $("hw-status").textContent = h.status === "unavailable" ? "Windows didn't answer the hardware query. Displays still show; try again later." : ""; }
+  catch (e) { $("hw-status").textContent = "Hardware details could not be read: " + e.message; }
+  finally { hwBusy = false; } renderHardware(); }
+function renderHardware(){ const P = HardwarePanels, ds = disps ? disps.displays : [];
+  const set = (id, html) => { const el = $(id); if (el.dataset.sig !== html) { el.dataset.sig = html; el.innerHTML = html; } };
+  if (disps) { set("hw-disps", P.displaysHtml(ds)); $("hw-disp-sub").textContent = `${ds.length} connected`; }
+  if (!hwInfo) return;
+  set("hw-gpus", P.gpusHtml(hwInfo.gpus)); set("hw-mem", P.memoryHtml(hwInfo.memory)); set("hw-sys", P.systemHtml(hwInfo));
+  set("hw-drives", P.storageHtml(hwInfo.storage)); set("hw-net", P.networkHtml(hwInfo.network, $("hw-virtual").checked)); }
+$("hw-virtual").addEventListener("change", renderHardware);
+
 /* ---------- cooling ---------- */
 const FAN = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 10.6c.3-2.9 1.6-6.6 4.6-6.6 2.2 0 3 1.9 2.3 3.4-.9 1.9-3.6 3-6.9 3.2zm1.4 1.4c2.9.3 6.6 1.6 6.6 4.6 0 2.2-1.9 3-3.4 2.3-1.9-.9-3-3.6-3.2-6.9zM12 13.4c-.3 2.9-1.6 6.6-4.6 6.6-2.2 0-3-1.9-2.3-3.4.9-1.9 3.6-3 6.9-3.2zM10.6 12c-2.9-.3-6.6-1.6-6.6-4.6 0-2.2 1.9-3 3.4-2.3 1.9.9 3 3.6 3.2 6.9z"/><circle cx="12" cy="12" r="1.6"/></svg>`;
-const ang = {}; let fanRaf = 0, fanLast = 0;
+const ang = new Map(), fanData = new Map(); let fanRaf = 0, fanLast = 0;
 const motionOff = () => motionLevel() !== "full";
-function spin(t){ const dt = fanLast ? Math.min(.1, (t - fanLast) / 1000) : 0; fanLast = t;
-  if (!motionOff()) document.querySelectorAll(".fan[data-rpm]").forEach(el => { const k = el.dataset.key; ang[k] = ((ang[k] || 0) + dt * (+el.dataset.rpm || 0) * .6) % 360; el.querySelector(".blade svg").style.transform = `rotate(${ang[k]}deg)`; });
-  fanRaf = page === "cooling" && !motionOff() ? requestAnimationFrame(spin) : 0; if (!fanRaf) fanLast = 0; }
+/* FanMotion (fan_motion.js) decides each blade's speed: full motion follows RPM at a pace the screen can show,
+   reduced motion (Appearance or Windows) keeps a slow turn, Off keeps blades still and the row says "spinning". */
+function spin(t){ const dt = fanLast ? (t - fanLast) / 1000 : 0; fanLast = t; const level = motionLevel();
+  if (level !== "off") document.querySelectorAll(".fan[data-key]").forEach(el => { const k = el.dataset.key, f = fanData.get(k); if (!f) return;
+    ang.set(k, FanMotion.advance(ang.get(k), f, level, dt)); el.querySelector(".blade svg").style.transform = `rotate(${ang.get(k).toFixed(1)}deg)`; });
+  fanRaf = page === "cooling" && level !== "off" && !document.hidden ? requestAnimationFrame(spin) : 0; if (!fanRaf) fanLast = 0; }
 function renderCooling(){
   const c = snap.hardware.cooling || {}, fans = c.fans || [], names = store.get("fanNames", {});
   $("cool-sub").textContent = fans.length ? `${fans.filter(f => f.spinning).length} of ${fans.length} spinning${c.fancontrol ? " · curves from FanControl" : ""}` : "";
@@ -1026,10 +1118,13 @@ function renderCooling(){
     <div style="min-width:0"><div class="nm"><span class="fn"></span><button data-rename="${esc(f.key)}" type="button">Rename</button></div><div class="sb fs"></div></div>
     <div class="bars"><div class="bl"><span>Speed vs its max</span><span class="num fo"></span></div><div class="meter"><i class="fo-b" style="width:0"></i></div><div class="bl"><span>Control signal</span><span class="num fd"></span></div><div class="meter"><i class="fd-b" style="width:0;background:var(--ink-3)"></i></div></div>
     <div class="rpm"><span class="num fr">–</span><small>RPM</small></div></div>`).join(""); }
-  fans.forEach(f => { const el = box.querySelector(`.fan[data-key="${CSS.escape(f.key)}"]`); if (!el) return; el.dataset.rpm = f.rpm; el.classList.toggle("off", !f.spinning);
+  const level = motionLevel();
+  fans.forEach(f => { const el = box.querySelector(`.fan[data-key="${CSS.escape(f.key)}"]`); if (!el) return; fanData.set(f.key, f);
+    const state = FanMotion.fanState(f), lab = FanMotion.fanLabel(f, level); el.dataset.state = state; el.classList.toggle("off", state !== "spinning");
+    el.querySelector(".rpm small").textContent = lab.unit;
     el.querySelector(".fn").textContent = names[f.key] || f.name;
     el.querySelector(".fs").textContent = [f.location, f.driven_by ? (/^not/i.test(f.driven_by) ? f.driven_by : `follows ${f.driven_by}`) : null, f.curve ? `curve "${f.curve}"` : null, f.peak_rpm ? `max seen ${n0(f.peak_rpm)} RPM` : null].filter(Boolean).join(" · ");
-    tween(el.querySelector(".fr"), f.rpm, n0); el.querySelector(".fo").textContent = f.output_pct == null ? "–" : `${n0(f.output_pct)}%`; el.querySelector(".fo-b").style.width = `${f.output_pct || 0}%`;
+    if (lab.value == null) tween(el.querySelector(".fr"), f.rpm, n0); else { TW.delete(el.querySelector(".fr")); el.querySelector(".fr")._c = null; el.querySelector(".fr").textContent = lab.value; } el.querySelector(".fo").textContent = f.output_pct == null ? "–" : `${n0(f.output_pct)}%`; el.querySelector(".fo-b").style.width = `${f.output_pct || 0}%`;
     el.querySelector(".fd").textContent = f.duty_pct == null ? "not reported" : `${n0(f.duty_pct)}%`; el.querySelector(".fd-b").style.width = `${f.duty_pct == null ? 0 : f.duty_pct}%`; });
   if (!fanRaf) fanRaf = requestAnimationFrame(spin);
 }
@@ -1188,6 +1283,10 @@ function setHtml(el, html){ if (el.dataset.sig !== html) { el.dataset.sig = html
 let lhmBusy = false;
 async function setupLhm(){ if (lhmBusy) return; lhmBusy = true; const b = $("lhm-go"); b.disabled = true; document.querySelectorAll("[data-lhm]").forEach(x => x.disabled = true); b.textContent = "Setting up…"; toast("Installing LibreHardwareMonitor. Windows will ask for permission once.");
   try { await api("/api/setup/lhm", { method: "POST" }); toast("Done. Full sensors appear in a few seconds."); } catch (e) { toast(e.message, true); } lhmBusy = false; b.disabled = false; b.textContent = "Set up full sensors"; document.querySelectorAll("[data-lhm]").forEach(x => x.disabled = false); }
+/* PC Sentinel's own sensor helper: "Try again" re-checks and runs its setup (one Windows permission prompt). */
+async function retrySensors(){ const b = $("sensor-retry"); b.disabled = true; const label = b.textContent; b.textContent = "Starting…";
+  try { const r = await api("/api/sensors/helper/retry", { method: "POST" }); toast(r.message || "Checking sensors again.", !r.started); } catch (e) { toast(e.message, true); } b.disabled = false; b.textContent = label; }
+$("sensor-retry").onclick = retrySensors;
 $("lhm-go").onclick = setupLhm; document.addEventListener("click", (e) => { if (e.target.closest("[data-lhm]")) setupLhm(); });
 
 /* ---------- battery (laptops) ---------- */
@@ -1327,9 +1426,9 @@ function render(){
   $("brand-sub").textContent = dev.hostname || "Your PC";
   $("brand-sub").title = dev.hostname ? "Windows computer name" : "Windows computer name is unavailable";
   const sg = window.SentinelPanels && hw.sensor_setup ? SentinelPanels.sensorBanner(hw.sensor_setup) : null;
-  if (sg) { $("basic").hidden = false; $("basic").className = "banner " + sg.kind; $("basic-t").textContent = sg.title; if ($("basic-s").dataset.sig !== sg.html) { $("basic-s").dataset.sig = sg.html; $("basic-s").innerHTML = sg.html; } $("lhm-go").hidden = !sg.setup || hw.can_install_lhm === false; }
-  else if (hw.sensor_setup) $("basic").hidden = true;
-  else { $("basic").hidden = hw.level !== "basic"; $("basic-t").textContent = "Basic sensor mode"; $("basic-s").textContent = hw.help || "Windows provides load, memory, drives and network. Temperatures, fans and power need LibreHardwareMonitor."; $("lhm-go").hidden = hw.can_install_lhm === false; }
+  if (sg) { $("basic").hidden = false; $("basic").className = "banner " + sg.kind; $("basic-t").textContent = sg.title; if ($("basic-s").dataset.sig !== sg.html) { $("basic-s").dataset.sig = sg.html; $("basic-s").innerHTML = sg.html; } $("lhm-go").hidden = !sg.setup || sg.retry || hw.can_install_lhm === false; $("sensor-retry").hidden = !sg.retry; if (sg.retry && !$("sensor-retry").disabled) $("sensor-retry").textContent = sg.retryLabel; }
+  else if (hw.sensor_setup) { $("basic").hidden = true; $("sensor-retry").hidden = true; }
+  else { $("sensor-retry").hidden = true; $("basic").hidden = hw.level !== "basic"; $("basic-t").textContent = "Basic sensor mode"; $("basic-s").textContent = hw.help || "Windows provides load, memory, drives and network. Temperatures, fans and power need LibreHardwareMonitor."; $("lhm-go").hidden = hw.can_install_lhm === false; }
   applyPreferences();
   $("settings-form").textContent = dev.type ? `Detected: ${dev.type === "laptop" ? "Laptop" : "Desktop"}${dev.form_basis ? `. ${dev.form_basis}.` : ""}` : "Detecting this PC…";
   const hot = (s.cpu_temp != null && s.cpu_temp >= AL.cpu) || ((s.gpu_hotspot ?? s.gpu_temp) != null && (s.gpu_hotspot ?? s.gpu_temp) >= AL.gpu);
@@ -1340,6 +1439,7 @@ function render(){
     case "performance": renderPerformance(); break;
     case "cooling": renderCooling(); break;
     case "power": renderPower(); break;
+    case "hardware": renderHardware(); break;
     case "storage": renderStorage(); break;
     case "network": renderNet(); renderVPN(); break;
     case "sensors": renderSensors(); break;
@@ -1368,145 +1468,6 @@ setInterval(() => { const st = connState(Date.now()), full = snap && snap.hardwa
   $("conn").hidden = !st.banner; if (st.banner && $("conn-s").textContent !== st.banner.s) { $("conn-t").textContent = st.banner.t; $("conn-s").textContent = st.banner.s; } }, 1000);
 setInterval(() => { if (page === "overview" && !document.hidden && Date.now()-lastAppsRequest >= (appsExpanded?5000:2500)) loadApps(); }, 2500);
 go((location.hash || "#overview").slice(1), false); loadApps(); loadPower(); loadPowerContext(); loadPreferences(); checkUpdate(false); loadHistory().finally(connect);
-</script>
-<script src="/psu_picker.js"></script><script src="/ui/battery_view.js"></script><script src="/ui/edit_layout.js"></script><script src="/ui/sentinel_panels.js"></script><script>setupOverviewEditor();</script>
-</body>
-</html>
-async function retrySensors(){ const b = $("sensor-retry"); b.disabled = true; const label = b.textContent; b.textContent = "Starting…";
-  try { const r = await api("/api/sensors/helper/retry", { method: "POST" }); toast(r.message || "Checking sensors again.", !r.started); } catch (e) { toast(e.message, true); } b.disabled = false; b.textContent = label; }
-$("sensor-retry").onclick = retrySensors;
-$("lhm-go").onclick = setupLhm; document.addEventListener("click", (e) => { if (e.target.closest("[data-lhm]")) setupLhm(); });
-
-/* ---------- battery (laptops) ---------- */
-let pack = undefined, bhist = null, bright = null, batTimer = 0;
-async function loadBattery(){
-  try { pack = await api("/api/laptop/battery"); } catch { pack = null; }
-  if (pack && pack.has_battery) { if (!bhist) api("/api/laptop/battery/history").then(h => { bhist = h; renderBattery(); }).catch(() => {}); try { bright = await api("/api/laptop/brightness"); } catch {} }
-  renderBattery(); clearTimeout(batTimer); if (page === "battery") batTimer = setTimeout(loadBattery, 5000);
-}
-const hm = (m) => m == null ? "–" : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`;
-function renderBattery(){
-  if (document.activeElement && document.activeElement.id === "bt-br") return;
-  const bg = (snap && snap.hardware.groups || []).find(g => g.kind === "battery"), lv = bg && bg.sensors.find(s => /level|charge/i.test(s.name) && s.type !== "Voltage");
-  const has = pack && pack.has_battery; $("bt-sub").textContent = has ? "From Windows' battery sensors and battery report" : "";
-  $("bt-body").innerHTML = BatteryView.html(pack, bhist, bright, lv ? lv.value : null);
-  const br = $("bt-br"); if (br) { br.oninput = () => { $("bt-brv").textContent = br.value + "%"; }; br.onchange = async () => { try { bright = await api("/api/laptop/brightness", { method: "POST", body: JSON.stringify({ percent: +br.value }) }); } catch (e) { toast(e.message, true); } }; }
-}
-
-/* ---------- alerts ---------- */
-const AL = Object.assign({ on: true, cpu: 90, gpu: 90, ram: 92 }, store.get("alerts", {})); $("al-on").checked = AL.on; $("al-cpu").value = AL.cpu; $("al-gpu").value = AL.gpu; $("al-ram").value = AL.ram;
-["al-on", "al-cpu", "al-gpu", "al-ram"].forEach(id => $(id).addEventListener("change", () => { Object.assign(AL, { on: $("al-on").checked, cpu: +$("al-cpu").value || 90, gpu: +$("al-gpu").value || 90, ram: +$("al-ram").value || 92 }); store.set("alerts", AL); }));
-const lastAlert = {};
-function checkAlerts(s){ if (!AL.on) return; const fire = (k, cond, msg) => { if (cond && Date.now() - (lastAlert[k] || 0) > 300000) { lastAlert[k] = Date.now(); toast(msg, true); } };
-  fire("cpu", s.cpu_temp != null && s.cpu_temp >= AL.cpu, `CPU is at ${n0(s.cpu_temp)}°C`); const g = s.gpu_hotspot ?? s.gpu_temp; fire("gpu", g != null && g >= AL.gpu, `GPU is at ${n0(g)}°C`); fire("ram", s.ram_load != null && s.ram_load >= AL.ram, `Memory is ${n0(s.ram_load)}% full`); }
-
-/* ---------- updates, about, export ---------- */
-async function checkUpdate(force){ try { const u = await api("/api/update" + (force ? "?force=true" : "")); $("ab-ver").textContent = `Version ${u.current}`;
-  if (u.available && (force || store.get("skipVersion", "") !== u.latest)) { $("upd").hidden = false; $("upd").dataset.v = u.latest; $("upd-t").textContent = `Ultra Suite ${u.latest} is available`; $("upd-s").textContent = u.summary || (u.notes || "").split("\n").map(l => l.replace(/[#*`]/g, "").trim()).find(l => l && !/^ultra suite/i.test(l)) || "New features and fixes."; }
-  else if (force) toast(u.error ? "Couldn't check for updates right now." : `You're on the newest version (${u.current}).`); } catch { if (force) toast("Couldn't check for updates right now.", true); } }
-$("upd-later").onclick = () => { store.set("skipVersion", $("upd").dataset.v || ""); $("upd").hidden = true; };
-$("upd-go").onclick = async () => { $("upd-go").disabled = true; $("upd-go").textContent = "Downloading…"; try { await api("/api/update/install", { method: "POST" }); toast("The installer is starting. Ultra Suite reopens when it's done."); } catch (e) { toast(e.message, true); } $("upd-go").disabled = false; $("upd-go").textContent = "Update now"; };
-$("ab-upd").onclick = () => checkUpdate(true);
-function prepareReport(input, includeIdentifiers=false){
-  const report=JSON.parse(JSON.stringify(input));
-  report.privacy={identifiers_included:includeIdentifiers,description:includeIdentifiers?"Includes available computer identifiers and process details.":"Known identifier fields and user paths redacted; process details omitted. Review free text before sharing."};
-  if(includeIdentifiers)return report;
-  const hostname=report.snapshot?.hardware?.device?.hostname;
-  delete report.apps;
-  const identifier=/^(?:hostname|computer_?name|serial(?:_?number)?|serial_number_raw|uuid|unique_?id|canonical_exe|group_id|exe|(?:.*_)?path|(?:.*_)?ip(?:_address)?|mac(?:_address)?|address|host)$/i;
-  const scrub=(value,key="")=>{
-    if(identifier.test(key)&&value!=null)return "[redacted]";
-    if(typeof value==="string"){
-      if(/(?:[a-z]:[\\/]|\\\\)[^\r\n]*\busers[\\/]/i.test(value)||/\/(?:home|Users)\/[^/\s]+/.test(value))return "[redacted user path]";
-      if(hostname&&value.toLocaleLowerCase().includes(hostname.toLocaleLowerCase()))return "[redacted computer name]";
-      return value;
-    }
-    if(Array.isArray(value))return value.map(v=>scrub(v));
-    if(value&&typeof value==="object")for(const k of Object.keys(value))value[k]=scrub(value[k],k);
-    return value;
-  };
-  return scrub(report);
-}
-$("ab-export").insertAdjacentHTML("beforebegin",'<label style="display:block;margin:12px 0"><input id="ab-export-identifiers" type="checkbox"> Include computer name, process details and file paths</label><p class="muted" style="margin-bottom:10px">Off by default. Known identifiers are hidden in the default report. Review free text before sharing.</p>');
-$("ab-export").onclick = () => { const rep = prepareReport({ exported: new Date().toISOString(), snapshot: snap, apps, plans, displays: disps },$("ab-export-identifiers").checked); const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(rep, null, 2)], { type: "application/json" })); a.download = `pc-sentinel-report-${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); toast("Report saved to your Downloads folder."); };
-
-/* ---------- feedback ---------- */
-let fbKind = "idea"; const fbOpen = () => { $("fb-bg").classList.add("show"); $("fb-st").textContent = "Anonymous"; setTimeout(() => $("fb-msg").focus(), 50); }, fbClose = () => $("fb-bg").classList.remove("show");
-$("fb-open").onclick = fbOpen; $("ab-fb").onclick = fbOpen; $("fb-cancel").onclick = fbClose; $("fb-bg").addEventListener("click", (e) => { if (e.target === $("fb-bg")) fbClose(); });
-$("fb-kind").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; fbKind = b.dataset.k; $("fb-kind").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); };
-$("fb-send").onclick = async () => { const msg = $("fb-msg").value.trim(); if (msg.length < 3) { $("fb-st").textContent = "Write a few words first"; return; } $("fb-send").disabled = true; $("fb-st").textContent = "Sending…";
-  try { await api("/api/feedback", { method: "POST", body: JSON.stringify({ kind: fbKind, message: msg }) }); $("fb-st").textContent = "Thank you! Sent."; $("fb-msg").value = ""; setTimeout(fbClose, 900); } catch (e) { $("fb-st").textContent = e.message; } $("fb-send").disabled = false; };
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") { fbClose(); rnClose(); } });
-
-/* ---------- speed test ---------- */
-const G = { cx: 155, cy: 150, r: 118, start: -135, sweep: 270 }; const STOPS = [0, 10, 50, 100, 250, 500, 1000, 2500, 5000, 10000];
-const sp = { running: false, phase: null, target: 0, shown: 0, down: [], up: [], ws: null, prog: 0 };
-const polar = (deg, r) => { const a = (deg - 90) * Math.PI / 180; return [G.cx + r * Math.cos(a), G.cy + r * Math.sin(a)]; };
-const arcP = (f) => { const end = G.start + G.sweep * Math.max(.0001, Math.min(1, f)), [x1, y1] = polar(G.start, G.r), [x2, y2] = polar(end, G.r); return `M${x1.toFixed(1)},${y1.toFixed(1)} A${G.r},${G.r} 0 ${end - G.start > 180 ? 1 : 0} 1 ${x2.toFixed(1)},${y2.toFixed(1)}`; };
-const frac = (v) => { const n = STOPS.length - 1; if (v <= 0) return 0; for (let i = 0; i < n; i++) if (v <= STOPS[i + 1]) return (i + (v - STOPS[i]) / (STOPS[i + 1] - STOPS[i])) / n; return 1; };
-function drawGauge(){ if ($("gauge").dataset.ok) return; $("gauge").dataset.ok = 1;
-  const ticks = STOPS.map((s, i) => { const [x, y] = polar(G.start + G.sweep * i / (STOPS.length - 1), G.r - 26); return `<text class="g-tick" x="${x.toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="middle">${s >= 1000 ? s / 1000 + "G" : s}</text>`; }).join("");
-  const minor = Array.from({ length: (STOPS.length - 1) * 4 + 1 }, (_, i) => { const deg = G.start + G.sweep * i / ((STOPS.length - 1) * 4), [a, b] = polar(deg, G.r + 11), [c, d] = polar(deg, G.r + (i % 4 ? 15 : 19)); return `<line x1="${a.toFixed(1)}" y1="${b.toFixed(1)}" x2="${c.toFixed(1)}" y2="${d.toFixed(1)}" stroke="var(--line-strong)" stroke-width="${i % 4 ? 1 : 2}"/>`; }).join("");
-  $("gauge").innerHTML = `${minor}<path d="${arcP(1)}" fill="none" stroke="var(--series-track)" stroke-width="16" stroke-linecap="round"/><path id="g-arc" d="${arcP(0)}" fill="none" stroke="var(--series)" stroke-width="16" stroke-linecap="round"/>${ticks}
-    <g id="g-needle" style="transform:rotate(${G.start}deg)"><path d="M${G.cx - 4},${G.cy} L${G.cx},${G.cy - G.r + 18} L${G.cx + 4},${G.cy} Z" fill="var(--ink)"/><circle cx="${G.cx}" cy="${G.cy}" r="9" fill="var(--surface)" stroke="var(--ink)" stroke-width="3"/></g>`; }
-function animG(){ sp.shown += (sp.target - sp.shown) * .09; if (Math.abs(sp.target - sp.shown) < .05) sp.shown = sp.target; const f = sp.phase === "ping" ? 0 : frac(sp.shown);
-  const a = $("g-arc"); if (a) { a.setAttribute("d", arcP(f)); a.setAttribute("stroke", sp.phase === "upload" ? "var(--series-2)" : "var(--series)"); } const nd = $("g-needle"); if (nd) nd.style.transform = `rotate(${G.start + G.sweep * f}deg)`;
-  $("g-val").textContent = sp.phase === "ping" ? n0(sp.target) : auto(sp.shown); if (sp.running || sp.shown !== sp.target) requestAnimationFrame(animG); }
-const setPh = (l, m) => { $("g-phase").className = "g-phase" + (m ? " on" : "") + (m === "up" ? " up" : ""); $("g-phase-t").textContent = l; };
-const setR = (id, v, act, f) => { tween($(id).querySelector(".v span"), v, f || auto, 600); $(id).classList.toggle("active", !!act); };
-function setProg(p, l){ sp.prog = Math.max(0, Math.min(1, p)); $("prog-fill").style.width = (sp.prog * 100).toFixed(1) + "%"; tween($("prog-pct"), sp.prog * 100, v => `${Math.round(v)}%`, 300); if (l) $("prog-label").textContent = l;
-  [["s-ping", 0, .09], ["s-down", .09, .545], ["s-up", .545, 1], ["s-done", 1, 1.01]].forEach(([id, a, b]) => { $(id).className = sp.prog >= b ? "done" : sp.prog >= a && sp.running ? "on" : ""; }); }
-function drawSpeedChart(){ const W = 800, Hh = 150, n = 50, max = Math.max(10, ...sp.down, ...sp.up) * 1.12, x = (i) => 6 + i / (n - 1) * (W - 12), y = (v) => Hh - 4 - v / max * (Hh - 18);
-  const ln = (a, c) => { if (a.length < 2) return ""; const p = a.map((v, i) => [x(i), y(v)]), d = smooth(p); return `<path d="${d} L${p[p.length - 1][0]},${Hh - 4} L${p[0][0]},${Hh - 4} Z" fill="${c}" opacity=".12"/><path d="${d}" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`; };
-  $("st-chart").innerHTML = `<line x1="0" x2="${W}" y1="${Hh - 4}" y2="${Hh - 4}" stroke="var(--line-strong)" vector-effect="non-scaling-stroke"/>` + ln(sp.down, "var(--series)") + ln(sp.up, "var(--series-2)"); }
-function extras(m){ if (!m || !m.grade) { $("extras").innerHTML = ""; return; }
-  $("extras").innerHTML = `<span class="gradebox" title="How much your ping rises while the line is under load"><span class="grade g-${m.grade[0].toLowerCase()}">${esc(m.grade)}</span>Bufferbloat · loaded ping ${n0(m.loaded_down_ms)} / ${n0(m.loaded_up_ms)} ms</span>` + Object.entries(m.quality || {}).map(([k, v]) => `<span class="q ${esc(v)}">${esc(k)} <b>${esc(v)}</b></span>`).join(""); }
-function hist(){ const h = store.get("speedHistory", []); $("history").hidden = !h.length; if (!h.length) return; const mx = Math.max(...h.map(x => x.download_mbps), 1);
-  $("history").innerHTML = `<div class="muted" style="margin-bottom:4px">Recent tests (download, upload, ping, grade)</div>` + h.slice(0, 6).map(x => `<div class="hrow"><span>${when(x.at)}</span>
-    <span class="num" style="display:flex;gap:8px;align-items:center">${auto(x.download_mbps)}<span class="hb" style="flex:1"><i style="width:${x.download_mbps / mx * 100}%;background:var(--series)"></i></span></span>
-    <span class="num" style="display:flex;gap:8px;align-items:center">${auto(x.upload_mbps)}<span class="hb" style="flex:1"><i style="width:${Math.min(100, x.upload_mbps / mx * 100)}%;background:var(--series-2)"></i></span></span><span class="num">${n0(x.ping_ms)} ms</span><span>${esc(x.grade || "")}</span></div>`).join(""); }
-(function last(){ const l = store.get("lastSpeed", null); if (!l) { $("st-meta").textContent = "Press START to measure ping, download and upload."; return; } setR("r-ping", l.ping_ms, false, n0); setR("r-jitter", l.jitter_ms, false, n1); setR("r-down", l.download_mbps); setR("r-up", l.upload_mbps); extras(l); hist(); $("st-meta").textContent = `Last test ${when(l.at)} · ${l.server}`; })();
-$("st-go").onclick = () => { if (sp.running) { sp.ws && sp.ws.close(); return; } Object.assign(sp, { running: true, down: [], up: [], target: 0, shown: 0 }); drawGauge(); drawSpeedChart(); extras(null);
-  ["r-ping", "r-jitter", "r-down", "r-up"].forEach(i => setR(i, null)); $("x-down").textContent = $("x-up").textContent = ""; $("st-go").textContent = "STOP"; $("st-go").classList.add("stop"); $("track").classList.add("running"); $("st-meta").textContent = "Testing… pause other downloads for the most accurate result."; setProg(0, "Connecting…"); requestAnimationFrame(animG);
-  const ws = sp.ws = new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/ws/speedtest`); let done = false;
-  ws.onmessage = (ev) => { let m; try { m = JSON.parse(ev.data); } catch { return; }
-    if (m.type === "phase") { sp.phase = m.phase; sp.target = 0; setPh({ ping: "Measuring ping", download: "Downloading", upload: "Uploading" }[m.phase], m.phase === "upload" ? "up" : "on"); $(({ ping: "r-ping", download: "r-down", upload: "r-up" })[m.phase]).classList.add("active"); }
-    else if (m.type === "progress") { if (m.phase === "ping") { sp.target = m.ping_ms; setR("r-ping", m.ping_ms, true, n0); setProg(.09 * m.progress, "Measuring ping"); }
-      else { sp.target = m.mbps; (m.phase === "download" ? sp.down : sp.up).push(m.mbps); drawSpeedChart(); setR(m.phase === "download" ? "r-down" : "r-up", m.mbps, true); if (m.loaded_ms != null) $(m.phase === "download" ? "x-down" : "x-up").textContent = `loaded ping ${n0(m.loaded_ms)} ms`;
-        setProg(m.phase === "download" ? .09 + .455 * m.progress : .545 + .455 * m.progress, m.phase === "download" ? "Download in progress" : "Upload in progress"); } }
-    else if (m.type === "phase_done") { if (m.phase === "ping") { setR("r-ping", m.ping_ms, false, n0); setR("r-jitter", m.jitter_ms, false, n1); $("st-sub").textContent = `Server: ${m.server}`; } if (m.phase === "download") { setR("r-down", m.mbps); if (m.server) $("st-sub").textContent = `Download server: ${m.server}`; } if (m.phase === "upload") setR("r-up", m.mbps); }
-    else if (m.type === "note") $("st-meta").textContent = m.note;
-    else if (m.type === "done") { done = true; store.set("lastSpeed", m); const h = store.get("speedHistory", []); h.unshift(m); store.set("speedHistory", h.slice(0, 20)); sp.phase = null; sp.target = m.download_mbps; setPh("Done"); setProg(1, "Test complete"); extras(m); hist(); $("st-meta").textContent = `${auto(m.download_mbps)} down / ${auto(m.upload_mbps)} up Mbps · ping ${n0(m.ping_ms)} ms · ${m.server}`; }
-    else if (m.type === "error") { done = true; setPh("Failed"); $("st-meta").textContent = m.error; } };
-  ws.onclose = () => { sp.running = false; $("st-go").textContent = "TEST AGAIN"; $("st-go").classList.remove("stop"); $("track").classList.remove("running"); if (!done) { setPh("Stopped"); sp.target = 0; $("st-meta").textContent = "Test stopped."; setProg(sp.prog, "Stopped"); } ["r-ping", "r-jitter", "r-down", "r-up"].forEach(i => $(i).classList.remove("active")); requestAnimationFrame(animG); };
-  ws.onerror = () => { $("st-meta").textContent = "Couldn't reach the Sentinel server."; }; };
-
-/* ---------- main loop ---------- */
-let snap = null, lastMsg = 0, retry = 0;
-function push(k, v){ H[k].push(v == null ? null : v); if (H[k].length > HMAX) H[k].shift(); }
-function render(){
-  if (!snap) return; const hw = snap.hardware, s = hw.summary || {}, dev = hw.device || {};
-  $("brand-sub").textContent = dev.hostname || "Your PC";
-  $("brand-sub").title = dev.hostname ? "Windows computer name" : "Windows computer name is unavailable";
-  const sg = window.SentinelPanels && hw.sensor_setup ? SentinelPanels.sensorBanner(hw.sensor_setup) : null;
-  if (sg) { $("basic").hidden = false; $("basic").className = "banner " + sg.kind; $("basic-t").textContent = sg.title; if ($("basic-s").dataset.sig !== sg.html) { $("basic-s").dataset.sig = sg.html; $("basic-s").innerHTML = sg.html; } $("lhm-go").hidden = !sg.setup || sg.retry || hw.can_install_lhm === false; $("sensor-retry").hidden = !sg.retry; if (sg.retry && !$("sensor-retry").disabled) $("sensor-retry").textContent = sg.retryLabel; }
-  else if (hw.sensor_setup) $("basic").hidden = true;
-  else { $("sensor-retry").hidden = true; $("basic").hidden = hw.level !== "basic"; $("basic-t").textContent = "Basic sensor mode"; $("basic-s").textContent = hw.help || "Windows provides load, memory, drives and network. Temperatures, fans and power need LibreHardwareMonitor."; $("lhm-go").hidden = hw.can_install_lhm === false; }
-  applyPreferences();
-  $("settings-form").textContent = dev.type ? `Detected: ${dev.type === "laptop" ? "Laptop" : "Desktop"}${dev.form_basis ? `. ${dev.form_basis}.` : ""}` : "Detecting this PC…";
-  const hot = (s.cpu_temp != null && s.cpu_temp >= AL.cpu) || ((s.gpu_hotspot ?? s.gpu_temp) != null && (s.gpu_hotspot ?? s.gpu_temp) >= AL.gpu);
-  const pb = $("nav-performance"); if (hot && !pb.querySelector(".badge")) pb.insertAdjacentHTML("beforeend", '<span class="badge" aria-label="Running hot"></span>'); else if (!hot) pb.querySelector(".badge")?.remove();
-  ({ overview: () => { renderOverview(); renderApps(); }, performance: renderPerformance, cooling: renderCooling, power: renderPower, storage: renderStorage, network: () => { renderNet(); renderVPN(); }, sensors: renderSensors, system: renderSystem, battery: () => {}, speed: () => {} })[page]?.();
-}
-function onSnap(d){ snap = d; if(d.preferences)acceptPreferences(d.preferences); lastMsg = Date.now(); const s = d.hardware.summary || {};
-  push("cpu", s.cpu_load); push("gpu", s.gpu_load); push("ram", s.ram_load); recordPowerHistory(d.hardware.power); push("cput", s.cpu_temp); push("gput", s.gpu_temp);
-  checkAlerts(s); if (!document.hidden) render(); }
-function connect(){ const ws = new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/ws`); ws.onopen = () => { retry = 0; };
-  ws.onmessage = (ev) => { try { onSnap(JSON.parse(ev.data)); } catch (e) { console.error(e); } }; ws.onclose = () => setTimeout(connect, Math.min(10000, 1000 * 2 ** retry++)); ws.onerror = () => ws.close(); }
-setInterval(() => { const fresh = Date.now() - lastMsg < 5000, full = snap && snap.hardware.level !== "basic"; $("live").innerHTML = `<span class="dot ${fresh ? (full ? "good" : "warning") : "critical"}"></span>${fresh ? (snap ? `Live · ${snap.hardware.sensor_count} sensors` : "Live") : "Reconnecting…"}`; }, 1000);
-setInterval(() => { if (page === "overview" && !document.hidden && Date.now()-lastAppsRequest >= (appsExpanded?5000:2500)) loadApps(); }, 2500);
-go((location.hash || "#overview").slice(1), false); loadApps(); loadPower(); loadPowerContext(); loadPreferences(); checkUpdate(false); connect();
 </script>
 <script src="/psu_picker.js"></script><script src="/ui/battery_view.js"></script><script src="/ui/edit_layout.js"></script><script src="/ui/sentinel_panels.js"></script><script>setupOverviewEditor();</script>
 </body>

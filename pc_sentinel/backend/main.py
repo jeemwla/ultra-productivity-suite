@@ -203,6 +203,10 @@ from . import psu_catalog  # noqa: E402  offline factual picker, no telemetry-lo
 psu_catalog.register(app)
 from . import max_power  # noqa: E402  optional Max Performance plan, applied only on request
 max_power.register(app)
+from . import psu_check  # noqa: E402  PSU sizing verdict from the detected CPU and graphics card
+psu_check.register(app)
+from . import hardware_info  # noqa: E402  Hardware page: graphics, memory, network adapters, firmware
+hardware_info.register(app)
 
 from . import system_tools  # noqa: E402  power plans, refresh rate, top apps, LibreHardwareMonitor setup
 system_tools.register(app)
@@ -231,7 +235,7 @@ async def serve_dashboard():
     return FileResponse(os.path.join(os.path.dirname(__file__), "..", "frontend", "index.html"), headers={"Cache-Control": "no-cache"})
 
 
-UI_SCRIPTS = {"battery_view.js", "edit_layout.js", "sentinel_panels.js"}
+UI_SCRIPTS = {"battery_view.js", "edit_layout.js", "sentinel_panels.js", "hardware_panels.js", "fan_motion.js"}
 
 
 @app.get("/ui/{name}", include_in_schema=False)
@@ -273,6 +277,8 @@ async def trigger_speedtest():
 
 @app.get("/api/vpn/status")
 async def get_vpn_status():
+    if not preferences.owner_extras_enabled():
+        raise HTTPException(404, "Not found")
     if not preferences.load()["router_vpn"]:
         return dict(VPN_OFF)
     return vpn_controller.status()
@@ -280,6 +286,8 @@ async def get_vpn_status():
 
 @app.post("/api/vpn/toggle")
 async def toggle_glinet_vpn(payload: VPNTogglePayload):
+    if not preferences.owner_extras_enabled():
+        raise HTTPException(404, "Not found")
     if not preferences.load()["router_vpn"]:
         raise HTTPException(409, "Router VPN controls are disabled in Settings / Extras.")
     result = await vpn_controller.toggle_vpn(payload.enable)

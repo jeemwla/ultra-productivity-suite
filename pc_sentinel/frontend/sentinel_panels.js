@@ -132,7 +132,33 @@
     return hit.length ? `<span class="pill ${hit.some(r => r.level === "heavy") ? "critical" : "warning"}">Constant writes: ${esc(hit[0].known_issue ? hit[0].known_issue.title : hit[0].name)}</span>` : "";
   }
 
-  const api = { rate, bytes, sensorBanner, missingReading, benchHtml, writersHtml, writerDetail, liveHtml, overviewPill, writerSentence };
+  /* ---------------------------------------------------------------- PSU sizing verdict
+     v comes from /api/power/psu-check. Status color always ships with an icon and a title in words. */
+  const PSU_ICON = { good: "✓", tight: "!", too_small: "✕" };
+  function psuVerdictHtml(v) {
+    if (!v || v.state === "not_applicable") return "";
+    const w = x => `${Math.round(x).toLocaleString()} W`;
+    const parts = [[`Processor${v.cpu && v.cpu.name ? ` (${v.cpu.name})` : ""}`, v.cpu && v.cpu.watts, v.cpu && !v.cpu.known]]
+      .concat((v.gpus || []).map(g => [`Graphics (${g.name})`, g.watts, !g.known]))
+      .concat([["Rest of the PC (board, memory, drives, fans, USB)", v.rest_watts, false]]);
+    const table = `<div class="kvt psu-nums">${parts.filter(p => fin(p[1])).map(([k, x, est]) => `<span>${esc(k)}</span><span class="num">${w(x)}${est ? " (estimate)" : ""}</span>`).join("")}` +
+      `<span>Full-load need</span><span class="num"><b>${w(v.need_watts)}</b></span>` +
+      `<span>Recommended (need + 20%, rounded up)</span><span class="num">${w(v.recommended_watts)}</span>` +
+      (fin(v.rated_watts) ? `<span>Your PSU</span><span class="num"><b>${w(v.rated_watts)}</b></span>` +
+        `<span>${v.margin_watts >= 0 ? "Headroom over the need" : "Shortfall"}</span><span class="num">${v.margin_watts >= 0 ? "+" : "−"}${w(Math.abs(v.margin_watts))} (${v.margin_pct >= 0 ? "+" : ""}${v.margin_pct}%)</span>` : "") + `</div>`;
+    if (v.state === "no_rating") {
+      return `<div class="psu-v idle"><div class="psu-v-h"><b>${esc(v.title)}</b></div><p class="muted">${esc(v.text)}</p>${table}</div>`;
+    }
+    const top = Math.max(v.rated_watts, v.recommended_watts) * 1.08, pct = x => `${Math.min(100, x / top * 100).toFixed(1)}%`;
+    const bar = `<div class="psu-bar" role="img" aria-label="Your PSU ${w(v.rated_watts)}; full-load need ${w(v.need_watts)}; recommended ${w(v.recommended_watts)}">` +
+      `<i class="fill" style="width:${pct(v.rated_watts)}"></i><span class="mk need" style="left:${pct(v.need_watts)}"><em>Need ${w(v.need_watts)}</em></span>` +
+      `<span class="mk rec" style="left:${pct(v.recommended_watts)}"><em>Recommended ${w(v.recommended_watts)}</em></span></div>`;
+    const notes = (v.notes || []).map(n => `<p class="muted">${esc(n)}</p>`).join("");
+    return `<div class="psu-v ${esc(v.state)}"><div class="psu-v-h"><span class="psu-v-ic" aria-hidden="true">${PSU_ICON[v.state] || "i"}</span><b>${esc(v.title)}</b></div>` +
+      `<p>${esc(v.text)}</p>${bar}${table}${notes}<p class="muted">Based on the makers' published power limits for the detected parts, not a measurement. Overclocking adds to the need.</p></div>`;
+  }
+
+  const api = { rate, bytes, sensorBanner, missingReading, benchHtml, writersHtml, writerDetail, liveHtml, overviewPill, writerSentence, psuVerdictHtml };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.SentinelPanels = api;
 })(typeof window !== "undefined" ? window : globalThis);

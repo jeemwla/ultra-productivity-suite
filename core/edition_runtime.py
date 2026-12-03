@@ -72,15 +72,40 @@ def edition_environment(profile, conf_dir, data_dir):
         "ULTRASUITE_ORIGIN_PORTS": ",".join(str(p) for p in origin_ports(profile)),
         "ULTRASUITE_SELF_UPDATE": "1" if caps.github_self_update_enabled else "0",
         "ULTRASUITE_ALARM_DELIVERY": "1" if caps.alarm_delivery_enabled else "0",
+        # Owner extras (GL.iNet router VPN and latency, OneScript, the Insights dashboard and feedback inbox) run in
+        # Dev only. Public stays exactly what every user installs, on the owner's PC too.
+        "ULTRASUITE_OWNER_FEATURES": "1" if owner_features(profile) else "0",
         "HOST_AUDIO_BRIDGE_URL": f"http://127.0.0.1:{audio}",
         "ONESCRIPT_WEBHOOK_URL": f"http://127.0.0.1:{audio}/run-onescript",
     }
     if profile.is_dev:
         env["ULTRASUITE_DATA"] = data_dir
+    # The Dev feedback inbox reads the Public collector's database, read-only, so the owner sees every user's feedback.
+    env["ULTRASUITE_INSIGHTS_PRODUCTION_DB"] = production_insights_db(profile, data_dir) or ""
     if not caps.production_telemetry_allowed:
         env["ULTRASUITE_COLLECTOR"] = ""
         env["ULTRASUITE_COLLECTOR_PUBLIC"] = ""
     return env
+
+
+def production_insights_db(profile, data_dir, environ=None):
+    """Dev only: the Public edition's Insights database next to this Dev data folder. Creates and opens nothing."""
+    if not owner_features(profile):
+        return None
+    environ = os.environ if environ is None else environ
+    try:
+        import editions
+    except ImportError:
+        from core import editions
+    public = editions.get_profile("Public")
+    local = environ.get("LOCALAPPDATA") or os.path.dirname(os.path.dirname(os.path.abspath(data_dir)))  # <local>\<edition>\data
+    roaming = environ.get("APPDATA") or os.path.expanduser("~")
+    return os.path.join(str(public.paths(roaming, local).data), "insights.db")
+
+
+def owner_features(profile) -> bool:
+    """The owner's custom features belong to the Dev edition, never to Public."""
+    return bool(profile.is_dev)
 
 
 def describe(profile, conf_dir, data_dir):
@@ -90,7 +115,7 @@ def describe(profile, conf_dir, data_dir):
         "edition": profile.edition, "product": profile.product_name, "core": profile.core_binary,
         "settings_folder": conf_dir, "data_folder": data_dir, "ports": dict(profile.ports),
         "alarm_delivery": caps.alarm_delivery_enabled, "self_update": caps.github_self_update_enabled,
-        "telemetry": caps.production_telemetry_allowed,
+        "telemetry": caps.production_telemetry_allowed, "owner_features": owner_features(profile),
     }
 
 

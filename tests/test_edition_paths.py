@@ -63,7 +63,8 @@ class EditionPaths(unittest.TestCase):
         folders = [self.root / "roaming" / name for name in ("UltraSuite", "UltraSuite-Dev")]
         ids = []
         for index, folder in enumerate(folders):
-            with patch.dict(os.environ, {"ULTRASUITE_CONF": str(folder)}):
+            # Router latency is a Dev owner extra, so the Dev folder saves it under Dev.
+            with patch.dict(os.environ, {"ULTRASUITE_CONF": str(folder), "ULTRASUITE_OWNER_FEATURES": "1" if index else ""}):
                 self.prefs.save({"router_ping": bool(index)})
                 self.context.save_context({"rated_watts": 500 + index * 250})
                 ids.append(self.feedback.anon_id())
@@ -71,7 +72,7 @@ class EditionPaths(unittest.TestCase):
                 self.catalog.cache_path().write_text(json.dumps(fixture), encoding="utf-8")
         self.assertNotEqual(*ids)
         for index, folder in enumerate(folders):
-            with patch.dict(os.environ, {"ULTRASUITE_CONF": str(folder)}):
+            with patch.dict(os.environ, {"ULTRASUITE_CONF": str(folder), "ULTRASUITE_OWNER_FEATURES": "1" if index else ""}):
                 self.assertEqual(self.prefs.load()["router_ping"], bool(index))
                 self.assertEqual(self.context.load_context()["rated_watts"], 500 + index * 250)
                 self.assertEqual(self.feedback.anon_id(), ids[index])

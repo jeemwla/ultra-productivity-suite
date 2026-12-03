@@ -212,8 +212,8 @@ class PreferencesCache(unittest.TestCase):
                 for _ in range(5):
                     self.assertEqual(preferences.load(_test_path=target)["storage_status"], "not_configured")
                 self.assertEqual(reader.call_count, 1)
-                preferences.save({"router_ping": True}, _test_path=target)
-                self.assertTrue(preferences.load(_test_path=target)["router_ping"])
+                preferences.save({"pages": {"speed": False}}, _test_path=target)
+                self.assertFalse(preferences.load(_test_path=target)["pages"]["speed"])
                 calls = reader.call_count
                 preferences.load(_test_path=target)
                 self.assertEqual(reader.call_count, calls)

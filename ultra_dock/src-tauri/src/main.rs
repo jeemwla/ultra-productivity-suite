@@ -2252,13 +2252,24 @@ fn edition_json(p: &edition::EditionProfile) -> Value {
 #[tauri::command]
 fn edition_info() -> Value { edition_json(profile()) }
 
+/// Owner extras (the Insights dashboard and the feedback inbox) belong to the Dev edition only.
+fn insights_in_hub(is_dev: bool) -> bool { is_dev }
+
+#[cfg(test)]
+mod owner_extras_tests {
+    #[test]
+    fn insights_and_the_feedback_inbox_show_only_in_the_dev_hub() {
+        assert!(super::insights_in_hub(true), "Dev keeps every owner feature");
+        assert!(!super::insights_in_hub(false), "Public equals what every user gets, on the owner's PC too");
+    }
+}
+
 /// What the hub needs that a web page cannot see: version, Dock state and which editions are installed.
 #[tauri::command]
 fn hub_info() -> Value {
-    let start = std::env::var("APPDATA").map(|a| PathBuf::from(a).join(r"Microsoft\Windows\Start Menu\Programs")).ok();
-    let insights_link = format!("{}.lnk", app_label("insights"));
-    let insights = start.map(|d| d.join(&insights_link).exists()).unwrap_or(false)
-        || profile().port("insights_dashboard").map(port_open).unwrap_or(false) || profile().is_dev();
+    // The Insights dashboard and feedback inbox are owner extras: only the Dev hub shows them. Public is exactly
+    // what every user installs, on the owner's PC too (its core still runs the headless feedback collector).
+    let insights = insights_in_hub(profile().is_dev());
     #[cfg(windows)]
     let covered = all_taskbars_covered();
     #[cfg(not(windows))]
@@ -2285,6 +2296,7 @@ fn hub_info() -> Value {
 fn launch_edition(app: AppHandle, edition: String, name: String) -> Result<(), String> {
     if !matches!(name.as_str(), "hub" | "sentinel" | "alarm" | "insights") { return Err("unknown app".into()); }
     let target = edition::profile(&edition).map_err(|e| e.to_string())?;
+    if name == "insights" && !insights_in_hub(target.is_dev()) { return Err("Insights opens in the Dev edition".into()); }
     if target.edition() == profile().edition() { open_view(&app, &name); return Ok(()); }
     let local = std::env::var("LOCALAPPDATA").map(PathBuf::from).map_err(|_| "no local app data folder".to_string())?;
     let exe = target.paths(&local, &local).install.join(target.main_binary());
