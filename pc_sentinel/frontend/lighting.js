@@ -21,10 +21,11 @@
   function groupDevices(devices){
     const map=new Map();
     for(const device of devices) for(const zone of device.zones){
-      const fan=device.type===0 && /argb|d_led|addr_led|addressable/i.test(zone.name);
+      const fan=(device.type===0 && /argb|d_led|addr_led|addressable|digital led/i.test(zone.name)) ||
+        (/^fan(?:s|\b|\d)/i.test(zone.name) && ![1,5].includes(device.type));
       const kind=fan?'fans':device.type===1?'memory':device.type===5?'keyboard':'other';
       const id=fan||kind==='memory'?kind:device.id;
-      const name=fan?'Fans':kind==='memory'?'Memory':kind==='keyboard'?'Keyboard':device.type===0?'Motherboard':device.name;
+      const name=fan?'All fans':kind==='memory'?'Memory':kind==='keyboard'?'Keyboard':device.type===0?'Motherboard':device.name;
       if(!map.has(id)) map.set(id,{id,name,kind,items:[]});
       map.get(id).items.push({device,zone});
     }
@@ -83,6 +84,9 @@
   }
   function showSelection(){
     const rows=targets(), first=rows[0];
+    const one = active.items.length>1 && rows.length===1;
+    $('name').textContent=one ? first.zone.name : active.name;
+    $('together').hidden=!one;
     $('size').hidden=rows.length!==1||first.zone.min===first.zone.max;
     $('count').min=Math.max(1,first.zone.min);$('count').max=first.zone.max;$('count').value=first.zone.count||'';
     $('model').textContent=[...new Set(rows.map(x=>x.device.name))].join(', ');
@@ -95,7 +99,7 @@
     }
     renderPreview();
     if(!common){$('sample').textContent='Choose a color';$('hero').style.setProperty('--light','var(--ink-3)');}
-    $('caption').textContent=active.kind==='fans'?'Includes strips on the same connections. Fan speed stays unchanged.':'Choose a color to apply it immediately.';
+    $('caption').textContent=active.kind==='fans'?(one?'Only this connection will change.':'One color across all fan connections, including any strips sharing them.'):'Choose a color to apply it immediately.';
     $('result').textContent=common?'Current color reported by OpenRGB.':'Ready. No changes made.';
   }
   function choose(group){
@@ -152,5 +156,6 @@
   $('color').onchange=()=>{selected=$('color').value;off=false;send();};
   $('level').oninput=()=>{off=false;renderPreview();};$('level').onchange=()=>send();
   $('off').onclick=()=>{off=!off;send();};$('zone').onchange=showSelection;
+  $('together').onclick=()=>choose(active);
   $('resize').onclick=()=>send(true);$('refresh').onclick=window.loadLighting=load;
 })();

@@ -53,9 +53,9 @@ function panel(storage){
     replaceChildren(first){this.value = first.value;}});
   const lists = {input:Array.from({length:5},element),output:Array.from({length:5},element),
     button:Object.keys(presets).map(textContent=>({...element(),textContent}))};
-  const host = {firstElementChild:true,querySelector:s=>nodes[s.slice(4)] ??= element(),querySelectorAll:s=>lists[s]};
-  const window = {document:{getElementById:()=>host},localStorage:storage};
-  vm.runInNewContext(fs.readFileSync(path,'utf8'),{window,Option:class {constructor(name,value){this.value=value;}}});
+  const host = {firstElementChild:true,querySelector:s=>nodes[s.slice(4)] ??= element(),querySelectorAll:s=>lists[s==='.fc-presets button'?'button':s]};
+  const window = {confirm:()=>true,document:{getElementById:()=>host},localStorage:storage};
+  vm.runInNewContext(fs.readFileSync(path,'utf8'),{window,structuredClone,Option:class {constructor(name,value){this.value=value;}}});
   return {render:window.FanCurves.render,nodes,...lists};
 }
 const hardware = {live:true,summary:{cpu_temp:60,gpu_temp:45},cooling:{fans:[
@@ -64,11 +64,12 @@ const hardware = {live:true,summary:{cpu_temp:60,gpu_temp:45},cooling:{fans:[
 ]}};
 
 test('render uses measured duty, keeps edits per stable fan key and restores after reload',()=>{
-  const data = new Map(), storage = {getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)};
+  const data = new Map(), storage = {getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
   const {render,nodes,input,button} = panel(storage);
   render(hardware);
-  assert.equal(nodes.duty.textContent,'—');
-  assert.equal(nodes.rpm.textContent,'0 RPM');
+  assert.equal(nodes.fan.value,':group');
+  assert.equal(nodes.duty.textContent,'0%');
+  assert.equal(nodes.rpm.textContent,'0–1200 RPM');
   assert.equal(nodes.target.textContent,'50%');
   button[0].onclick();
   input[2].value = '80'; input[2].oninput();
@@ -76,11 +77,15 @@ test('render uses measured duty, keeps edits per stable fan key and restores aft
   render(hardware);
   assert.equal(nodes.target.textContent,'80%');
   nodes.fan.value = 'b'; nodes.fan.onchange();
-  assert.equal(nodes.source.value,'gpu');
+  assert.equal(nodes.source.value,'cpu');
   assert.equal(nodes.duty.textContent,'0%');
-  assert.equal(nodes.target.textContent,'35%');
+  assert.equal(nodes.target.textContent,'80%');
   button[2].onclick();
   assert.equal(data.size,2);
+  assert.equal(nodes.target.textContent,'75%');
+  nodes.link.onclick();
+  assert.equal(nodes.target.textContent,'80%');
+  assert.equal(data.size,1);
   const reload = panel(storage);
   reload.render(hardware);
   assert.equal(reload.nodes.target.textContent,'80%');

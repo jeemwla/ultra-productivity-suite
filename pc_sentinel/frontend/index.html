@@ -498,7 +498,7 @@ button,select,input,textarea{font-family:inherit}
             <div id="qc-disp"></div></div></section>
           <section class="card ov-item" data-card="drives" data-label="Drives"><div class="ch"><h2>Drives</h2><a class="sub" href="#storage">Details</a></div><div class="cb" id="ov-drives"></div></section>
           <section class="card ov-item" data-card="net" data-label="Network"><div class="ch"><h2>Network</h2><a class="sub" href="#network">Details</a></div><div class="cb" id="ov-net"></div></section>
-          <section class="card ov-item" data-card="cool" data-label="Cooling"><div class="ch"><h2>Cooling</h2><a class="sub" href="#cooling">Details</a></div><div class="cb" id="ov-cool"></div></section>
+          <section class="card ov-item" data-card="cool" data-label="Cooling"><div class="ch"><h2>Cooling</h2><a class="sub" id="quick-lights" href="#lighting">Lighting</a><a class="sub" href="#cooling">Fans</a></div><div class="cb" id="ov-cool"></div></section>
           <section class="card ov-item" data-card="battery" data-label="Battery"><div class="ch"><h2>Battery</h2><a class="sub" href="#battery">Details</a></div><div class="cb" id="ov-bat"></div></section>
         </div>
         <div class="sr-only" aria-live="polite" id="ov-live"></div>
@@ -530,7 +530,7 @@ button,select,input,textarea{font-family:inherit}
         <fieldset id="rgb-controls" hidden>
           <section><h2>Lights</h2><div id="rgb-targets" aria-label="Choose lights"></div></section>
           <section id="rgb-editor">
-            <div class="rgb-line"><h2 id="rgb-name"></h2><button class="btn" id="rgb-off">Turn off</button></div>
+            <div class="rgb-line"><h2 id="rgb-name"></h2><button class="btn" id="rgb-together" hidden>Link all again</button><button class="btn" id="rgb-off">Turn off</button></div>
             <div id="rgb-hero"><button type="button" id="rgb-wheel" aria-label="Color wheel. Drag to preview, release to apply. Use arrow keys to adjust and Enter to apply."><span id="rgb-cursor"></span></button><div><div id="rgb-picture" aria-hidden="true"></div><div id="rgb-sample"></div><div id="rgb-caption"></div></div></div>
             <label for="rgb-color">Color</label><div id="rgb-swatches"></div>
             <div class="rgb-line"><label for="rgb-level">Brightness</label><output id="rgb-percent" for="rgb-level"></output></div>
@@ -754,6 +754,7 @@ function fillPreferences(value){
 function applyPreferences(){
   const hasBattery=!!(snap&&snap.hardware.device?.has_battery);
   const fans=hasFanData();for(const [id] of PAGES)$("nav-"+id).hidden=!pageVisible(id,prefs,hasBattery,fans);
+  $("quick-lights").hidden = !prefs.pages.lighting;
   $("vpn-card").hidden=!prefs.router_vpn;
   if(!pageVisible(page,prefs,hasBattery,fans))go(PAGES.find(([id])=>id!=="settings"&&pageVisible(id,prefs,hasBattery))?.[0]||"settings");
 }
@@ -1112,11 +1113,11 @@ function renderCooling(){
     box.dataset.sig = key; const hb = $("cool-hide"); if (hb) { hb.disabled = !!prefs.hide_cooling_without_fans || !preferencesReady; hb.onclick = async () => { hb.disabled = true; try { acceptPreferences(await api("/api/preferences", { method: "POST", body: JSON.stringify({ hide_cooling_without_fans: true }) })); fillPreferences(prefs); toast("Cooling is hidden while no fans are reported. Turn it back on in Settings / Extras."); } catch (e) { hb.disabled = false; toast("Not saved: " + e.message, true); } }; } return; }
   if (box.dataset.sig !== sig) { box.dataset.sig = sig; box.innerHTML = fans.map(f => `<div class="fan" data-key="${esc(f.key)}"><div class="blade">${FAN}</div>
     <div style="min-width:0"><div class="nm"><span class="fn"></span><button data-rename="${esc(f.key)}" type="button">Rename</button></div><div class="sb fs"></div></div>
-    <div class="bars"><div class="bl"><span>Speed vs its max</span><span class="num fo"></span></div><div class="meter"><i class="fo-b" style="width:0"></i></div><div class="bl"><span>Control signal</span><span class="num fd"></span></div><div class="meter"><i class="fd-b" style="width:0;background:var(--ink-3)"></i></div></div>
+    <div class="bars"><div class="bl"><span>Speed vs. highest seen</span><span class="num fo"></span></div><div class="meter"><i class="fo-b" style="width:0"></i></div><div class="bl"><span>Current fan setting</span><span class="num fd"></span></div><div class="meter"><i class="fd-b" style="width:0;background:var(--ink-3)"></i></div></div>
     <div class="rpm"><span class="num fr">–</span><small>RPM</small></div></div>`).join(""); }
   fans.forEach(f => { const el = box.querySelector(`.fan[data-key="${CSS.escape(f.key)}"]`); if (!el) return; el.dataset.rpm = f.rpm; el.classList.toggle("off", !f.spinning);
     el.querySelector(".fn").textContent = names[f.key] || f.name;
-    el.querySelector(".fs").textContent = [f.location, f.driven_by ? (/^not/i.test(f.driven_by) ? f.driven_by : `follows ${f.driven_by}`) : null, f.curve ? `curve "${f.curve}"` : null, f.peak_rpm ? `max seen ${n0(f.peak_rpm)} RPM` : null].filter(Boolean).join(" · ");
+    el.querySelector(".fs").textContent = [f.location, f.driven_by ? (/^not/i.test(f.driven_by) ? f.driven_by : `follows ${f.driven_by}`) : null, f.curve ? `curve "${f.curve}"` : null, f.peak_rpm ? `highest seen ${n0(f.peak_rpm)} RPM` : null].filter(Boolean).join(" · ");
     tween(el.querySelector(".fr"), f.rpm, n0); el.querySelector(".fo").textContent = f.output_pct == null ? "–" : `${n0(f.output_pct)}%`; el.querySelector(".fo-b").style.width = `${f.output_pct || 0}%`;
     el.querySelector(".fd").textContent = f.duty_pct == null ? "not reported" : `${n0(f.duty_pct)}%`; el.querySelector(".fd-b").style.width = `${f.duty_pct == null ? 0 : f.duty_pct}%`; });
   if (!fanRaf) fanRaf = requestAnimationFrame(spin);
@@ -1421,7 +1422,7 @@ function lineReport(m){
   add(box,'strong',d==null||u==null?'Not enough samples to compare all three phases.':worst<10?'Latency stayed close to idle.':`${u>d?'Uploading':'Downloading'} added ${fmt(worst)} ms of delay.`);
   add(box,'p',`Server: ${m.server}${stats.colo?' · Cloudflare edge '+stats.colo:''} · ${fmt(stats.duration_s)} s`);
   const table=add(box,'table','');table.setAttribute('aria-label','Latency in milliseconds');
-  const head=add(table,'tr','');for(const title of ['Latency (ms)','Median','P95','Jitter'])add(head,'th',title);
+  const head=add(table,'tr','');for(const title of ['Latency (ms)','Median','Slowest 5%','Jitter'])add(head,'th',title);
   for(const [label,row] of [['Idle',idle],['Downloading',download],['Uploading',upload]]){
     const tr=add(table,'tr','');add(tr,'th',label);for(const key of ['median_ms','p95_ms','jitter_ms'])add(tr,'td',fmt(row[key]));
   }
@@ -1429,11 +1430,11 @@ function lineReport(m){
   for(const [label,row,server] of [['Download',download,stats.download_server],['Upload',upload,stats.upload_server]]){
     add(more,'p',`${label} · ${server} · ${fmt(row.peak_mbps)} Mbps peak · ${fmt(row.bytes/1e6)} MB ${row===upload?'submitted':'received'} · ${row.streams} streams`);
   }
-  add(more,'p',`TCP latency to 1.1.1.1:443. Successful samples: ${idle.samples} idle, ${download.samples} downloading, ${upload.samples} uploading. P95 is the delay at or below which 95% of samples fell. Jitter measures variation between consecutive readings.`);
+  add(more,'p',`TCP latency to 1.1.1.1:443. Successful samples: ${idle.samples} idle, ${download.samples} downloading, ${upload.samples} uploading. 95% of readings were at or below the delay in the Slowest 5% column. Jitter measures variation between consecutive readings.`);
   add(more,'p','This measures the whole internet path, not just Wi-Fi. Upload data is estimated before transmission. Test traffic may count toward your data cap.');
 }
 function extras(m){ lineReport(m); if (!m || !m.grade) { $("extras").innerHTML = ""; return; }
-  $("extras").innerHTML = `<span class="gradebox" title="How much your ping rises while the line is under load"><span class="grade g-${(["a","b","c","d","f"].find(letter => letter === String(m.grade)[0]?.toLowerCase()) || "unknown")}">${esc(m.grade)}</span>Bufferbloat · loaded ping ${n0(m.loaded_down_ms)} / ${n0(m.loaded_up_ms)} ms</span>` + Object.entries(m.quality || {}).map(([k, v]) => `<span class="q ${esc(v)}">${esc(k)} <b>${esc(v)}</b></span>`).join(""); }
+  $("extras").innerHTML = `<span class="gradebox" title="How much your ping rises while the line is under load"><span class="grade g-${(["a","b","c","d","f"].find(letter => letter === String(m.grade)[0]?.toLowerCase()) || "unknown")}">${esc(m.grade)}</span>Delay under load · download / upload ${n0(m.loaded_down_ms)} / ${n0(m.loaded_up_ms)} ms</span>` + Object.entries(m.quality || {}).map(([k, v]) => `<span class="q ${esc(v)}">${esc(k)} <b>${esc(v)}</b></span>`).join(""); }
 function hist(){ const h = store.get("speedHistory", []); $("history").hidden = !h.length; if (!h.length) return; const mx = Math.max(...h.map(x => x.download_mbps), 1);
   $("history").innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px"><span class="muted">Recent tests (download, upload, ping, grade), saved in this browser only</span><button class="btn" type="button" id="hist-clear">Clear history</button></div>` + h.slice(0, 6).map(x => `<div class="hrow"><span>${when(x.at)}</span>
     <span class="num" style="display:flex;gap:8px;align-items:center">${auto(x.download_mbps)}<span class="hb" style="flex:1"><i style="width:${x.download_mbps / mx * 100}%;background:var(--series)"></i></span></span>
