@@ -27,7 +27,7 @@
     if(fan.duty_pct==null)return 'Speed only · setting not reported';
     if(ref)return `Full speed: ${ref.toLocaleString()} RPM`;
     if(fan.duty_pct===100)return 'Waiting for speed to settle';
-    return 'Waiting for a 100% setting';
+    return 'Not calibrated';
   }
   if(typeof module!=='undefined')module.exports={sample,describe};
   if(!root)return;
@@ -36,6 +36,7 @@
   const write=(key,value)=>{try{localStorage.setItem('fan.monitor.'+key,JSON.stringify(value));}catch{el('notice').textContent='Changes will last only for this session.';}};
   const map=key=>{try{return new Map(read(key,[]));}catch{return new Map();}};
   const states=new Map(),refs=map('refs'),hidden=map('hidden');
+  let testing=false;
   let all=[],show=false,hideIdle=read('idle',false)===true,learn=read('learn',true)!==false;
   const id=f=>f.id||f.key;
   const idle=f=>!valid(f.rpm)||f.rpm===0;
@@ -50,7 +51,7 @@
       if(!key)continue;
       const state=states.get(key)||{};states.set(key,state);
       const result=sample(state,fan,h.cooling.sample_time??snapshot.ts);
-      if(learn && h.source_id==='helper' && h.cooling.sample_time!=null && result>0 && !refs.has(key)){
+      if(!testing && learn && h.source_id==='helper' && h.cooling.sample_time!=null && result>0 && !refs.has(key)){
         refs.set(key,result);write('refs',[...refs]);
       }
     }
@@ -72,6 +73,26 @@
     return show?all:all.filter(f=>!concealed(f));
   }
   function repaint(){if(snap?.hardware)renderCooling();}
+  el('test').onclick=()=>{el('test-info').hidden=false;el('start').focus();};
+  el('dismiss').onclick=()=>{el('test-info').hidden=true;el('test').focus();};
+  el('setup').onclick=()=>retrySensors();
+  el('start').onclick=async()=>{
+    if(testing)return;
+    testing=true;el('test-info').hidden=true;el('test').disabled=true;el('setup').hidden=true;
+    el('progress').textContent='Follow the Windows prompt. Choose a fan in the test window, or cancel to leave it unchanged.';
+    try{
+      const res=await api('/api/cooling/calibrate',{method:'POST',headers:{'X-Sentinel-Action':'fan-test'}});
+      const fan=all.find(f=>id(f)===res.id);
+      if(fan && Number.isInteger(res.rpm) && res.rpm>0 && res.rpm<60000){
+        refs.set(res.id,res.rpm);write('refs',[...refs]);
+        el('progress').textContent=`${fan.name} reached ${res.rpm.toLocaleString()} RPM. The test has ended.`;
+      } else {
+        el('progress').textContent=res.message||'Fan not detected. No result saved.';
+        el('setup').hidden=!res.setup;
+      }
+    }catch{el('progress').textContent='Could not confirm the result. Check the test window and your fan speed.';}
+    finally{testing=false;el('test').disabled=false;states.clear();repaint();}
+  };
   el('show').onclick=()=>{show=!show;repaint();};
   el('restore').onclick=()=>{hidden.clear();show=hideIdle=false;write('hidden',[]);write('idle',false);repaint();};
   el('idle').onchange=e=>{hideIdle=e.target.checked;show=false;write('idle',hideIdle);repaint();};

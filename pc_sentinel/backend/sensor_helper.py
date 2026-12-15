@@ -209,7 +209,64 @@ async def retry(now=None, alarm_check=None, launcher=None) -> dict:
         _retry_lock.release()
 
 
+_test_guard = threading.Lock()
+
+
+def run_fan_test():
+    """Open the protected interactive utility only. No arguments or sensor writes from HTTP."""
+    import subprocess
+    from pathlib import Path
+    folder = Path(os.environ.get("ProgramW6432") or os.environ["ProgramFiles"]) / helper_identity()["folder"]
+    exe = folder / "SentinelFanTest.exe"
+    if not exe.is_file():
+        return {"message": "Update the sensor helper first. Choose Set up sensors, then approve the Windows prompt.", "setup": True}
+    if not _test_guard.acquire(False):
+        return {"message": "A calibration window is already open."}
+    try:
+        # RunAs always requires Windows approval for a non-elevated app. The native
+        # control dialog also requires an explicit fan selection and confirmation.
+        shell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+        result = subprocess.run([str(shell), "-NoProfile", "-NonInteractive", "-Command",
+                                 "$ErrorActionPreference='Stop'; try { $p=Start-Process -FilePath $env:SENTINEL_FAN_TOOL "
+                                 "-Verb RunAs -PassThru -Wait; exit $p.ExitCode } catch {exit 6}"],
+                                env={**os.environ, "SENTINEL_FAN_TOOL": str(exe)}, cwd=folder,
+                                creationflags=subprocess.CREATE_NO_WINDOW)
+        return fan_result(result.returncode)
+    finally:
+        _test_guard.release()
+
+
+def fan_result(code):
+    slot, rpm = divmod(code, 65536)
+    if 1 <= slot <= 16 and 0 < rpm < 60000:
+        return {"id": f"/lpc/it8696e/0/fan/{slot-1}", "rpm": rpm}
+    return {"message": {
+        0: "Test canceled. No new calibration was saved.",
+        1: "No eligible fans found. This test needs a spinning IT8696E motherboard fan with a matching speed control below 100%.",
+        2: "Check that the fan is spinning and close other fan controllers before testing.",
+        3: "Could not verify the fan returned to normal. Check the fan speed in your motherboard controls before testing again.",
+        4: "The fan did not settle at full speed or another controller was detected. No result saved.",
+        6: "Windows did not start the fan test. Check the permission prompt."
+    }.get(code, "Test interrupted. Check your fan speed and controller before trying again.")}
+
+
 def register(app):
+    from fastapi import Request
+    @app.post("/api/cooling/calibrate")
+    async def calibrate(request: Request):
+        from fastapi import HTTPException
+        origin = request.headers.get("origin")
+        if (not request.client or request.client.host not in ("127.0.0.1", "::1") or
+                origin != "http://" + request.headers.get("host", "") or
+                request.headers.get("x-sentinel-action") != "fan-test"):
+            raise HTTPException(403, "Open Cooling in the desktop app to run this test.")
+        if os.name != "nt" or not getattr(sys, "frozen", False):
+            return {"message": "Use the installed Windows app to calibrate fans."}
+        reason = await alarm_block_reason()
+        if reason:
+            return {"message": reason.replace("sensor setup", "calibration")}
+        return await asyncio.to_thread(run_fan_test)
+
     @app.post("/api/sensors/helper/retry")
     async def _retry():
         from . import lhm_collector

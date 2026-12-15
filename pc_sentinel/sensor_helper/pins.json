@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "helper_version": "1.0.0",
+  "helper_version": "1.1.0",
   "target_framework": ".NET Framework 4.8 (LibreHardwareMonitorLib net472 build)",
   "pawnio": {
     "version": "2.2.0",

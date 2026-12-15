@@ -555,12 +555,17 @@ button,select,input,textarea{font-family:inherit}
       </section>
 
       <!-- COOLING -->
-      <section class="page" id="p-cooling"><section class="card"><div class="ch"><h2>Fans</h2><span class="sub" id="cool-sub"></span></div><div class="cb"><div class="fm-tools">
+      <section class="page" id="p-cooling"><section class="card"><div class="ch"><h2>Fans</h2><span class="sub" id="cool-sub"></span><button type="button" id="fm-test" class="btn primary">Calibrate fans</button></div><div class="cb"><div id="fm-test-info" hidden style="margin-bottom:16px"><h3>Measure full speed</h3>
+          <p>Test one motherboard fan at a time. Windows will ask for permission, then you choose the fan. Nothing changes until you press Start in the test window.</p>
+          <p style="margin:10px 0">The fan will get louder for up to 15 seconds. Close other fan controllers first. Do not select pumps. Graphics card fans and fans without a matching control are not tested.</p>
+          <button type="button" class="btn primary" id="fm-start">Open fan test</button> <button class="btn" id="fm-dismiss">Close</button></div>
+          <div id="fm-progress" role="status" style="margin-bottom:10px"></div><button class="btn" id="fm-setup" hidden>Set up sensors</button>
+          <div class="fm-tools">
             <label><input type="checkbox" id="fm-idle"> Hide stopped fans and missing readings</label>
             <button class="btn" id="fm-show" hidden>Show hidden</button><button class="btn" id="fm-restore" hidden>Restore all</button>
           </div>
-          <details class="fm-info"><summary>Automatic calibration · <span id="fm-summary"></span></summary>
-            <p>When a fan runs at a 100% setting, Sentinel waits for its speed to settle and saves that speed on this PC. It does not change fan speeds.</p>
+          <details class="fm-info"><summary>Learn speeds in the background · <span id="fm-summary"></span></summary>
+            <p>Background learning only watches the readings. Select Calibrate fans above to start a full-speed test.</p>
             <p>To measure now, use your existing fan controller's full-speed setting for a known fan until the reading is saved, then restore its usual profile. Leave pumps and unknown connections alone.</p>
             <div class="fm-tools"><label><input type="checkbox" id="fm-learn"> Learn full speeds while Sentinel is open</label><button class="btn" id="fm-reset">Reset learned speeds</button></div>
           </details><div id="fm-warning" role="status" hidden></div><div id="fm-notice" role="status"></div>
