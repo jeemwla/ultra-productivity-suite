@@ -118,6 +118,11 @@ async function load(){
   try {
     if(invoke){
       const [settings,windows,edition] = await Promise.all([invoke('dock_settings_get'),invoke('get_windows'),invoke('edition_info')]);
+      if (edition.app === 'dock') {
+        document.querySelector('.apps').style.display = 'none';
+        document.querySelector('[data-action="updates"]').style.display = 'none';
+        document.querySelector('[data-action="quit"]').textContent = 'Quit Ultra Dock';
+      }
       cap = settings.cap; maximum = settings.cap_max || 30; organize = settings.organize;
       shown = settings.individual_apps ?? windows.layout?.items?.filter(item=>!item.folder).length ?? 0;
       $('title').textContent = edition.edition === 'Dev' ? 'Ultra Dock (Dev)' : 'Ultra Dock';

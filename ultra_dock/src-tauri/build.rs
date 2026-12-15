@@ -12,5 +12,6 @@ fn main() {
     println!("cargo:rustc-env=ULTRASUITE_COLLECTOR_URL={}", url);
     println!("cargo:rerun-if-changed=../config/telemetry.json");
     println!("cargo:rerun-if-env-changed=ULTRASUITE_COLLECTOR_URL");
+    println!("cargo:rerun-if-env-changed=ULTRASUITE_APP");
     tauri_build::build()
 }

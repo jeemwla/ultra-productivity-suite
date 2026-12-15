@@ -145,6 +145,7 @@ body.survey{overflow:auto;background:#f6f7f9;color:#111;font-size:14px;line-heig
 @media(max-width:360px){.dock-menu{grid-template-columns:repeat(2,minmax(max-content,1fr));padding:6px;gap:2px}}
 /* Windows contrast themes: kept last so it overrides the badge and bar colors above */
 @media (forced-colors: active){.runbar,.folder,.folder .more-n,.win .wn{forced-color-adjust:none}.runbar{background:CanvasText!important}.grp.has-active .runbar,.win.active .runbar{background:Highlight!important}.folder{background:Canvas;box-shadow:inset 0 0 0 1px CanvasText}.folder .more-n,.win .wn{background:CanvasText;color:Canvas;box-shadow:none}.collapse-mark::after{background:CanvasText}button:focus-visible{outline-color:Highlight}.wt.active{text-decoration:underline}}
+.dock-only [data-act="sentinel"],.dock-only [data-act="alarm"]{display:none}
 </style>
 </head>
 <body>
@@ -494,7 +495,8 @@ async function poll(){
 /* ---------------- Update dot ----------------
    The core checks GitHub (cached for 6 hours); a dot on the menu chevron says a new version is out. */
 let CORE = "http://127.0.0.1:8081", SELF_UPDATE = true;
-if (invoke) invoke("edition_info").then((e) => { CORE = `http://127.0.0.1:${e.ports.alarm}`; SELF_UPDATE = e.self_update !== false; }).catch(() => {});
+if (invoke) invoke("edition_info").then((e) => { CORE = `http://127.0.0.1:${e.ports.alarm}`; SELF_UPDATE = e.self_update !== false;
+  if (e.app === 'dock') document.documentElement.classList.add('dock-only'); }).catch(() => {});
 let update = null;
 async function checkUpdate(){
   if (!SELF_UPDATE) { if (update) { update = null; render(); } return; }  // Dev: local builds only

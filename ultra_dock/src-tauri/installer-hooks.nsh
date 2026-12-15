@@ -4,6 +4,11 @@
 !include "${__FILEDIR__}\installer-sensors.nsh"
 
 !macro NSIS_HOOK_PREINSTALL
+  EnumRegValue $0 HKCU "Software\UltraSuite\Standalone" 0
+  ${If} $0 != ""
+    MessageBox MB_OK|MB_ICONSTOP "Individual apps are installed. Update those apps separately instead of installing the bundle." /SD IDOK
+    Abort
+  ${EndIf}
   ; Updating over a running copy: quit it cleanly first, so Ultra Dock puts every taskbar button back
   IfFileExists "$INSTDIR\${MAINBINARYNAME}.exe" 0 +3
     ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --quit'

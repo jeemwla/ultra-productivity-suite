@@ -27,6 +27,8 @@ mod launch;
 mod edition;
 mod dock_lease;
 mod native_groups;
+mod standalone;
+use standalone::{App, TrayItem, CURRENT as APP};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -225,9 +227,15 @@ fn profile_appdata(profile: &edition::EditionProfile, root: &std::path::Path, su
 fn profile() -> &'static edition::EditionProfile { edition::current().expect("validated edition") }
 /// "PC Sentinel" or "PC Sentinel (Dev)" and so on.
 fn app_label(app: &str) -> &'static str { profile().app_name(app).unwrap_or("Ultra Suite") }
+/// "Ultra Suite", or the standalone app's own product name (Ultra Dock, Code Red Alarm, PC Sentinel).
+fn product_name() -> &'static str { if APP.is_standalone() { app_label(APP.key()) } else { profile().product_name() } }
 /// The taskbar identity of one app window: UltraSuite.sentinel, or UltraSuite.Dev.sentinel in the Dev edition, so the
-/// two editions show as separate taskbar buttons and pin separately.
-fn aumid_for(name: &str) -> String { format!("{}.{}", profile().aumid_prefix(), name) }
+/// two editions show as separate taskbar buttons and pin separately. A standalone app's own window uses its bundle
+/// identifier (com.ultrasuite.alarm and so on), so it never shares a taskbar button with the Suite.
+fn aumid_for(name: &str) -> String {
+    if let (Some(own), Some(id)) = (APP.identity_window(), APP.bundle_identifier()) { if own == name { return id.to_string(); } }
+    format!("{}.{}", profile().aumid_prefix(), name)
+}
 
 /// Window and tray artwork. The Dev edition uses the monochrome set from make_icons.py --edition Dev; the tray uses
 /// its dedicated small frame so the light rim stays visible at 16 to 32 pixels.
@@ -485,16 +493,18 @@ fn pretty_name(exe: &str) -> String {
 // ----------------------------------------------------------------------------- windows of other apps
 fn taskbar_groupable_process(exe: &str) -> bool {
     let lower = exe.replace('/',"\\").to_ascii_lowercase();
-    const SKIP: [&str;14] = ["\\textinputhost.exe", "\\shellexperiencehost.exe", "\\searchhost.exe", "\\startmenuexperiencehost.exe",
+    const SKIP: [&str;17] = ["\\textinputhost.exe", "\\shellexperiencehost.exe", "\\searchhost.exe", "\\startmenuexperiencehost.exe",
         "\\lockapp.exe", "\\applicationframehost.exe", "\\systemsettings.exe", "\\ultrasuite-core.exe", "\\shellhost.exe",
-        "\\widgets.exe", "\\crossdeviceresume.exe", "\\ultrasuite-dev-core.exe", "\\ultra suite.exe", "\\ultra suite dev.exe"];
+        "\\widgets.exe", "\\crossdeviceresume.exe", "\\ultrasuite-dev-core.exe", "\\ultra suite.exe", "\\ultra suite dev.exe",
+        "\\ultra dock.exe", "\\code red alarm.exe", "\\pc sentinel.exe"];
     !lower.is_empty() && !SKIP.iter().any(|name| lower.ends_with(name))
 }
 #[cfg(test)]
 mod taskbar_family_tests {
     #[test]
     fn both_suite_editions_and_alarm_windows_keep_native_buttons() {
-        for exe in ["Ultra Suite.exe","Ultra Suite Dev.exe","ultrasuite-core.exe","ultrasuite-dev-core.exe"] {
+        for exe in ["Ultra Suite.exe","Ultra Suite Dev.exe","ultrasuite-core.exe","ultrasuite-dev-core.exe",
+                    "Ultra Dock.exe","Code Red Alarm.exe","PC Sentinel.exe"] {
             assert!(!super::taskbar_groupable_process(&format!("C:\\Apps\\{exe}")));
         }
         assert!(super::taskbar_groupable_process("C:\\Apps\\Gemini.exe"));
@@ -1694,10 +1704,16 @@ fn open_config() -> Result<(), String> {
 
 #[tauri::command]
 fn quit(app: AppHandle) {
-    #[cfg(windows)]
-    restore_all();
-    stop_core();
+    shutdown();
     app.exit(0);
+}
+
+/// Clean shutdown: the Dock puts every tucked-away button back; an app with a core stops the core it started.
+/// Code Red Alarm and PC Sentinel never touch the taskbar.
+fn shutdown() {
+    #[cfg(windows)]
+    if APP.runs_dock() { restore_all(); }
+    if APP.spawns_core() { stop_core(); }
 }
 
 #[tauri::command]
@@ -1775,9 +1791,13 @@ fn fix_shortcut_ids() {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         let p = profile();
-        let links = [(format!("{}.lnk", p.product_name()), "hub"), (format!("{}.lnk", app_label("sentinel")), "sentinel"),
-                     (format!("{}.lnk", app_label("alarm")), "alarm"), (format!("{}.lnk", app_label("insights")), "insights"),
-                     (format!("{}.lnk", app_label("dock")), "dock")];
+        // A standalone app owns only its product shortcut, which carries its own window's identity.
+        let links: Vec<(String, &str)> = match APP.identity_window() {
+            Some(own) => vec![(format!("{}.lnk", product_name()), own)],
+            None => vec![(format!("{}.lnk", p.product_name()), "hub"), (format!("{}.lnk", app_label("sentinel")), "sentinel"),
+                         (format!("{}.lnk", app_label("alarm")), "alarm"), (format!("{}.lnk", app_label("insights")), "insights"),
+                         (format!("{}.lnk", app_label("dock")), "dock")],
+        };
         for (file, name) in links {
             let path = dir.join(file);
             if !path.exists() { continue; }
@@ -1815,6 +1835,8 @@ fn set_app_identity(app: &AppHandle, win: &WebviewWindow, name: &str, title: &st
 fn set_app_identity(_app: &AppHandle, _win: &WebviewWindow, _name: &str, _title: &str) {}
 
 fn open_view(app: &AppHandle, name: &str) {
+    // A standalone app opens only its own window; requests for any other app are ignored.
+    let Some(name) = APP.route_view(name) else { return };
     if name == "hub" { open_hub(app); return; }
     if name == "docksettings" || name == "dock" { open_dock_settings_window(app, false); return; }
     // Also supports a keyboard shortcut targeting --open dockmenu.
@@ -2250,7 +2272,14 @@ fn edition_json(p: &edition::EditionProfile) -> Value {
 
 /// This edition's identity, for the strip and hub pages (which ports to call, whether updates apply).
 #[tauri::command]
-fn edition_info() -> Value { edition_json(profile()) }
+fn edition_info() -> Value {
+    let mut info = edition_json(profile());
+    info["app"] = json!(APP.key());
+    info["app_product"] = json!(product_name());
+    // The Dock has no core, so it has no update check of its own.
+    if !APP.update_notices() { info["self_update"] = json!(false); }
+    info
+}
 
 /// What the hub needs that a web page cannot see: version, Dock state and which editions are installed.
 #[tauri::command]
@@ -2360,6 +2389,12 @@ fn open_view_worker(app: &AppHandle, view: launch::View) {
     let builder = WebviewWindowBuilder::new(app, name, WebviewUrl::App(startup.into()))
         .title(view.title).inner_size(w, h).min_inner_size(360.0, 400.0).center().visible(false)
         .on_page_load(move |_, payload| {
+            // Without a Dock strip, the first local page load records where starting.html lives.
+            if payload.url().host_str() != Some("127.0.0.1") && STARTUP_URL.get().is_none() {
+                let mut local = payload.url().clone();
+                local.set_path("/starting.html");local.set_query(None);local.set_fragment(None);
+                let _ = STARTUP_URL.set(local);
+            }
             let loaded = payload.event() == tauri::webview::PageLoadEvent::Finished
                 && payload.url().host_str() == Some("127.0.0.1") && payload.url().port() == Some(view.port);
             LAUNCHES.set_loaded(view, loaded);
@@ -2437,7 +2472,7 @@ mod native_routing_tests {
 }
 
 fn core_readiness() -> launch::CoreReadiness {
-    let observed = launch::core_readiness(edition::current().expect("validated edition"), port_open, http_get);
+    let observed = launch::core_readiness_for(edition::current().expect("validated edition"), APP.required_services(), port_open, http_get);
     if observed == launch::CoreReadiness::Conflict {
         eprintln!("[core] occupied edition ports have invalid or foreign service metadata; refusing to attach or spawn");
     }
@@ -2446,6 +2481,8 @@ fn core_readiness() -> launch::CoreReadiness {
 
 fn ensure_core(app: &AppHandle) -> launch::CoreReadiness {
     use launch::CoreReadiness;
+    // Ultra Dock ships without a core and never starts one.
+    if !APP.spawns_core() { return CoreReadiness::Absent; }
     let initial = core_readiness();
     if initial != CoreReadiness::Absent { return initial; }
     if let Ok(mut g) = CORE.lock() {
@@ -2460,6 +2497,8 @@ fn ensure_core(app: &AppHandle) -> launch::CoreReadiness {
             // An inherited IANA TZ ("America/Los_Angeles") makes the Windows C runtime fall back to UTC,
             // which once made an alarm ring 8 hours off. The core should follow the Windows time zone.
             cmd.env_remove("TZ");
+            // Code Red Alarm and PC Sentinel tell their core which app it serves; the Suite never passes an inherited value.
+            match APP.core_env() { Some(value) => { cmd.env("ULTRASUITE_APP", value); } None => { cmd.env_remove("ULTRASUITE_APP"); } }
             #[cfg(windows)]
             no_window(&mut cmd);
             if let Ok(ch) = cmd.spawn() { *g = Some(ch); }
@@ -2509,8 +2548,9 @@ fn update_to_announce(info: &Value, already_announced: &str) -> Option<String> {
 /// local core (which caches GitHub for 6 hours), so this adds no extra GitHub requests.
 fn update_notifier(app: AppHandle) {
     let profile = edition::current().expect("validated edition");
-    if !launch::BackgroundWorkers::for_profile(profile).update_notifier { return; }
-    let port = profile.port("sentinel").expect("owned service");
+    if !launch::BackgroundWorkers::for_app(profile, APP).update_notifier { return; }
+    // Code Red Alarm's core may serve only the alarm service, which answers /api/update too.
+    let port = profile.port(if APP == App::Alarm { "alarm" } else { "sentinel" }).expect("owned service");
     use tauri_plugin_notification::NotificationExt;
     std::thread::sleep(Duration::from_secs(90));
     loop {
@@ -2519,9 +2559,14 @@ fn update_notifier(app: AppHandle) {
                 let seen = std::fs::read_to_string(appdata("update_announced.txt")).unwrap_or_default();
                 if let Some(latest) = update_to_announce(&info, &seen) {
                     let current = info["current"].as_str().unwrap_or("");
+                    let body = if APP.is_standalone() {
+                        format!("You have {current}. Choose Update in {}. Updating takes about a minute.", product_name())
+                    } else {
+                        format!("You have {current}. Choose Update in the Dock menu or in PC Sentinel. Updating takes about a minute.")
+                    };
                     let shown = app.notification().builder()
-                        .title(format!("Ultra Suite {latest} is available"))
-                        .body(format!("You have {current}. Choose Update in the Dock menu or in PC Sentinel. Updating takes about a minute."))
+                        .title(format!("{} {latest} is available", product_name()))
+                        .body(body)
                         .show();
                     if shown.is_ok() { let _ = std::fs::write(appdata("update_announced.txt"), &latest); }
                 }
@@ -2567,7 +2612,7 @@ fn core_supervisor(app: AppHandle) {
 #[cfg(windows)]
 fn alarm_wake_timer() {
     let profile = edition::current().expect("validated edition");
-    if !launch::BackgroundWorkers::for_profile(profile).wake_timer { return; }
+    if !launch::BackgroundWorkers::for_app(profile, APP).wake_timer { return; }
     let port = profile.port("alarm").expect("owned service");
     use windows::Win32::System::Threading::{CancelWaitableTimer, CreateWaitableTimerW, SetWaitableTimer};
     let Ok(timer) = (unsafe { CreateWaitableTimerW(None, true, None) }) else { return };
@@ -2605,7 +2650,7 @@ fn keep_awake(on: bool) {
 /// When an alarm rings, bring the alarm window in front of everything.
 fn alarm_watch(app: AppHandle) {
     let profile = edition::current().expect("validated edition");
-    if !launch::BackgroundWorkers::for_profile(profile).alarm_watch { return; }
+    if !launch::BackgroundWorkers::for_app(profile, APP).alarm_watch { return; }
     let port = profile.port("alarm").expect("owned service");
     let mut ringing = false;
     loop {
@@ -2976,7 +3021,8 @@ fn set_autostart() {
     if let Ok(exe) = std::env::current_exe() {
         let val = format!("\"{}\" --background", exe.display());
         let mut cmd = Command::new("reg.exe");
-        cmd.args(["add", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", profile().run_key(), "/t", "REG_SZ", "/d", &val, "/f"]);
+        let run_key = APP.run_key().unwrap_or(profile().run_key());
+        cmd.args(["add", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", run_key, "/t", "REG_SZ", "/d", &val, "/f"]);
         #[cfg(windows)]
         no_window(&mut cmd);
         let _ = cmd.status();
@@ -3057,25 +3103,36 @@ fn set_dock_enabled_local(on: bool) {
 }
 
 fn build_tray(app: &tauri::App) -> tauri::Result<()> {
-    use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
+    use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem};
     use tauri::tray::TrayIconBuilder;
-    let dock = CheckMenuItem::with_id(app, "dock", "Dock", true, dock_saved_on(), None::<&str>)?;
-    let product = profile().product_name();
-    let hub = MenuItem::with_id(app, "hub", format!("Open {product}"), true, None::<&str>)?;
-    let sentinel = MenuItem::with_id(app, "sentinel", format!("Open {}", app_label("sentinel")), true, None::<&str>)?;
-    let alarm = MenuItem::with_id(app, "alarm", format!("Open {}", app_label("alarm")), true, None::<&str>)?;
-    let quit_item = MenuItem::with_id(app, "quit", format!("Quit {product}"), true, None::<&str>)?;
-    let dock_settings = MenuItem::with_id(app, "docksettings", format!("{} settings", app_label("dock")), true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&dock, &dock_settings, &PredefinedMenuItem::separator(app)?, &hub, &sentinel, &alarm,
-                                       &PredefinedMenuItem::separator(app)?, &quit_item])?;
-    if let Ok(mut g) = DOCK_ITEM.lock() { *g = Some(dock); }
-    TrayIconBuilder::with_id("ultra-suite")
-        .icon(tauri::image::Image::from_bytes(art::TRAY)?)
-        .tooltip(profile().product_name())
+    let product = product_name();
+    // Each app's tray lists only its own entries: Code Red Alarm and PC Sentinel have no Dock items, the Dock has no apps.
+    let mut items: Vec<Box<dyn IsMenuItem<tauri::Wry>>> = Vec::new();
+    for item in APP.tray_items() {
+        match item {
+            TrayItem::DockToggle => {
+                let dock = CheckMenuItem::with_id(app, "dock", "Dock", true, dock_saved_on(), None::<&str>)?;
+                if let Ok(mut g) = DOCK_ITEM.lock() { *g = Some(dock.clone()); }
+                items.push(Box::new(dock));
+            }
+            TrayItem::DockSettings => items.push(Box::new(MenuItem::with_id(app, "docksettings", format!("{} settings", app_label("dock")), true, None::<&str>)?)),
+            TrayItem::Hub => items.push(Box::new(MenuItem::with_id(app, "hub", format!("Open {product}"), true, None::<&str>)?)),
+            TrayItem::Sentinel => items.push(Box::new(MenuItem::with_id(app, "sentinel", format!("Open {}", app_label("sentinel")), true, None::<&str>)?)),
+            TrayItem::Alarm => items.push(Box::new(MenuItem::with_id(app, "alarm", format!("Open {}", app_label("alarm")), true, None::<&str>)?)),
+            TrayItem::Separator => items.push(Box::new(PredefinedMenuItem::separator(app)?)),
+            TrayItem::Quit => items.push(Box::new(MenuItem::with_id(app, "quit", format!("Quit {product}"), true, None::<&str>)?)),
+        }
+    }
+    let refs: Vec<&dyn IsMenuItem<tauri::Wry>> = items.iter().map(|item| item.as_ref()).collect();
+    let menu = Menu::with_items(app, &refs)?;
+    let icon: &[u8] = match APP { App::Alarm => art::ALARM, App::Sentinel => art::SENTINEL, App::Suite | App::Dock => art::TRAY };
+    TrayIconBuilder::with_id(APP.tray_id())
+        .icon(tauri::image::Image::from_bytes(icon)?)
+        .tooltip(product)
         .menu(&menu)
         .show_menu_on_left_click(true)
         .on_menu_event(|app, event| match event.id().as_ref() {
-            "dock" => set_dock_enabled(STRIP_HIDDEN.load(Ordering::Relaxed)),  // hidden now: turn it on, and the reverse
+            "dock" if APP.runs_dock() => set_dock_enabled(STRIP_HIDDEN.load(Ordering::Relaxed)),  // hidden now: turn it on, and the reverse
             "hub" => open_view(app, "hub"),
             "docksettings" => open_view(app, "docksettings"),
             "sentinel" => open_view(app, "sentinel"),
@@ -3089,26 +3146,25 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
 
 fn handle_args(app: &AppHandle, args: &[String]) {
     let get = |flag: &str| args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1)).cloned();
-    if args.iter().any(|a| a == "--dock-diagnostics") {
+    if APP.runs_dock() && args.iter().any(|a| a == "--dock-diagnostics") {
         DIAGNOSTIC_EPOCH.fetch_add(1,Ordering::AcqRel);
         let app = app.clone();
         std::thread::spawn(move || { std::thread::sleep(Duration::from_millis(1200)); if let Err(error) = write_dock_diagnostics(&app) { eprintln!("[dock] diagnostic snapshot: {error}"); } });
         return;
     }
     if args.iter().any(|a| a == "--restore-taskbar") {
+        if !APP.runs_dock() { return; } // Code Red Alarm and PC Sentinel never change the taskbar
         set_dock_enabled(false);
         #[cfg(windows)]
         restore_all();
         return; // restore buttons without quitting the core or touching alarms
     }
-    if let Some(v) = get("--open") { open_view(app, &v); }
+    if let Some(v) = get("--open") { open_view(app, APP.route_open_arg(&v)); }
     if let Some(k) = get("--event") { std::thread::spawn(move || { post_event(&k, None, None); }); }
-    if args.iter().any(|a| a == "--show-dock") { set_dock_enabled(true); open_dock_settings_window(app, false); }
+    if APP.runs_dock() && args.iter().any(|a| a == "--show-dock") { set_dock_enabled(true); open_dock_settings_window(app, false); }
     if args.iter().any(|a| a == "--quit") {
-        // clean shutdown (puts every tucked-away taskbar button back first)
-        #[cfg(windows)]
-        restore_all();
-        stop_core();
+        // clean shutdown (the Dock puts every tucked-away taskbar button back first)
+        shutdown();
         app.exit(0);
     }
 }
@@ -3131,7 +3187,7 @@ fn run_survey() {
     tauri::Builder::default()
         .setup(|app| {
             WebviewWindowBuilder::new(app, "survey", WebviewUrl::App("index.html?view=survey".into()))
-                .title(format!("Uninstall {}", profile().product_name())).inner_size(520.0, 640.0).resizable(false).center().always_on_top(true).build()?;
+                .title(format!("Uninstall {}", product_name())).inner_size(520.0, 640.0).resizable(false).center().always_on_top(true).build()?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![send_event, quit])
@@ -3149,6 +3205,8 @@ fn main() {
     if args.iter().any(|a| a == "--uninstall-survey") { run_survey(); return; }
     #[cfg(windows)]
     if let Some(i) = args.iter().position(|a| a == "--guard") {
+        // Only an app with a Dock starts a guard, so only it restores a dead owner's taskbar buttons.
+        if !APP.runs_dock() { return; }
         if let (Some(pid), Some(started)) = (args.get(i + 1).and_then(|p| p.parse().ok()), args.get(i + 2).and_then(|p| p.parse().ok())) {
             run_guard(recovery::Owner { pid, started });
         }
@@ -3156,40 +3214,49 @@ fn main() {
     }
     #[cfg(windows)]
     wait_for_old_copy(&args);
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
+        // The single-instance lock follows the bundle identifier, so each standalone app is its own instance.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             let rest: Vec<String> = argv.into_iter().skip(1).collect();
-            if rest.is_empty() { open_view(app, "hub"); } else { handle_args(app, &rest); }
+            if rest.is_empty() { open_view(app, APP.primary_view()); } else { handle_args(app, &rest); }
         }))
         .setup(move |app| {
             let handle = app.handle().clone();
-            let strip = WebviewWindowBuilder::new(app, "taskbar", WebviewUrl::App("index.html?view=strip".into()))
-                .title(app_label("dock")).decorations(false).transparent(true).always_on_top(true).skip_taskbar(true)
-                .resizable(false).shadow(false).focused(false).visible(false).inner_size(60.0, 48.0)
-                .on_page_load(|_, payload| {
-                    let mut url = payload.url().clone();
-                    url.set_path("/starting.html");url.set_query(None);url.set_fragment(None);
-                    let _ = STARTUP_URL.set(url);
-                }).build()?;
-            #[cfg(windows)]
-            make_noactivate(&strip);
-            if let Ok(h) = strip.hwnd() {
+            if APP.runs_dock() {
+                let strip = WebviewWindowBuilder::new(app, "taskbar", WebviewUrl::App("index.html?view=strip".into()))
+                    .title(app_label("dock")).decorations(false).transparent(true).always_on_top(true).skip_taskbar(true)
+                    .resizable(false).shadow(false).focused(false).visible(false).inner_size(60.0, 48.0)
+                    .on_page_load(|_, payload| {
+                        let mut url = payload.url().clone();
+                        url.set_path("/starting.html");url.set_query(None);url.set_fragment(None);
+                        let _ = STARTUP_URL.set(url);
+                    }).build()?;
                 #[cfg(windows)]
-                if !dock_lease::register_strip(windows::Win32::Foundation::HWND(h.0)) { eprintln!("[dock] lease capability registration failed; grouping blocked"); }
-                STRIP_HWND.store(h.0 as isize, Ordering::Relaxed);
+                make_noactivate(&strip);
+                if let Ok(h) = strip.hwnd() {
+                    #[cfg(windows)]
+                    if !dock_lease::register_strip(windows::Win32::Foundation::HWND(h.0)) { eprintln!("[dock] lease capability registration failed; grouping blocked"); }
+                    STRIP_HWND.store(h.0 as isize, Ordering::Relaxed);
+                }
+                if !dock_saved_on() { ORGANIZE.store(false, Ordering::Relaxed); STRIP_HIDDEN.store(true, Ordering::Relaxed); }
+                load_dock_cap();
+            } else {
+                // Code Red Alarm and PC Sentinel: no strip, organizer or taskbar state at all.
+                ORGANIZE.store(false, Ordering::Relaxed);
+                STRIP_HIDDEN.store(true, Ordering::Relaxed);
             }
-            if !dock_saved_on() { ORGANIZE.store(false, Ordering::Relaxed); STRIP_HIDDEN.store(true, Ordering::Relaxed); }
-            load_dock_cap();
             if let Err(e) = build_tray(app) { println!("[tray] not available: {e}"); }
             // only the installed app registers itself to start with Windows (a dev build must never take over that entry)
             if !cfg!(debug_assertions) { set_autostart(); }
             #[cfg(windows)]
             if !cfg!(debug_assertions) { std::thread::spawn(fix_shortcut_ids); }
-            let h1 = handle.clone();
-            std::thread::spawn(move || ensure_core(&h1));
+            if APP.spawns_core() {
+                let h1 = handle.clone();
+                std::thread::spawn(move || ensure_core(&h1));
+            }
             #[cfg(windows)]
-            {
+            if APP.runs_dock() {
                 let h2 = handle.clone();
                 std::thread::spawn(move || taskbar_tracker(h2));
                 spawn_guard();
@@ -3198,13 +3265,15 @@ fn main() {
                 let watchdog_app = handle.clone();
                 std::thread::spawn(move || watchdog(watchdog_app));
             }
-            let workers = launch::BackgroundWorkers::for_profile(edition::current().expect("validated edition"));
+            let workers = launch::BackgroundWorkers::for_app(edition::current().expect("validated edition"), APP);
             if workers.alarm_watch {
                 let h3 = handle.clone();
                 std::thread::spawn(move || alarm_watch(h3));
             }
-            let h4 = handle.clone();
-            std::thread::spawn(move || core_supervisor(h4));
+            if APP.spawns_core() {
+                let h4 = handle.clone();
+                std::thread::spawn(move || core_supervisor(h4));
+            }
             if workers.update_notifier {
                 let h5 = handle.clone();
                 std::thread::spawn(move || update_notifier(h5));
@@ -3220,20 +3289,29 @@ fn main() {
             });
             let rest: Vec<String> = args.iter().skip(1).cloned().collect();
             if !rest.iter().any(|a| a == "--background") {
-                if rest.is_empty() { open_view(&handle, "hub"); } else { handle_args(&handle, &rest); }
+                if rest.is_empty() { open_view(&handle, APP.primary_view()); } else { handle_args(&handle, &rest); }
             }
             Ok(())
-        })
-        .on_menu_event(handle_dock_menu)
-        .invoke_handler(tauri::generate_handler![get_windows, activate, app_button_click, set_organize, get_icon, set_strip_width, open_config, quit, open_app_view, send_event, hub_info, hub_set_dock, set_dock_cap, dock_cap_info, edition_info, launch_edition, open_dock_settings, open_dock_editor, dock_editor_event, show_app_menu, dock_settings_get, dock_settings_save, dock_settings_reset, show_dock_menu, close_dock_menu])
+        });
+    // Each app exposes only its own commands: Code Red Alarm and PC Sentinel get no Dock or hub commands, and the
+    // Dock gets no hub launcher for other apps or editions.
+    let builder = match APP {
+        App::Suite => builder.on_menu_event(handle_dock_menu)
+            .invoke_handler(tauri::generate_handler![get_windows, activate, app_button_click, set_organize, get_icon, set_strip_width, open_config, quit, open_app_view, send_event, hub_info, hub_set_dock, set_dock_cap, dock_cap_info, edition_info, launch_edition, open_dock_settings, open_dock_editor, dock_editor_event, show_app_menu, dock_settings_get, dock_settings_save, dock_settings_reset, show_dock_menu, close_dock_menu]),
+        App::Dock => builder.on_menu_event(handle_dock_menu)
+            .invoke_handler(tauri::generate_handler![get_windows, activate, app_button_click, set_organize, get_icon, set_strip_width, open_config, quit, open_app_view, send_event, hub_set_dock, set_dock_cap, dock_cap_info, edition_info, open_dock_settings, open_dock_editor, dock_editor_event, show_app_menu, dock_settings_get, dock_settings_save, dock_settings_reset, show_dock_menu, close_dock_menu]),
+        App::Alarm | App::Sentinel => builder
+            .invoke_handler(tauri::generate_handler![quit, open_app_view, send_event, edition_info]),
+    };
+    builder
         .build(tauri::generate_context!())
-        .expect("error while building Ultra Suite")
+        .expect("error while building the app")
         .run(|_app, e| {
             match e {
                 tauri::RunEvent::ExitRequested { api, code, .. } => { if code.is_none() { api.prevent_exit(); } }
                 tauri::RunEvent::Exit => {
                     #[cfg(windows)]
-                    restore_all();
+                    if APP.runs_dock() { restore_all(); }
                 }
                 _ => {}
             }

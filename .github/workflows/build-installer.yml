@@ -11,6 +11,8 @@ on:
     paths:
       - .github/workflows/build-installer.yml
       - build_release.ps1
+      - tools/build_apps.ps1
+      - ultra_dock/src-tauri/installer-app.nsh
       - requirements.txt
       - requirements-build.txt
       - tools/build_helpers.ps1
@@ -68,6 +70,9 @@ jobs:
           $ErrorActionPreference = "Stop"
           & .\build_release.ps1 -Edition Public
           if (-not $?) { throw "build_release.ps1 failed" }
+      - name: Build standalone Windows installers
+        shell: powershell
+        run: .\tools\build_apps.ps1
       - name: Collect installer and checksum
         id: collect
         shell: pwsh
@@ -80,6 +85,12 @@ jobs:
           Copy-Item -LiteralPath $installer.FullName -Destination (Join-Path $out $name)
           $hash = (Get-FileHash -LiteralPath (Join-Path $out $name) -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $name" | Out-File -Encoding ascii (Join-Path $out "SHA256SUMS.txt")
+          foreach ($app in 'PCSentinel','CodeRedAlarm','UltraDock') {
+            $file = "$app-Setup-$version-x64.exe"
+            Copy-Item -LiteralPath "build/apps/$file" -Destination $out.FullName
+            $digest = (Get-FileHash (Join-Path $out $file) -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$digest  $file" | Out-File -Encoding ascii -Append (Join-Path $out 'SHA256SUMS.txt')
+          }
           # Tool versions and source, so this build can be compared with a local build_release.ps1 run.
           @(
             "Ultra Suite $version Public edition, unsigned CI build"
@@ -113,7 +124,7 @@ jobs:
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: ${{ steps.collect.outputs.path }}
+          subject-path: ${{ steps.collect.outputs.dir }}/*.exe
       - name: Verify the attestation as a downloader would
         if: steps.attest.outcome == 'success'
         shell: pwsh

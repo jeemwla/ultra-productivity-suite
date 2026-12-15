@@ -262,7 +262,7 @@ async def serve_dashboard():
     return FileResponse(os.path.join(os.path.dirname(__file__), "..", "frontend", "index.html"), headers={"Cache-Control": "no-cache"})
 
 
-UI_SCRIPTS = {"battery_view.js", "edit_layout.js", "sentinel_panels.js", "lighting.js"}
+UI_SCRIPTS = {"battery_view.js", "edit_layout.js", "sentinel_panels.js", "lighting.js", "fan_curves.js", "resource_view.js"}
 
 
 @app.get("/ui/{name}", include_in_schema=False)
