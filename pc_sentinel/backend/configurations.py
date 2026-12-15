@@ -8,7 +8,7 @@ from fastapi import HTTPException
 from . import preferences
 
 
-KEYS = {"sentinel.fanNames", "sentinel.overviewLayout", "sentinel.hiddenSensors", "sentinel.alerts",
+KEYS = {"sentinel.fanNames","sentinel.fanGraphs.v1", "sentinel.overviewLayout", "sentinel.hiddenSensors", "sentinel.alerts",
         "sentinel.types", "sentinel.openGroups", "fan.monitor.hidden", "fan.monitor.idle",
         "fan.monitor.learn", "fan.monitor.refs"}
 

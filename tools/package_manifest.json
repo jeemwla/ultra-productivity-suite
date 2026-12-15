@@ -57,6 +57,7 @@
     "pc_sentinel/frontend/configurations.js",
     "pc_sentinel/frontend/edit_layout.js",
     "pc_sentinel/frontend/fan_curves.js",
+    "pc_sentinel/frontend/fan_graphs.js",
     "pc_sentinel/frontend/fan_monitor.js",
     "pc_sentinel/frontend/index.html",
     "pc_sentinel/frontend/lighting.js",

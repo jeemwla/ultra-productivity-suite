@@ -476,6 +476,13 @@ button,select,input,textarea{font-family:inherit}
 #cfg-dialog label{display:block;margin:12px 0}#cfg-name{display:block;width:100%;background:var(--surface-2);color:var(--ink);border:1px solid var(--line-strong);padding:10px;border-radius:8px;margin-top:5px}
 .cfg-row{display:flex;gap:12px;align-items:center;margin-bottom:10px}.cfg-row>:first-child{text-align:left;background:var(--surface-2);border:1px solid var(--line);border-radius:9px;flex:1;padding:10px;min-width:0;overflow-wrap:anywhere;color:var(--ink)}.cfg-row small{display:block;color:var(--ink-2)}#cfg-status{white-space:normal;overflow-wrap:anywhere}
 @media(max-width:850px){.top{flex-wrap:wrap;gap:6px}.top>div:first-child{flex-basis:100%}.top .btn{padding-inline:9px}}
+#fg-card :is(input,select){min-width:0;max-width:100%;color:var(--ink);font:inherit;accent-color:var(--accent)}
+#fg-card :is(input[type=number],input:not([type]),select){display:block;width:100%;padding:7px 9px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface-2)}
+.fg-grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));margin:14px 0;align-items:center}
+.fg-grid label,#fg-reading{min-width:0;font-weight:600}#fg-reading{font-size:18px}#fg-plot{width:100%;fill:var(--ink-2);font:13px var(--font)}
+.fg-point{display:grid;grid-template-columns:72px 25px minmax(0,1fr) 42px;gap:6px;align-items:center;margin-bottom:6px}
+#fg-fans{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}#fg-fans label{padding:8px;background:var(--surface-2);border-radius:8px;overflow-wrap:anywhere}#fg-fans input{margin-right:6px}
+.fg-link{background:none;border:0;color:var(--accent);font:13px var(--font);text-align:left;cursor:pointer;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -574,7 +581,19 @@ button,select,input,textarea{font-family:inherit}
             <p>To measure now, use your existing fan controller's full-speed setting for a known fan until the reading is saved, then restore its usual profile. Leave pumps and unknown connections alone.</p>
             <div class="fm-tools"><label><input type="checkbox" id="fm-learn"> Learn full speeds while Sentinel is open</label><button class="btn" id="fm-reset">Reset learned speeds</button></div>
           </details><div id="fm-warning" role="status" hidden></div><div id="fm-notice" role="status"></div>
-          <div class="rows" id="fans" style="gap:8px"></div></div></section><div id="fan-curves" class="mt"></div></section>
+          <div class="rows" id="fans" style="gap:8px"></div></div></section><section id="fg-card" class="card mt">
+        <div class="ch"><h2>Fan graphs</h2><button class="btn primary" id="fg-new">Add graph</button></div>
+        <div class="cb"><p class="muted" id="fg-empty">Choose a temperature, power or usage reading and preview how one or more fans would respond.</p>
+          <select aria-label="Saved graphs" id="fg-pick" hidden></select>
+          <div id="fg-editor" hidden>
+            <div class="fg-grid"><label>Graph name<input id="fg-name" maxlength="50"></label><label>Follow this sensor<select id="fg-source"></select></label></div>
+            <p id="fg-reading"></p><p class="muted">Preview only. The line shows the requested fan setting, not the actual speed. This does not change your fan controller.</p>
+            <div class="fg-grid"><svg id="fg-plot" viewBox="0 0 470 200" role="img" aria-label="Fan setting versus sensor reading"></svg><div id="fg-points"></div></div>
+            <div class="rgb-line"><h3>Fans using this graph</h3><button class="btn" id="fg-all">Assign all fans</button></div>
+            <div id="fg-fans"></div><p id="fg-assigned" class="muted"></p>
+            <div class="rgb-line mt"><span id="fg-status" role="status"></span><button class="btn" id="fg-remove">Delete graph</button></div>
+          </div></div></section>
+        <details class="mt"><summary style="cursor:pointer">Quick presets and individual fan previews</summary><div id="fan-curves" class="mt"></div></details></section>
 
       <!-- POWER -->
       <section class="page" id="p-power">
@@ -704,7 +723,7 @@ button,select,input,textarea{font-family:inherit}
   <div class="cfg-row"><h2 id="cfg-title">Configurations</h2><button class="btn" id="cfg-close">Close</button></div>
   <fieldset id="cfg-body">
     <div id="cfg-edit"><label>Configuration name<input id="cfg-name" placeholder="Quiet evening" maxlength="60" autocomplete="off"></label>
-      <p>Save fan previews, learned speeds, names, hidden cards, alerts and dashboard layout on this PC. Your library stays here through updates.</p>
+      <p>Save fan graphs and assignments, previews, learned speeds, names, hidden cards, alerts and dashboard layout on this PC. Your library stays here through updates.</p>
       <label id="cfg-include-box"><input type="checkbox" id="cfg-include"> Include solid colors reported by OpenRGB</label><button class="btn primary" id="cfg-save-now">Save</button></div>
     <div id="cfg-list" hidden><div id="cfg-items"></div><button class="btn" id="cfg-undo" hidden>Undo last load</button></div>
     <div id="cfg-review" hidden><p>Load these settings and refresh Sentinel? Your previous settings will be available under Load → Undo last load. This won't spin up fans or run a test.</p><label id="cfg-apply-box"><input type="checkbox" id="cfg-apply-lights"> <span id="cfg-light-count"></span></label>
@@ -1151,7 +1170,7 @@ function renderCooling(){
       : snap.hardware.sensor_setup?.state === "driver_missing" ? `<div class="empty">Sensor driver missing: fan speeds can't be read until PawnIO is installed. See the notice at the top of the page.</div>` : `<div class="empty">Windows itself doesn't report fan speeds. Set up the sensor helper to see supported fans.</div>`;
     box.dataset.sig = key; const hb = $("cool-hide"); if (hb) { hb.disabled = !!prefs.hide_cooling_without_fans || !preferencesReady; hb.onclick = async () => { hb.disabled = true; try { acceptPreferences(await api("/api/preferences", { method: "POST", body: JSON.stringify({ hide_cooling_without_fans: true }) })); fillPreferences(prefs); toast("Cooling is hidden while no fans are reported. Turn it back on in Settings / Extras."); } catch (e) { hb.disabled = false; toast("Not saved: " + e.message, true); } }; } return; }
   if (box.dataset.sig !== sig) { box.dataset.sig = sig; box.innerHTML = fans.map(f => `<div class="fan" data-key="${esc(f.key)}"><div class="blade">${FAN}</div>
-    <div style="min-width:0"><div class="nm"><span class="fn"></span><button data-rename="${esc(f.key)}" type="button">Rename</button><button type="button" data-fan-hide="${esc(f.key)}">Hide</button></div><div class="sb fs"></div><div class="fm-state"></div></div>
+    <div style="min-width:0"><div class="nm"><span class="fn"></span><button data-rename="${esc(f.key)}" type="button">Rename</button><button type="button" data-fan-hide="${esc(f.key)}">Hide</button></div><div class="sb fs"></div><div class="fm-state"></div><button class="fg-link" hidden></button></div>
     <div class="bars"><div class="bl"><span class="fm-label">Full speed</span><span class="num fo"></span></div><div class="meter"><i class="fo-b" style="width:0"></i></div><div class="bl"><span>Current fan setting</span><span class="num fd"></span></div><div class="meter"><i class="fd-b" style="width:0;background:var(--ink-3)"></i></div></div>
     <div class="rpm"><span class="num fr">–</span><small>RPM</small></div></div>`).join(""); }
   fans.forEach(f => { const el = box.querySelector(`.fan[data-key="${CSS.escape(f.key)}"]`); if (!el) return; el.dataset.rpm = f.rpm; el.classList.toggle("off", !f.spinning);
@@ -1517,7 +1536,7 @@ function render(){
   switch (page) {
     case "overview": renderOverview(); renderApps(); break;
     case "performance": renderPerformance(); break;
-    case "cooling": renderCooling(); window.FanCurves?.render(snap.hardware); break;
+    case "cooling": renderCooling(); window.FanGraphs?.render(snap.hardware); window.FanCurves?.render(snap.hardware); break;
     case "power": renderPower(); break;
     case "storage": renderStorage(); break;
     case "network": renderNet(); if(prefs.owner_tools && prefs.router_vpn) renderVPN(); break;
@@ -1550,6 +1569,7 @@ setInterval(() => { if ((page === "overview" || resource) && !document.hidden &&
 <script src="/ui/resource_view.js"></script>
 <script src="/ui/configurations.js"></script>
 <script src="/ui/fan_monitor.js"></script>
+<script src="/ui/fan_graphs.js"></script>
 <script src="/ui/fan_curves.js"></script>
 <script src="/ui/lighting.js"></script>
 <script>

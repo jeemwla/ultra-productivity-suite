@@ -2,7 +2,7 @@
 (() => {
   const el = key => document.getElementById('cfg-'+key);
   const base='/api/configurations';
-  const keyList=['sentinel.fanNames','sentinel.overviewLayout','sentinel.hiddenSensors','sentinel.alerts','sentinel.types','sentinel.openGroups','fan.monitor.hidden','fan.monitor.idle','fan.monitor.learn','fan.monitor.refs'];
+  const keyList=['sentinel.fanNames','sentinel.fanGraphs.v1','sentinel.overviewLayout','sentinel.hiddenSensors','sentinel.alerts','sentinel.types','sentinel.openGroups','fan.monitor.hidden','fan.monitor.idle','fan.monitor.learn','fan.monitor.refs'];
   const allowed=k=>keyList.includes(k)||k.startsWith('sentinel.fanCurve.v1:');
   const post=(path,body)=>api(path,{method:'POST',body:JSON.stringify(body)});
   const status=text=>{el('status').textContent=text;};
