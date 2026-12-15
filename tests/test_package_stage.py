@@ -244,7 +244,8 @@ class ManifestRefusals(Fixture):
 
 class PathRefusals(Fixture):
     def test_relative_and_drive_relative_arguments_are_refused(self):
-        rel_stage = os.path.relpath(self.stage)
+        # The runner checkout and its temporary fixtures can be on different drives.
+        rel_stage = os.path.relpath(self.stage, start=self.repo)
         for kwargs in [dict(repo="repo"), dict(repo="D:repo"), dict(stage=rel_stage), dict(stage="D:build\\stage"),
                        dict(manifest="tools\\package_manifest.json")]:
             with self.subTest(**kwargs):
