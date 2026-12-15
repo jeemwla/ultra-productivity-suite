@@ -5,8 +5,7 @@ Settings / Extras always remains available, even when pages are hidden.
 
 - Select which pages appear, then choose Save settings. At least one page must remain visible.
 - Battery can follow automatic battery detection, always show, or stay hidden.
-- Router VPN controls and router latency are off in a fresh public installation. Enable them only for a router
-  that is already configured separately. Enabling the controls does not change the current VPN connection.
+- Only the personal owner installation offers router VPN and latency controls. The Dev preview uses the consumer interface and ignores saved router settings. Enabling the controls does not change the current VPN connection.
 - Reset draft to defaults only changes the form. Save settings applies it.
 
 These non-secret settings are saved in `%APPDATA%\UltraSuite\sentinel_preferences.json` and shared by Sentinel

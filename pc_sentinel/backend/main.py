@@ -149,7 +149,7 @@ def _stale(previous):
 
 
 async def poll_once():
-    prefs = preferences.load()
+    prefs = preferences.effective()
     if PREVIEW:
         latest.update(PREVIEW.snapshot(), vpn=dict(VPN_OFF), preferences=prefs)
         history.append(history_sample(latest))
@@ -304,14 +304,18 @@ async def trigger_speedtest():
 
 @app.get("/api/vpn/status")
 async def get_vpn_status():
-    if not preferences.load()["router_vpn"]:
+    if not preferences.owner_tools():
+        raise HTTPException(404, "Not found")
+    if not preferences.effective()["router_vpn"]:
         return dict(VPN_OFF)
     return vpn_controller.status()
 
 
 @app.post("/api/vpn/toggle")
 async def toggle_glinet_vpn(payload: VPNTogglePayload):
-    if not preferences.load()["router_vpn"]:
+    if not preferences.owner_tools():
+        raise HTTPException(404, "Not found")
+    if not preferences.effective()["router_vpn"]:
         raise HTTPException(409, "Router VPN controls are disabled in Settings / Extras.")
     result = await vpn_controller.toggle_vpn(payload.enable)
     latest["vpn"] = result

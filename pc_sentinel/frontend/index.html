@@ -633,7 +633,7 @@ button,select,input,textarea{font-family:inherit}
             <p class="muted">Settings / Extras always stays available. Keep at least one page visible. Hiding a page does not disable hardware monitoring or stop an active speed test.</p>
             <div id="settings-pages"></div>
           </div></section>
-          <section class="card"><div class="ch"><h2><span class="sic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 16.5h.01M12 13V8M8.5 9.5a5 5 0 017 0"/></svg></span>Optional router features</h2><span class="sub">Off by default</span></div><div class="cb">
+          <section class="card" id="owner-router" hidden><div class="ch"><h2><span class="sic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 16.5h.01M12 13V8M8.5 9.5a5 5 0 017 0"/></svg></span>Optional router features</h2><span class="sub">Off by default</span></div><div class="cb">
             <p class="muted">These controls are for a separately configured router. A normal Windows VPN does not need them. Enabling controls does not turn a VPN connection on or off.</p>
             <div class="settings-row"><label for="extra-vpn">Show router VPN controls<br><span class="muted">Enables status polling and the optional router controls.</span></label><input type="checkbox" id="extra-vpn"></div>
             <div class="settings-row"><label for="extra-router-ping">Monitor router latency<br><span class="muted">Includes the configured router among latency targets.</span></label><input type="checkbox" id="extra-router-ping"></div>
@@ -731,7 +731,7 @@ const PAGES = [
   ["cooling", "Cooling", "Every fan, how fast it spins, and what drives it", '<circle cx="12" cy="12" r="2"/><path d="M12 10c0-4 1-7 4-7 3 0 3 4-4 7zM14 12c4 0 7 1 7 4 0 3-4 3-7-4zM12 14c0 4-1 7-4 7-3 0-3-4 4-7zM10 12c-4 0-7-1-7-4 0-3 4-3 7 4z"/>'],
   ["power", "Power", "System power, power plans and display refresh rates", '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>'],
   ["storage", "Storage", "Drive health, wear and space", '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 15h.01M11 15h6"/>'],
-  ["network", "Network", "Latency, throughput and VPN", '<path d="M5 12.5a10 10 0 0114 0M8.5 16a5 5 0 017 0M2 9a15 15 0 0120 0"/><circle cx="12" cy="19.5" r="1"/>'],
+  ["network", "Network", "Connection quality, latency and speed tests", '<path d="M5 12.5a10 10 0 0114 0M8.5 16a5 5 0 017 0M2 9a15 15 0 0120 0"/><circle cx="12" cy="19.5" r="1"/>'],
   ["sensors", "Sensors", "Every sensor, organized by part", '<path d="M4 6h16M4 12h16M4 18h10"/>'],
   ["battery", "Battery", "Charge, health and power use", '<rect x="2" y="7" width="18" height="10" rx="2"/><path d="M22 11v2M6 10v4"/>'],
   ["system", "System", "This PC, sensor source, alerts and updates", '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>'],
@@ -755,14 +755,15 @@ function applyPreferences(){
   const hasBattery=!!(snap&&snap.hardware.device?.has_battery);
   const fans=hasFanData();for(const [id] of PAGES)$("nav-"+id).hidden=!pageVisible(id,prefs,hasBattery,fans);
   $("quick-lights").hidden = !prefs.pages.lighting;
-  $("vpn-card").hidden=!prefs.router_vpn;
+  $("owner-router").hidden = prefs.owner_tools !== true;
+  $("vpn-card").hidden = !prefs.owner_tools || !prefs.router_vpn;
   if(!pageVisible(page,prefs,hasBattery,fans))go(PAGES.find(([id])=>id!=="settings"&&pageVisible(id,prefs,hasBattery))?.[0]||"settings");
 }
 function acceptPreferences(value){
   if(!value||!freshPreferences(prefs,value))return;
   prefs={...value,pages:{lighting:true,...value.pages}};preferencesReady=true;$("settings-fields").disabled=false;if(!preferencesSaving){$("settings-save").disabled=false;$("settings-reset").disabled=false;$("settings-save").textContent="Save settings";}if(!preferencesDirty)fillPreferences(prefs);applyPreferences();
 }
-async function loadPreferences(){try{acceptPreferences(await api("/api/preferences"));if(!preferencesDirty)$("settings-status").textContent=prefs.storage_status==="ok"?"Saved settings loaded from this PC.":prefs.storage_status==="invalid_or_unavailable"?"Saved settings could not be read. Safe defaults are active; Save will replace the invalid record.":"Default pages are shown. Router extras are off until you choose them.";}catch{if(!preferencesReady){$("settings-status").textContent="Settings could not be loaded. Retry loading before changing them.";$("settings-save").disabled=false;$("settings-save").textContent="Retry loading settings";}}}
+async function loadPreferences(){try{acceptPreferences(await api("/api/preferences"));if(!preferencesDirty)$("settings-status").textContent=prefs.storage_status==="ok"?"Saved settings loaded from this PC.":prefs.storage_status==="invalid_or_unavailable"?"Saved settings could not be read. Safe defaults are active; Save will replace the invalid record.":"Default pages are shown.";}catch{if(!preferencesReady){$("settings-status").textContent="Settings could not be loaded. Retry loading before changing them.";$("settings-save").disabled=false;$("settings-save").textContent="Retry loading settings";}}}
 function preferenceDraft(){const value={pages:{},router_vpn:$("extra-vpn").checked,router_ping:$("extra-router-ping").checked,hide_cooling_without_fans:$("extra-hide-cooling").checked,psu_refresh:$("extra-psu-refresh").checked};for(const [id] of PAGES.filter(p=>p[0]!=="settings"))value.pages[id]=id==="battery"?({auto:null,show:true,hide:false}[$("setting-page-battery").value]):$("setting-page-"+id).checked;return value;}
 for(const el of document.querySelectorAll('#settings-pages input,#settings-pages select,#extra-vpn,#extra-router-ping,#extra-hide-cooling,#extra-psu-refresh'))el.addEventListener('change',()=>{preferencesDirty=true;preferencesEditing++;$("settings-status").textContent="Unsaved changes. Choose Save settings to apply.";});
 $("settings-save").onclick=async()=>{
@@ -897,7 +898,7 @@ function renderOverview(){
   $("t-pw-m").textContent = pv.wall; setSt("t-pw-st", "idle", pv.value == null ? "No power readings" : pv.kind === "modeled" ? "Estimate, not a PSU assessment" : "Component readings only");
   ["cpu", "gpu", "ram", "pw"].forEach(k => drawTrend(k, k === "cpu" && cpuT != null ? H.cput : k === "gpu" && gT != null ? H.gput : H[k]));
   const dr = hw.drives || []; const wrPill = typeof loadWriters === "function" ? (loadWriters(), typeof SentinelPanels !== "undefined" ? SentinelPanels.overviewPill(writers, wrIgnored()) : "") : ""; $("ov-drives").innerHTML = (wrPill ? `<div class="ov-pill">${wrPill}</div>` : "") + (dr.length ? dr.map(d => `<div class="mini"><span>${esc(d.name)}</span><span class="pill ${d.health === "Healthy" ? "good" : d.health === "Warning" ? "warning" : "critical"}">${esc(d.health)}${d.life_left != null ? ` · ${n0(d.life_left)}% life` : ""}</span></div>`).join("") : `<div class="muted">No drives reported</div>`);
-  const net = snap.network || {}; $("ov-net").innerHTML = `<div class="big num">${net.primary_ping_ms == null ? "–" : n0(net.primary_ping_ms)}<small>ms ping</small></div><div class="muted">${net.online ? "Online" : "Offline"} · jitter ${net.jitter_ms == null ? "–" : n1(net.jitter_ms) + " ms"}${snap.vpn && snap.vpn.vpn_enabled ? " · VPN on" : ""}</div>`;
+  const net = snap.network || {}; $("ov-net").innerHTML = `<div class="big num">${net.primary_ping_ms == null ? "–" : n0(net.primary_ping_ms)}<small>ms ping</small></div><div class="muted">${net.online ? "Online" : "Offline"} · jitter ${net.jitter_ms == null ? "–" : n1(net.jitter_ms) + " ms"}${prefs.owner_tools && snap.vpn && snap.vpn.vpn_enabled ? " · VPN on" : ""}</div>`;
   const fans = (hw.cooling || {}).fans || []; $("ov-cool").innerHTML = fans.length ? `<div class="big num">${fans.filter(f => f.spinning).length}<small>of ${fans.length} fans spinning</small></div><div class="muted">fastest ${n0(Math.max(...fans.map(f => f.rpm)))} RPM${s.storage_max_temp != null ? ` · hottest drive ${n0(s.storage_max_temp)}°C` : ""}</div>` : hasFanData() === false && hw.device?.type === "laptop" ? `<div class="muted">This laptop reports no fan speeds to Windows. Its firmware or the maker's app controls the fans.</div>` : `<div class="muted">Fan speeds need full sensors (LibreHardwareMonitor).</div>`;
   for (const k of ["cpu", "gpu", "ram", "pw"]) { const e = $(`t-${k}-sub`); if (e.title !== e.textContent) e.title = e.textContent; } // full name when the tile is too narrow
   renderOverviewBattery(); if (ovEditor) ovEditor.apply(false);
@@ -1481,7 +1482,7 @@ function render(){
     case "cooling": renderCooling(); window.FanCurves?.render(snap.hardware); break;
     case "power": renderPower(); break;
     case "storage": renderStorage(); break;
-    case "network": renderNet(); renderVPN(); break;
+    case "network": renderNet(); if(prefs.owner_tools && prefs.router_vpn) renderVPN(); break;
     case "sensors": renderSensors(); break;
     case "system": renderSystem(); break;
   }

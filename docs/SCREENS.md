@@ -22,7 +22,7 @@ A sidebar (a compact bar on narrow windows) lists the pages, each with a one-lin
 | Cooling | Every fan, how fast it spins, and what drives it |
 | Power | System power, power plans and display refresh rates |
 | Storage | Drive health, wear and space |
-| Network | Latency, throughput and VPN |
+| Network | Connection quality, latency and speed tests |
 | Speed test | Ping, download and upload in about 25 seconds |
 | Sensors | Every sensor, organized by part |
 | Battery | Charge, health and power use (shown when a battery is found, or by choice) |
