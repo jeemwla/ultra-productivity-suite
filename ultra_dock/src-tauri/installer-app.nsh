@@ -1,7 +1,11 @@
 ; Standalone applications must never kill a sibling's process by image name.
+!include "${__FILEDIR__}\installer-sensors.nsh"
+
+; Tauri includes this file before defining MAINBINARYNAME. Resolve the app
+; when Tauri expands the first hook, not while it reads the include.
+!macro NSIS_HOOK_PREINSTALL
 !if "${MAINBINARYNAME}" == "PC Sentinel"
   !define APP_RUN_NAME "PCSentinel"
-  !include "${__FILEDIR__}\installer-sensors.nsh"
 !else if "${MAINBINARYNAME}" == "Code Red Alarm"
   !define APP_RUN_NAME "CodeRedAlarm"
 !else if "${MAINBINARYNAME}" == "Ultra Dock"
@@ -10,7 +14,6 @@
   !error "Unknown standalone app"
 !endif
 
-!macro NSIS_HOOK_PREINSTALL
   ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Ultra Suite" "UninstallString"
   ${If} $0 != ""
   ${OrIf} ${FileExists} "$LOCALAPPDATA\Ultra Suite\Ultra Suite.exe"
