@@ -1,3 +1,4 @@
+import asyncio
 import struct
 import unittest
 from unittest.mock import patch
@@ -32,3 +33,16 @@ class TestLighting(unittest.TestCase):
     def test_invalid_packet(self):
         with self.assertRaises(rgb.LightingError):
             rgb.parse_device(0, b'bad')
+
+    def test_api_hides_internal_errors(self):
+        from pc_sentinel.backend import main
+        payload = main.LightingPayload(device='0:desk', zone=0, color='#123456')
+        for failure in (OSError, rgb.LightingError, RuntimeError):
+            with self.subTest(failure=failure), patch.object(rgb, 'Client', side_effect=failure('private detail')):
+                read = asyncio.run(main.get_lighting())
+                write = asyncio.run(main.set_lighting(payload))
+                self.assertEqual(read['devices'], [])
+                self.assertFalse(write['ok'])
+                for result in (read, write):
+                    self.assertTrue(result['error'])
+                    self.assertNotIn('private detail', str(result))

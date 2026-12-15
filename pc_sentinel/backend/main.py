@@ -238,8 +238,8 @@ class LightingPayload(BaseModel):
 async def get_lighting():
     try:
         return {"devices": await asyncio.to_thread(lighting.list_devices)}
-    except Exception as exc:
-        return {"devices": [], "error": str(exc)[:240]}
+    except Exception:
+        return {"devices": [], "error": "Could not read devices from OpenRGB."}
 
 
 @app.post("/api/lighting")
@@ -251,8 +251,10 @@ async def set_lighting(payload: LightingPayload):
     try:
         await asyncio.to_thread(lighting.apply, payload.device, payload.zone, payload.color, payload.count)
         return {"ok": True}
-    except Exception as exc:
-        return {"ok": False, "error": str(exc)[:240]}
+    except OSError:
+        return {"ok": False, "error": "Check that the local OpenRGB SDK server is running."}
+    except Exception:
+        return {"ok": False, "error": "Could not apply the color. Check Direct mode support and the zone's LED count."}
 
 
 @app.get("/")
