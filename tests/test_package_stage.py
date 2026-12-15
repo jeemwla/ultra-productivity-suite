@@ -19,7 +19,7 @@ from unittest import mock
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOOL = os.path.join(ROOT, "tools", "package_stage.py")
 REAL_MANIFEST = os.path.join(ROOT, "tools", "package_manifest.json")
-SCRATCH_PARENT = tempfile.gettempdir()
+SCRATCH_PARENT = os.path.realpath(tempfile.gettempdir())
 MARKER = "FIXTURE-CONTENT-MUST-NOT-BE-PRINTED"
 
 _spec = importlib.util.spec_from_file_location("package_stage", TOOL)
