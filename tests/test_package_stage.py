@@ -1,6 +1,6 @@
 """Behavior tests for tools/package_stage.py.
 
-Every test stages real files in a disposable fixture repository created under D:\\claude and removed afterwards.
+Every test stages real files in a disposable fixture repository created under the system temporary directory and removed afterwards.
 Nothing touches the real build\\stage, build output, installed apps or install directories. Junction tests use
 `mklink /J` and are skipped where it is unavailable.
 Run from the repo root:  python -W ignore -m unittest tests.test_package_stage -v
@@ -19,7 +19,7 @@ from unittest import mock
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOOL = os.path.join(ROOT, "tools", "package_stage.py")
 REAL_MANIFEST = os.path.join(ROOT, "tools", "package_manifest.json")
-SCRATCH_PARENT = r"D:\claude"
+SCRATCH_PARENT = tempfile.gettempdir()
 MARKER = "FIXTURE-CONTENT-MUST-NOT-BE-PRINTED"
 
 _spec = importlib.util.spec_from_file_location("package_stage", TOOL)
@@ -38,7 +38,7 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-@unittest.skipUnless(os.path.isdir(SCRATCH_PARENT), "needs the D:\\claude scratch folder")
+@unittest.skipUnless(os.path.isdir(SCRATCH_PARENT), "needs a temporary directory")
 class Fixture(unittest.TestCase):
     def setUp(self):
         self.base = tempfile.mkdtemp(prefix="ultrasuite-packagestage-test-", dir=SCRATCH_PARENT)
