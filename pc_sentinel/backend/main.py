@@ -20,6 +20,7 @@ from .net_monitor import get_live_ping_snapshot, run_on_demand_speedtest
 from .glinet_vpn import vpn_controller
 from . import speedtest
 from . import preferences
+from . import lighting
 
 VPN_OFF = {"supported": False, "message": "Enable router controls in Settings / Extras."}
 latest = {"hardware": {"live": False, "source": "starting", "groups": [], "summary": {}},
@@ -226,12 +227,40 @@ class VPNTogglePayload(BaseModel):
     enable: Optional[bool] = None
 
 
+class LightingPayload(BaseModel):
+    device: str
+    zone: int
+    color: str
+    count: Optional[int] = None
+
+
+@app.get("/api/lighting")
+async def get_lighting():
+    try:
+        return {"devices": await asyncio.to_thread(lighting.list_devices)}
+    except Exception as exc:
+        return {"devices": [], "error": str(exc)[:240]}
+
+
+@app.post("/api/lighting")
+async def set_lighting(payload: LightingPayload):
+    if not payload.device or len(payload.device) > 256 or payload.zone < -1:
+        return {"ok": False, "error": "Invalid device or zone"}
+    if len(payload.color) != 7 or payload.color[0] != "#" or any(c not in "0123456789abcdefABCDEF" for c in payload.color[1:]):
+        return {"ok": False, "error": "Color must be #rrggbb"}
+    try:
+        await asyncio.to_thread(lighting.apply, payload.device, payload.zone, payload.color, payload.count)
+        return {"ok": True}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)[:240]}
+
+
 @app.get("/")
 async def serve_dashboard():
     return FileResponse(os.path.join(os.path.dirname(__file__), "..", "frontend", "index.html"), headers={"Cache-Control": "no-cache"})
 
 
-UI_SCRIPTS = {"battery_view.js", "edit_layout.js", "sentinel_panels.js"}
+UI_SCRIPTS = {"battery_view.js", "edit_layout.js", "sentinel_panels.js", "lighting.js"}
 
 
 @app.get("/ui/{name}", include_in_schema=False)

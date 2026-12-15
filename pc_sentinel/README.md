@@ -15,7 +15,9 @@ Sections (keys 1 to 9 jump between them):
 9. **Battery** (only on PCs with a battery): charge, health and wear, charge cycles, charge and discharge watts, time left, health history, screen brightness.
 10. **System:** device details, sensor source, alert thresholds, updates, an exportable report, feedback.
 
-Sensors come from [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) when it runs (one-click setup on the System page), otherwise from Windows' own counters. When a value isn't available, Sentinel says so instead of making one up.
+11. **Lighting:** choose a device or header, set a solid color and brightness, or turn it off. Start the OpenRGB SDK server locally on port 6742. Only controllers with Direct mode are supported. Resizing a header can clear other colors on the same controller. Set chain lengths before applying colors. No background effects loop runs in Sentinel.
+
+The bundled sensor helper uses LibreHardwareMonitorLib and PawnIO. The standalone LibreHardwareMonitor app is optional. Available readings depend on your hardware and driver support. Without full access Sentinel falls back to Windows counters.
 
 ## Parts
 

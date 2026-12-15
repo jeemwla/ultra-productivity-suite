@@ -27,6 +27,7 @@ A sidebar (a compact bar on narrow windows) lists the pages, each with a one-lin
 | Sensors | Every sensor, organized by part |
 | Battery | Charge, health and power use (shown when a battery is found, or by choice) |
 | System | This PC, sensor source, alerts and updates |
+| Lighting | Set a steady color on a device or header |
 | Settings / Extras | Choose pages and optional features for this PC ([details](SETTINGS.md)) |
 
 Readings a source can't provide are shown as unavailable, never as zero.

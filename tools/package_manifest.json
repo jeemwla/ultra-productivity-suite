@@ -33,6 +33,7 @@
     "pc_sentinel/backend/known_writers.json",
     "pc_sentinel/backend/laptop.py",
     "pc_sentinel/backend/lhm_collector.py",
+    "pc_sentinel/backend/lighting.py",
     "pc_sentinel/backend/main.py",
     "pc_sentinel/backend/max_power.py",
     "pc_sentinel/backend/native_sensors.py",
@@ -54,6 +55,7 @@
     "pc_sentinel/frontend/battery_view.js",
     "pc_sentinel/frontend/edit_layout.js",
     "pc_sentinel/frontend/index.html",
+    "pc_sentinel/frontend/lighting.js",
     "pc_sentinel/frontend/psu_picker.js",
     "pc_sentinel/frontend/sentinel_panels.js"
   ]

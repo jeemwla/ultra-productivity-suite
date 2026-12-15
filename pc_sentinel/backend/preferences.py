@@ -6,7 +6,7 @@ import threading
 import time
 from pathlib import Path
 
-PAGES = ("overview", "performance", "cooling", "power", "storage", "network", "speed", "sensors", "system", "battery")
+PAGES = ("overview", "performance", "cooling", "power", "storage", "network", "speed", "sensors", "system", "battery", "lighting")
 LOCK = threading.RLock()
 
 
