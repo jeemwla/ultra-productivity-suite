@@ -106,6 +106,29 @@ async def _tcp_rtt(host="1.1.1.1", port=443, timeout=1.5):
         return None
 
 
+def latency_stats(samples):
+    if not samples:
+        return {"samples": 0, "median_ms": None, "p95_ms": None, "jitter_ms": None}
+    values = sorted(samples)
+    changes = [abs(a-b) for a,b in zip(samples, samples[1:])]
+    return {"samples": len(samples), "median_ms": round(statistics.median(values), 1),
+            "p95_ms": round(values[(95*len(values)-1)//100], 1),
+            "jitter_ms": round(statistics.mean(changes), 1) if changes else None}
+
+
+async def idle_probe():
+    # Same endpoint and method for all three phases. No speed-test traffic until this completes.
+    samples = []
+    for _ in range(8):
+        ms = await _tcp_rtt(timeout=0.8)
+        if ms is not None:
+            samples.append(ms)
+        elif not samples:
+            break
+        await asyncio.sleep(0.08)
+    return latency_stats(samples)
+
+
 async def _throughput(phase: str, worker, streams: int, seconds: float, send: Send):
     counter = {"bytes": 0}
     stop = asyncio.Event()
@@ -146,8 +169,12 @@ async def _throughput(phase: str, worker, streams: int, seconds: float, send: Se
     steady = sorted(series[int(2 / TICK):] or series)
     keep = steady[int(len(steady) * 0.2):] or steady
     mbps = round(sum(keep) / len(keep), 1) if keep else 0.0
-    loaded_ms = round(statistics.median(loaded[3:] or loaded), 1) if loaded else None
-    return mbps, loaded_ms
+    if not counter["bytes"] or counter.get("rejected") or (phase == "upload" and counter.get("error") and not counter.get("accepted")):
+        raise RuntimeError("No valid transfer sample")
+    details = latency_stats(loaded[3:] if len(loaded) >= 8 else loaded)
+    details.update(bytes=counter["bytes"], peak_mbps=max(series, default=None), streams=streams,
+                   duration_s=round(now - start, 2))
+    return mbps, details
 
 
 def grade(idle: float, loaded_down, loaded_up) -> str:
@@ -182,7 +209,11 @@ async def run(send: Send) -> Dict:
         try:
             async with httpx.AsyncClient(limits=limits, timeout=timeout, http2=False) as client:
                 await send({"type": "phase", "phase": "ping"})
+                started = time.perf_counter()
                 p = await _ping(client, send)
+                idle = await idle_probe()
+                if idle["median_ms"] is not None:
+                    p.update(ping_ms=idle["median_ms"], jitter_ms=idle["jitter_ms"])
                 await send({"type": "phase_done", "phase": "ping", **p,
                             "server": COLO.get(p["colo"] or "", p["colo"] or "Cloudflare")})
 
@@ -218,7 +249,8 @@ async def run(send: Send) -> Dict:
                             await asyncio.sleep(0.2)
 
                 await send({"type": "phase", "phase": "download"})
-                down, down_lat = await _throughput("download", down_worker, DOWN_STREAMS, DOWN_SECONDS, send)
+                down, down_stats = await _throughput("download", down_worker, DOWN_STREAMS, DOWN_SECONDS, send)
+                down_lat = down_stats["median_ms"]
                 await send({"type": "phase_done", "phase": "download", "mbps": down, "loaded_ms": down_lat, "server": down_server})
 
                 # Small blocks: bytes are counted as they're handed to the socket, so small pieces keep
@@ -234,8 +266,12 @@ async def run(send: Send) -> Dict:
                             yield block
                     while not stop.is_set():
                         try:
-                            await client.post(f"{BASE}/__up", content=body(),
+                            response = await client.post(f"{BASE}/__up", content=body(),
                                               headers={"Content-Type": "application/octet-stream"})
+                            if not response.is_success:
+                                counter["rejected"] = True
+                                return
+                            counter["accepted"] = True
                         except asyncio.CancelledError:
                             raise
                         except Exception as exc:
@@ -243,14 +279,19 @@ async def run(send: Send) -> Dict:
                             await asyncio.sleep(0.2)
 
                 await send({"type": "phase", "phase": "upload"})
-                up, up_lat = await _throughput("upload", up_worker, UP_STREAMS, UP_SECONDS, send)
+                up, up_stats = await _throughput("upload", up_worker, UP_STREAMS, UP_SECONDS, send)
+                up_lat = up_stats["median_ms"]
                 await send({"type": "phase_done", "phase": "upload", "mbps": up, "loaded_ms": up_lat})
 
+                comparable = min(idle["samples"], down_stats["samples"], up_stats["samples"]) >= 3
                 result = {"type": "done", "download_mbps": down, "upload_mbps": up, "ping_ms": p["ping_ms"],
                           "jitter_ms": p["jitter_ms"], "server": down_server or COLO.get(p["colo"] or "", p["colo"] or "Cloudflare"),
                           "loaded_down_ms": down_lat, "loaded_up_ms": up_lat,
-                          "grade": grade(p["ping_ms"], down_lat, up_lat),
-                          "quality": quality(down, up, p["ping_ms"], p["jitter_ms"], max([x for x in (down_lat, up_lat) if x] or [p["ping_ms"]])),
+                          "stats": {"idle": idle, "download": down_stats, "upload": up_stats,
+                                    "colo": p["colo"], "download_server": down_server or "Cloudflare",
+                                    "upload_server": "Cloudflare", "duration_s": round(time.perf_counter()-started, 1)},
+                          "grade": grade(p["ping_ms"], down_lat, up_lat) if comparable else None,
+                          "quality": quality(down, up, p["ping_ms"], p["jitter_ms"], max(down_lat, up_lat)) if comparable else {},
                           "at": time.time()}
                 await send(result)
                 return result

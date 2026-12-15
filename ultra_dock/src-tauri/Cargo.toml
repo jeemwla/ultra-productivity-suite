@@ -1,6 +1,6 @@
 [package]
 name = "ultra-suite"
-version = "3.0.1"
+version = "3.1.0"
 description = "Ultra Suite: in-taskbar app groups, Code Red Alarm, PC Sentinel"
 edition = "2021"
 

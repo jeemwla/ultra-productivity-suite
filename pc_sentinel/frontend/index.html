@@ -459,6 +459,11 @@ button,select,input,textarea{font-family:inherit}
 #upd-notes{white-space:pre-wrap;max-height:32vh;overflow:auto;line-height:1.6;padding:10px 0}
 @media(max-width:700px){.top{flex-wrap:wrap;gap:6px}}
 .quick-display{border-top:1px solid var(--line);padding:12px 0;overflow-wrap:anywhere}.quick-display .seg{margin-top:7px;flex-wrap:wrap;max-width:100%}
+#line-report{padding-block:14px;border-top:1px solid var(--line);font-size:14px;overflow-wrap:anywhere}
+#line-report table{width:100%;border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums;margin:10px 0}
+#line-report :is(td,th){text-align:right;padding:8px 2px;border-bottom:1px solid var(--line);font-size:13px}
+#line-report :is(td,th):first-child{text-align:left;width:31%}#line-report summary{cursor:pointer;font-weight:600}
+#line-report p{margin-top:8px;color:var(--ink-2)}
 </style>
 </head>
 <body>
@@ -606,7 +611,7 @@ button,select,input,textarea{font-family:inherit}
             <div class="res" id="r-jitter"><div class="l">Jitter</div><div class="v"><span class="num">–</span><small>ms</small></div><div class="x">variation</div></div>
             <div class="res" id="r-down"><div class="l"><i style="background:var(--series)"></i>Download</div><div class="v"><span class="num">–</span><small>Mbps</small></div><div class="x" id="x-down"></div></div>
             <div class="res" id="r-up"><div class="l"><i style="background:var(--series-2)"></i>Upload</div><div class="v"><span class="num">–</span><small>Mbps</small></div><div class="x" id="x-up"></div></div></div>
-          <div class="extras" id="extras"></div>
+          <div id="line-report" hidden></div><div class="extras" id="extras"></div>
           <div class="legend"><span><i style="background:var(--series)"></i>Download</span><span><i style="background:var(--series-2)"></i>Upload</span></div>
           <div class="chart" data-chart="speed"><svg id="st-chart" viewBox="0 0 800 150" preserveAspectRatio="none" style="height:150px"></svg></div>
           <div class="muted" id="st-meta" style="margin-top:8px"></div><div id="history" class="mt" hidden></div></div></div></section></section>
@@ -1401,14 +1406,37 @@ function drawSpeedChart(){ const W = 800, Hh = 150, n = 50, max = Math.max(10, .
   const ln = (a, c) => { if (a.length < 2) return ""; const p = a.map((v, i) => [x(i), y(v)]), d = smooth(p); return `<path d="${d} L${p[p.length - 1][0]},${Hh - 4} L${p[0][0]},${Hh - 4} Z" fill="${c}" opacity=".12"/><path d="${d}" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`; };
   $("st-chart").parentElement.classList.toggle("st-empty", !sp.down.length && !sp.up.length);
   $("st-chart").innerHTML = `<line x1="0" x2="${W}" y1="${Hh - 4}" y2="${Hh - 4}" stroke="var(--line-strong)" vector-effect="non-scaling-stroke"/>` + ln(sp.down, "var(--series)") + ln(sp.up, "var(--series-2)"); }
-function extras(m){ if (!m || !m.grade) { $("extras").innerHTML = ""; return; }
+function lineReport(m){
+  const box = $('line-report'), stats = m?.stats;
+  box.hidden = !stats; box.replaceChildren(); if(!stats)return;
+  const {idle,download,upload} = stats;
+  const add = (parent,tag,text) => { const el=document.createElement(tag);el.textContent=text;parent.append(el);return el; };
+  const fmt = v => Number.isFinite(v)? n1(v) : '–';
+  const delta = row => idle.samples>=3 && row.samples>=3 && Number.isFinite(row.median_ms) ? Math.max(0,row.median_ms-idle.median_ms) : null;
+  const d=delta(download), u=delta(upload);
+  const worst=Math.max(d,u);
+  add(box,'strong',d==null||u==null?'Not enough samples to compare all three phases.':worst<10?'Latency stayed close to idle.':`${u>d?'Uploading':'Downloading'} added ${fmt(worst)} ms of delay.`);
+  add(box,'p',`Server: ${m.server}${stats.colo?' · Cloudflare edge '+stats.colo:''} · ${fmt(stats.duration_s)} s`);
+  const table=add(box,'table','');table.setAttribute('aria-label','Latency in milliseconds');
+  const head=add(table,'tr','');for(const title of ['Latency (ms)','Median','P95','Jitter'])add(head,'th',title);
+  for(const [label,row] of [['Idle',idle],['Downloading',download],['Uploading',upload]]){
+    const tr=add(table,'tr','');add(tr,'th',label);for(const key of ['median_ms','p95_ms','jitter_ms'])add(tr,'td',fmt(row[key]));
+  }
+  const more=add(box,'details','');add(more,'summary','Test details and data usage');
+  for(const [label,row,server] of [['Download',download,stats.download_server],['Upload',upload,stats.upload_server]]){
+    add(more,'p',`${label} · ${server} · ${fmt(row.peak_mbps)} Mbps peak · ${fmt(row.bytes/1e6)} MB ${row===upload?'submitted':'received'} · ${row.streams} streams`);
+  }
+  add(more,'p',`TCP latency to 1.1.1.1:443. Successful samples: ${idle.samples} idle, ${download.samples} downloading, ${upload.samples} uploading. P95 is the delay at or below which 95% of samples fell. Jitter measures variation between consecutive readings.`);
+  add(more,'p','This measures the whole internet path, not just Wi-Fi. Upload data is estimated before transmission. Test traffic may count toward your data cap.');
+}
+function extras(m){ lineReport(m); if (!m || !m.grade) { $("extras").innerHTML = ""; return; }
   $("extras").innerHTML = `<span class="gradebox" title="How much your ping rises while the line is under load"><span class="grade g-${(["a","b","c","d","f"].find(letter => letter === String(m.grade)[0]?.toLowerCase()) || "unknown")}">${esc(m.grade)}</span>Bufferbloat · loaded ping ${n0(m.loaded_down_ms)} / ${n0(m.loaded_up_ms)} ms</span>` + Object.entries(m.quality || {}).map(([k, v]) => `<span class="q ${esc(v)}">${esc(k)} <b>${esc(v)}</b></span>`).join(""); }
 function hist(){ const h = store.get("speedHistory", []); $("history").hidden = !h.length; if (!h.length) return; const mx = Math.max(...h.map(x => x.download_mbps), 1);
   $("history").innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px"><span class="muted">Recent tests (download, upload, ping, grade), saved in this browser only</span><button class="btn" type="button" id="hist-clear">Clear history</button></div>` + h.slice(0, 6).map(x => `<div class="hrow"><span>${when(x.at)}</span>
     <span class="num" style="display:flex;gap:8px;align-items:center">${auto(x.download_mbps)}<span class="hb" style="flex:1"><i style="width:${x.download_mbps / mx * 100}%;background:var(--series)"></i></span></span>
     <span class="num" style="display:flex;gap:8px;align-items:center">${auto(x.upload_mbps)}<span class="hb" style="flex:1"><i style="width:${Math.min(100, x.upload_mbps / mx * 100)}%;background:var(--series-2)"></i></span></span><span class="num">${n0(x.ping_ms)} ms</span><span>${esc(x.grade || "")}</span></div>`).join(""); }
 $("history").addEventListener("click", (e) => { if (!e.target.closest("#hist-clear")) return; store.set("speedHistory", []); hist(); toast("Speed test history cleared. The latest result stays on the Network page."); $("st-go")?.focus(); });
-(function last(){ const l = store.get("lastSpeed", null); if (!l) { $("st-meta").textContent = "Press START to measure ping, download and upload."; return; } setR("r-ping", l.ping_ms, false, n0); setR("r-jitter", l.jitter_ms, false, n1); setR("r-down", l.download_mbps); setR("r-up", l.upload_mbps); extras(l); hist(); $("st-meta").textContent = `Last test ${when(l.at)} · ${l.server}`; })();
+(function last(){ const l = store.get("lastSpeed", null); if (!l) { $("st-meta").textContent = "Press START to test your connection. Fast connections can use several GB of data."; return; } setR("r-ping", l.ping_ms, false, n0); setR("r-jitter", l.jitter_ms, false, n1); setR("r-down", l.download_mbps); setR("r-up", l.upload_mbps); extras(l); hist(); $("st-meta").textContent = `Last test ${when(l.at)} · ${l.server}`; })();
 $("st-go").onclick = () => { if (sp.running) { sp.ws && sp.ws.close(); return; } Object.assign(sp, { running: true, down: [], up: [], target: 0, shown: 0 }); drawGauge(); drawSpeedChart(); extras(null);
   ["r-ping", "r-jitter", "r-down", "r-up"].forEach(i => setR(i, null)); $("x-down").textContent = $("x-up").textContent = ""; $("st-go").textContent = "STOP"; $("st-go").classList.add("stop"); $("track").classList.add("running"); $("st-meta").textContent = "Testing… pause other downloads for the most accurate result."; setProg(0, "Connecting…"); requestAnimationFrame(animG);
   const ws = sp.ws = new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/ws/speedtest`); let done = false;
