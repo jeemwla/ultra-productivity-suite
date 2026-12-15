@@ -194,7 +194,8 @@ async def event(request: Request):
                 or not isinstance(app, str) or len(app) > 32 or not APP_SLUG.fullmatch(app)
                 or not isinstance(source, str) or source not in REFERRAL_SOURCES
                 or not isinstance(version, str) or len(version) > 20
-                or not re.fullmatch(r"[0-9]+(?:\.[0-9]+){2}", version)):
+                or version.count(".") != 2 or not version.isascii()
+                or not all(part.isdigit() for part in version.split("."))):
             raise HTTPException(400, "bad referral")
         if _limited(("referral", client_key(request))):
             raise HTTPException(429, "slow down")

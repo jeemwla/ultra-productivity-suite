@@ -33,7 +33,9 @@ class ReferralTests(InsightsCase):
     def test_exact_fields_sources_and_limits(self):
         for changes in (dict(id="private"), dict(message="text"), dict(reason="Friend"),
                         dict(reason="friend\n"), dict(reason=[]), dict(reason="ad"),
-                        dict(app="../bad"), dict(app="a" * 33), dict(version="<bad>")):
+                        dict(app="../bad"), dict(app="a" * 33), dict(version="<bad>"),
+                        dict(version="0" * 20), dict(version="1..0"), dict(version="1.2.3.4"),
+                        dict(version="1.2.\u0663")):
             self.assertEqual(self.send(**changes).status_code, 400, changes)
         self.assertEqual(self.send(app="x" * 4096).status_code, 413)
         self.assertFalse(self.rows("SELECT * FROM referrals"))
