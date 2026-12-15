@@ -30,6 +30,9 @@
 !macro NSIS_HOOK_POSTINSTALL
   !insertmacro COMPLETE_WELCOME
   WriteRegStr HKCU "Software\UltraSuite\Standalone" "${APP_RUN_NAME}" "$INSTDIR"
+  !if "${MAINBINARYNAME}" == "PC Sentinel"
+    !insertmacro ULTRA_SENSOR_SETUP "Public" "UltraSuiteSensorHelper" "Ultra Suite Sensor Helper" "$APPDATA\UltraSuite" "$LOCALAPPDATA\UltraSuite"
+  !endif
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL

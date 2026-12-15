@@ -124,6 +124,9 @@ _last_retry = {"at": 0.0}
 
 
 def _alarm_ports():
+    if edition() == "Public" and os.getenv("ULTRASUITE_APP") == "sentinel":
+        # Standalone Sentinel doesn't install Alarm. Still check it if present.
+        return [(8081, False)]
     own = os.getenv("ULTRASUITE_ALARM_PORT") or ("18081" if edition() == "Dev" else "8081")
     ports = [(int(own), True)]
     if edition() == "Dev":
@@ -146,7 +149,12 @@ async def alarm_block_reason(client_factory=None):
                 nxt.raise_for_status()
                 ring = (await c.get(f"http://127.0.0.1:{port}/api/ring"))
                 ring.raise_for_status()
-                reason = alarm_blocks_update(nxt.json(), ring.json())
+                schedule = nxt.json()
+                if (edition() == "Dev" and required and isinstance(schedule, dict)
+                        and schedule.get("edition") == "Dev" and schedule.get("delivery_enabled") is False):
+                    # The Dev endpoint marks disabled delivery even for an empty schedule.
+                    schedule = {k: v for k, v in schedule.items() if k not in ("edition", "delivery_enabled")}
+                reason = alarm_blocks_update(schedule, ring.json())
             except httpx.ConnectError:
                 if not required:
                     continue

@@ -18,7 +18,7 @@ Version 3.0 is in testing. It adds three separate installers, so installing the 
 
 ### Getting started
 
-Only first-time setup asks how you found the app. Skip it or explicitly share the source with the developer. PC Sentinel can install its sensor helper for additional hardware readings. Its Lighting page uses a local OpenRGB SDK server. The fan curve designer previews targets without changing fan speeds.
+Only first-time setup asks how you found the app. Skip it or explicitly share the source with the developer. For temperatures and fan speeds, choose **Yes** when setup offers full hardware sensors, then approve the Windows permission prompt. PC Sentinel installs the read-only helper and sets up the PawnIO driver if needed. No separate LibreHardwareMonitor app is required. You can skip setup and choose **Set up sensors** in PC Sentinel later. Available readings depend on your hardware. Its Lighting page uses a local OpenRGB SDK server. The fan curve designer previews targets without changing fan speeds.
 
 Python, Rust and Docker are not end-user prerequisites for the bundled desktop installer. Windows' WebView2 runtime is needed for the windows; initial [runtime setup](https://v2.tauri.app/distribute/windows-installer/#webview2-installation-options) can require a download.
 
