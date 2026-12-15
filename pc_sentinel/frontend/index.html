@@ -467,6 +467,10 @@ button,select,input,textarea{font-family:inherit}
 #line-report :is(td,th){text-align:right;padding:8px 2px;border-bottom:1px solid var(--line);font-size:13px}
 #line-report :is(td,th):first-child{text-align:left;width:31%}#line-report summary{cursor:pointer;font-weight:600}
 #line-report p{margin-top:8px;color:var(--ink-2)}
+.fm-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}.fm-tools label{margin-right:auto}.fm-tools input{accent-color:var(--accent)}
+.fm-info{margin:12px 0;color:var(--ink-2);font-size:13px}.fm-info summary{cursor:pointer;font-weight:600;color:var(--ink)}.fm-info p{margin:10px 0;max-width:72ch}
+#fm-warning{color:var(--ink);background:var(--warning-soft);padding:12px;margin-bottom:8px;border-radius:10px}
+.fan .nm{flex-wrap:wrap;gap:5px}.fan .nm button{opacity:1}.fm-state{font-size:13px;color:var(--ink-2);overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -551,7 +555,16 @@ button,select,input,textarea{font-family:inherit}
       </section>
 
       <!-- COOLING -->
-      <section class="page" id="p-cooling"><section class="card"><div class="ch"><h2>Fans</h2><span class="sub" id="cool-sub"></span></div><div class="cb"><div class="rows" id="fans" style="gap:8px"></div></div></section><div id="fan-curves" class="mt"></div></section>
+      <section class="page" id="p-cooling"><section class="card"><div class="ch"><h2>Fans</h2><span class="sub" id="cool-sub"></span></div><div class="cb"><div class="fm-tools">
+            <label><input type="checkbox" id="fm-idle"> Hide stopped fans and missing readings</label>
+            <button class="btn" id="fm-show" hidden>Show hidden</button><button class="btn" id="fm-restore" hidden>Restore all</button>
+          </div>
+          <details class="fm-info"><summary>Automatic calibration · <span id="fm-summary"></span></summary>
+            <p>When a fan runs at a 100% setting, Sentinel waits for its speed to settle and saves that speed on this PC. It does not change fan speeds.</p>
+            <p>To measure now, use your existing fan controller's full-speed setting for a known fan until the reading is saved, then restore its usual profile. Leave pumps and unknown connections alone.</p>
+            <div class="fm-tools"><label><input type="checkbox" id="fm-learn"> Learn full speeds while Sentinel is open</label><button class="btn" id="fm-reset">Reset learned speeds</button></div>
+          </details><div id="fm-warning" role="status" hidden></div><div id="fm-notice" role="status"></div>
+          <div class="rows" id="fans" style="gap:8px"></div></div></section><div id="fan-curves" class="mt"></div></section>
 
       <!-- POWER -->
       <section class="page" id="p-power">
@@ -1104,22 +1117,26 @@ function spin(t){ const dt = fanLast ? Math.min(.1, (t - fanLast) / 1000) : 0; f
   if (!motionOff()) document.querySelectorAll(".fan[data-rpm]").forEach(el => { const k = el.dataset.key; ang[k] = ((ang[k] || 0) + dt * (+el.dataset.rpm || 0) * .6) % 360; el.querySelector(".blade svg").style.transform = `rotate(${ang[k]}deg)`; });
   fanRaf = page === "cooling" && !motionOff() ? requestAnimationFrame(spin) : 0; if (!fanRaf) fanLast = 0; }
 function renderCooling(){
-  const c = snap.hardware.cooling || {}, fans = c.fans || [], names = store.get("fanNames", {});
+  const c = snap.hardware.cooling || {}, fans = FanMonitor.view(snap.hardware), names = store.get("fanNames", {});
   $("cool-sub").textContent = fans.length ? `${fans.filter(f => f.spinning).length} of ${fans.length} spinning${c.fancontrol ? " · curves from FanControl" : ""}` : "";
   const box = $("fans"), sig = fans.map(f => f.key).join("|");
+  if (!fans.length && c.fans?.length) {
+    if(box.dataset.sig !== 'hidden'){box.dataset.sig='hidden';box.innerHTML='<p class="empty">All fan cards are hidden. Choose Show hidden to review them.</p>';}
+    return;
+  }
   if (!fans.length) { const laptop = snap.hardware.device?.type === "laptop", none = hasFanData() === false && snap.hardware.level !== "basic";
     const key = `none:${none}:${laptop}:${!!prefs.hide_cooling_without_fans}:${preferencesReady}`; if (box.dataset.sig === key) return;
     box.innerHTML = none ? `<div class="banner info cool-note"><div class="ic">i</div><div><div class="t">This PC reports no fans or fan controls</div><div class="s">${laptop ? "Many laptops control their fans in firmware or through the maker's app (for example Armoury Crate, Lenovo Vantage or G-Helper) and don't expose fan speeds to Windows." : "No fan speed sensors or fan controls were found. Some boards need a fan header setting in the BIOS, or the fans are run by an AIO or a fan hub that doesn't report to Windows."} Temperatures stay on the Performance page.</div><div class="act mt"><button class="btn" type="button" id="cool-hide">${prefs.hide_cooling_without_fans ? "Cooling is hidden while no fans are reported" : "Hide Cooling while no fans are reported"}</button></div></div></div>`
       : snap.hardware.sensor_setup?.state === "driver_missing" ? `<div class="empty">Sensor driver missing: fan speeds can't be read until PawnIO is installed. See the notice at the top of the page.</div>` : `<div class="empty">Windows itself doesn't report fan speeds. Set up the sensor helper to see supported fans.</div>`;
     box.dataset.sig = key; const hb = $("cool-hide"); if (hb) { hb.disabled = !!prefs.hide_cooling_without_fans || !preferencesReady; hb.onclick = async () => { hb.disabled = true; try { acceptPreferences(await api("/api/preferences", { method: "POST", body: JSON.stringify({ hide_cooling_without_fans: true }) })); fillPreferences(prefs); toast("Cooling is hidden while no fans are reported. Turn it back on in Settings / Extras."); } catch (e) { hb.disabled = false; toast("Not saved: " + e.message, true); } }; } return; }
   if (box.dataset.sig !== sig) { box.dataset.sig = sig; box.innerHTML = fans.map(f => `<div class="fan" data-key="${esc(f.key)}"><div class="blade">${FAN}</div>
-    <div style="min-width:0"><div class="nm"><span class="fn"></span><button data-rename="${esc(f.key)}" type="button">Rename</button></div><div class="sb fs"></div></div>
-    <div class="bars"><div class="bl"><span>Speed vs. highest seen</span><span class="num fo"></span></div><div class="meter"><i class="fo-b" style="width:0"></i></div><div class="bl"><span>Current fan setting</span><span class="num fd"></span></div><div class="meter"><i class="fd-b" style="width:0;background:var(--ink-3)"></i></div></div>
+    <div style="min-width:0"><div class="nm"><span class="fn"></span><button data-rename="${esc(f.key)}" type="button">Rename</button><button type="button" data-fan-hide="${esc(f.key)}">Hide</button></div><div class="sb fs"></div><div class="fm-state"></div></div>
+    <div class="bars"><div class="bl"><span class="fm-label">Full speed</span><span class="num fo"></span></div><div class="meter"><i class="fo-b" style="width:0"></i></div><div class="bl"><span>Current fan setting</span><span class="num fd"></span></div><div class="meter"><i class="fd-b" style="width:0;background:var(--ink-3)"></i></div></div>
     <div class="rpm"><span class="num fr">–</span><small>RPM</small></div></div>`).join(""); }
   fans.forEach(f => { const el = box.querySelector(`.fan[data-key="${CSS.escape(f.key)}"]`); if (!el) return; el.dataset.rpm = f.rpm; el.classList.toggle("off", !f.spinning);
     el.querySelector(".fn").textContent = names[f.key] || f.name;
     el.querySelector(".fs").textContent = [f.location, f.driven_by ? (/^not/i.test(f.driven_by) ? f.driven_by : `follows ${f.driven_by}`) : null, f.curve ? `curve "${f.curve}"` : null, f.peak_rpm ? `highest seen ${n0(f.peak_rpm)} RPM` : null].filter(Boolean).join(" · ");
-    tween(el.querySelector(".fr"), f.rpm, n0); el.querySelector(".fo").textContent = f.output_pct == null ? "–" : `${n0(f.output_pct)}%`; el.querySelector(".fo-b").style.width = `${f.output_pct || 0}%`;
+    tween(el.querySelector(".fr"), f.rpm, n0); FanMonitor.row(f,el,!snap.hardware.live || snap.hardware.stale);
     el.querySelector(".fd").textContent = f.duty_pct == null ? "not reported" : `${n0(f.duty_pct)}%`; el.querySelector(".fd-b").style.width = `${f.duty_pct == null ? 0 : f.duty_pct}%`; });
   if (!fanRaf) fanRaf = requestAnimationFrame(spin);
 }
@@ -1493,7 +1510,7 @@ function seedHistory(samples){ if (!Array.isArray(samples) || H.cpu.length) retu
     push("cpu", s.cpu_load); push("gpu", s.gpu_load); push("ram", s.ram_load); recordPowerHistory(x.power); push("cput", s.cpu_temp); push("gput", s.gpu_temp); n++; }
   return n; }
 async function loadHistory(){ try { const r = await Promise.race([api("/api/history"), new Promise((_, no) => setTimeout(() => no(new Error("slow")), 1500))]); seedHistory(r.samples); } catch {} }
-function onSnap(d){ snap = d; if(d.preferences)acceptPreferences(d.preferences); lastMsg = Date.now(); const s = d.hardware.summary || {};
+function onSnap(d){ snap = d; FanMonitor.observe(d); if(d.preferences)acceptPreferences(d.preferences); lastMsg = Date.now(); const s = d.hardware.summary || {};
   push("cpu", s.cpu_load); push("gpu", s.gpu_load); push("ram", s.ram_load); recordPowerHistory(d.hardware.power); push("cput", s.cpu_temp); push("gput", s.gpu_temp);
   checkAlerts(s); if (!document.hidden) render(); }
 function connect(){ const ws = new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/ws`); ws.onopen = () => { retry = 0; };
@@ -1510,6 +1527,7 @@ setInterval(() => { const st = connState(Date.now()), full = snap && snap.hardwa
 setInterval(() => { if ((page === "overview" || resource) && !document.hidden && Date.now()-lastAppsRequest >= (appsExpanded?5000:2500)) loadApps(); }, 2500);
 </script>
 <script src="/ui/resource_view.js"></script>
+<script src="/ui/fan_monitor.js"></script>
 <script src="/ui/fan_curves.js"></script>
 <script src="/ui/lighting.js"></script>
 <script>

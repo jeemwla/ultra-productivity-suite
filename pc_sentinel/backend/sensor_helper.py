@@ -55,6 +55,9 @@ async def fetch(client):
         raise ValueError("not this edition's sensor helper")
     resp = await client.get(base + "/data.json")
     resp.raise_for_status()
+    age = health.get("updated_ms_ago")
+    if type(age) in (int, float) and 0 <= age < 5000:
+        health["sample_time"] = time.time() - age / 1000
     return resp.json(), health
 
 
