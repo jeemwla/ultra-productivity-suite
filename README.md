@@ -18,7 +18,7 @@ Version 3.0 is in testing. It adds three separate installers, so installing the 
 
 ### Getting started
 
-Skip the optional welcome question if you like. The answer stays on this device. PC Sentinel can install its sensor helper for additional hardware readings. Its Lighting page uses a local OpenRGB SDK server. The fan curve designer previews targets without changing fan speeds.
+Only first-time setup asks how you found the app. Skip it or explicitly share the source with the developer. PC Sentinel can install its sensor helper for additional hardware readings. Its Lighting page uses a local OpenRGB SDK server. The fan curve designer previews targets without changing fan speeds.
 
 Python, Rust and Docker are not end-user prerequisites for the bundled desktop installer. Windows' WebView2 runtime is needed for the windows; initial [runtime setup](https://v2.tauri.app/distribute/windows-installer/#webview2-installation-options) can require a download.
 

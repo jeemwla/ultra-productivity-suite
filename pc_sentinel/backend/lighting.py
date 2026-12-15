@@ -83,8 +83,13 @@ def parse_device(index, data):
     # Remaining lists (LED descriptions and current RGB values).
     def led(): r.string(); r.take("<I")
     r.listed(led)
-    def color(): r.take("<B3x")
-    r.listed(color)
+    colors = r.listed(lambda: r.take("<3s1x")[0])
+    offset = 0
+    for zone in zones:
+        pixels = colors[offset:offset + zone["count"]]
+        offset += zone["count"]
+        if pixels and len(pixels) == zone["count"] and len(set(pixels)) == 1:
+            zone["color"] = "#" + pixels[0].hex()
     identity = hashlib.sha256(repr((dev_type, name, serial, location, [z['name'] for z in zones])).encode()).hexdigest()[:24]
     return {'id': f'{index}:{identity}', 'name': name, 'type': dev_type, 'mode': mode, 'zones': zones}, modes
 

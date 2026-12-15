@@ -98,6 +98,9 @@ table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;colo
     <section class="card"><div class="ch"><h2>Feedback inbox</h2><span>newest first</span></div><div class="cb"><div class="fb" id="fb"></div></div></section>
     <section class="card"><div class="ch"><h2>GitHub</h2><span id="gh-sub"></span></div><div class="cb"><div class="gh" id="gh"></div><div class="note" id="gh-note"></div></div></section>
   </div>
+  <section class="card"><div class="ch"><h2>Opt-in referrals</h2><span id="ref-sub"></span></div>
+    <div class="cb tbl"><table><thead><tr><th scope="col">App</th><th scope="col">Source</th><th scope="col">Responses</th></tr></thead>
+      <tbody id="referrals"></tbody></table></div></section>
   <section class="card"><div class="ch"><h2>Recent activity</h2><span>anonymous</span></div><div class="cb tbl"><table><thead><tr><th scope="col">When</th><th scope="col">Event</th><th scope="col">Version</th><th scope="col">Reason</th></tr></thead><tbody id="recent"></tbody></table></div></section>
 </div>
 <script>
@@ -177,6 +180,10 @@ function render(){
   tween($("k-act"),data.active_7d||0); tween($("k-dl"),g.downloads_total||0); tween($("k-fb"),c.feedback||0);
   $("k-fb-s").textContent=`${n0((data.alltime||{}).feedback||0)} all time`; tween($("k-st"),g.stars||0); $("k-st-s").textContent=`${n0(g.forks)} forks · ${n0(g.watchers)} watching`;
   $("ch-sub").textContent={day:"last 24 hours",week:"last 7 days",month:"last 30 days",year:"last 12 months"}[data.range||range]; chart();
+  const refs=data.referrals||[];
+  $("ref-sub").textContent=`${n0(refs.reduce((sum,r)=>sum+r.count,0))} total · ${$("ch-sub").textContent}`;
+  $("referrals").innerHTML=refs.length?refs.map(r=>`<tr><td>${esc(r.app)}</td><td>${esc(r.source)}</td><td>${n0(r.count)}</td></tr>`).join(""):
+    `<tr><td colspan="3" class="empty">No referrals in this period</td></tr>`;
   const rs=data.reasons||[], rmax=Math.max(1,...rs.map(r=>r[1]));
   $("rs-sub").textContent=plur(c.uninstall||0,"uninstalls");
   $("reasons").innerHTML=rs.length?rs.map(([k,v])=>`<div class="bar"><span title="${esc(k.replace(/-/g," "))}">${esc(k.replace(/-/g," "))}</span><span class="t"><i style="width:${v/rmax*100}%"></i></span><span>${v}</span></div>`).join(""):`<div class="empty">No uninstalls in this period</div>`;

@@ -414,38 +414,37 @@ table.wr td .btn{height:30px;padding:0 10px}
 .legend .cv{margin-left:auto;display:flex;align-items:baseline;gap:8px;white-space:nowrap}
 .legend .cv b{font:700 15px/1.2 var(--font-display);color:var(--ink)}
 .legend .cv span{font-size:12.5px;font-weight:600;color:var(--ink-2)}
-#rgb-controls{border:0;margin:0;padding:0;min-width:0}
-.rgb-row,#rgb-swatches{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
-.rgb-row{margin-top:18px}.rgb-row label{display:grid;gap:6px;flex:1;min-width:0;font-weight:600}
-.rgb-row label[hidden]{display:none}.rgb-row select,.rgb-row input{width:100%;min-width:0;accent-color:var(--accent)}
-.rgb-row select,.rgb-row input[type=number]{padding:9px;border-radius:9px;background:var(--surface-2);border:1px solid var(--line-strong);color:var(--ink)}
-#rgb-preview{margin-top:18px;border-radius:14px;display:flex;align-items:center;justify-content:space-between;padding:28px 20px}
-#rgb-hex{font:600 22px monospace}#rgb-swatches button{width:30px;height:30px;border:1px solid var(--line-strong);border-radius:50%}
-#rgb-swatches button:hover{outline:2px solid var(--ink);outline-offset:2px}
-@media(max-width:720px){.rgb-row label{flex-basis:100%}}
-/* ---------- Welcome: a one-time, skippable getting-started card. Its optional answer stays in this window's storage. ---------- */
-.welcome{margin-bottom:16px;padding:16px 18px 14px;border:1px solid var(--line);border-radius:var(--r);background:radial-gradient(120% 160% at 0% 0%,var(--accent-soft) 0%,transparent 58%),var(--surface);animation:tin .24s var(--ease)}
-.welcome-h{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
-.welcome-h h2{font:600 16px/1.3 var(--font-display);letter-spacing:-.01em}
-.welcome-h p{font-size:13px;color:var(--ink-3r);margin-top:2px}
-.welcome-skip{flex:none;height:30px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:var(--ink-2);font-size:13px;font-weight:600;transition:background .15s,color .15s}
-.welcome-skip:hover{background:var(--surface-2);color:var(--ink)}
-.welcome-acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}
-.welcome-act{display:flex;align-items:flex-start;gap:10px;min-width:0;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);text-align:left;transition:border-color .15s,background .15s}
-.welcome-act:hover{border-color:var(--accent);background:var(--surface-2)}
-.welcome-act i{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--accent-soft);color:var(--accent);font:700 12px/1 var(--font);margin-top:1px}
-.welcome-act b{display:block;font-size:13.5px;font-weight:600}
-.welcome-act span{min-width:0}.welcome-act small{display:block;font-size:12.5px;color:var(--ink-3r);margin-top:1px}
-.welcome-src{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
-.welcome-src>b{font-size:13px;font-weight:600}
-.welcome-chips{display:flex;flex-wrap:wrap;gap:6px}
-.welcome-chips button{height:28px;padding:0 11px;border-radius:999px;border:1px solid var(--line-strong);background:var(--surface);color:var(--ink-2);font-size:12.5px;font-weight:600;transition:background .15s,color .15s,border-color .15s}
-.welcome-chips button:hover{background:var(--surface-2);color:var(--ink)}
-.welcome-chips button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
-.welcome-note{flex-basis:100%;font-size:12.5px;color:var(--ink-3r)}
-.welcome-spot{outline:3px solid color-mix(in srgb,var(--accent) 60%,transparent)!important;outline-offset:3px}
-@media (max-width:1000px){.welcome-acts{grid-template-columns:minmax(0,1fr)}}
-@media (forced-colors:active){.welcome-chips button[aria-pressed=true]{outline:2px solid Highlight;outline-offset:1px}.welcome-spot{outline-color:Highlight!important}}
+body{--font:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;--font-display:var(--font);font-family:var(--font);font-optical-sizing:auto}
+button,select,input,textarea{font-family:inherit}
+.top>div:first-child{flex:1;min-width:0}.top h1{overflow-wrap:anywhere}
+#p-lighting{container-type:inline-size;font:400 14px/1.5 var(--font);color:var(--ink)}
+#p-lighting [hidden]{display:none!important}
+#p-lighting :is(input,select,button){font:inherit;min-width:0;max-width:100%}
+#p-lighting .btn,#p-lighting label,#p-lighting h2{font-weight:600}
+#p-lighting h2{font-size:16px;letter-spacing:0}
+#p-lighting :focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+#rgb-bar,.rgb-line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#rgb-bar{padding:0 0 16px}#rgb-status{flex:1 1 180px;color:var(--ink-2);overflow-wrap:anywhere}
+#rgb-controls{border:0;min-width:0;margin:0;padding:0;display:grid;grid-template-columns:minmax(180px,1fr) minmax(320px,1.8fr);gap:22px}
+#rgb-targets{display:grid;gap:4px;margin-top:12px}
+#rgb-targets button{display:flex;align-items:center;text-align:left;gap:12px;min-height:48px;background:transparent;color:var(--ink);border:1px solid transparent;padding:10px 12px;border-radius:9px;overflow-wrap:anywhere}
+#rgb-targets button:hover{background:var(--surface-2)}#rgb-targets button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);font-weight:600}
+#rgb-targets svg{width:22px;height:22px;flex:none}#rgb-targets button[aria-pressed=true] svg{color:var(--accent)}
+#rgb-editor{min-width:0;padding:clamp(16px,3cqw,28px);border-radius:14px;background:var(--surface);border:1px solid var(--line)}
+#rgb-hero{display:flex;gap:20px;align-items:center;margin:16px 0 22px;min-height:106px}
+#rgb-picture{flex:none;width:clamp(82px,14cqw,128px);color:var(--light);filter:drop-shadow(0 0 9px color-mix(in srgb,var(--light) 25%,transparent))}
+#rgb-picture svg{display:block;width:100%;height:auto}#rgb-sample{font-size:20px;font-weight:600;overflow-wrap:anywhere}
+#rgb-caption,#rgb-help,#rgb-result,#rgb-model{color:var(--ink-2);font-size:13px;overflow-wrap:anywhere}
+#rgb-swatches{display:flex;flex-wrap:wrap;gap:12px;margin:12px 0 20px}
+#rgb-swatches button,#rgb-custom{width:34px;height:34px;border-radius:50%;border:1px solid var(--line-strong);cursor:pointer;position:relative;display:grid;place-items:center;background:var(--swatch)}
+#rgb-swatches [aria-pressed=true]{box-shadow:0 0 0 3px var(--surface),0 0 0 5px var(--accent)}
+#rgb-custom{background:conic-gradient(#f66,#fd6,#5d9,#5bf,#c8f,#f66)}#rgb-custom:focus-within{outline:2px solid var(--accent);outline-offset:3px}
+#rgb-custom input{opacity:0;width:100%;height:100%;position:absolute;inset:0;cursor:pointer}
+#rgb-level{width:100%;margin:10px 0 12px;accent-color:var(--accent)}#rgb-percent{font-variant-numeric:tabular-nums}
+#rgb-result{min-height:22px}#rgb-help,#rgb-expert{border-top:1px solid var(--line);margin-top:16px;padding-top:14px}#p-lighting summary{cursor:pointer;color:var(--ink-2);font-weight:600}
+#rgb-expert select,#rgb-expert input{display:block;color:var(--ink);background:var(--surface-2);border:1px solid var(--line-strong);border-radius:7px;padding:6px;margin:5px 0 10px}
+#rgb-expert label{display:block;margin-top:12px}#rgb-help p{margin-top:8px;max-width:72ch}
+@container (max-width:620px){#rgb-controls{grid-template-columns:minmax(0,1fr);gap:16px}#rgb-targets{grid-template-columns:repeat(auto-fit,minmax(min(128px,100%),1fr))}#rgb-targets button{gap:6px;padding:7px;font-size:13px!important}#rgb-hero{gap:12px;min-height:72px;margin:12px 0}#rgb-editor{padding:14px}#rgb-swatches{gap:10px}}
 #pf-tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
 #pf-tabs a{padding:8px 14px;border-radius:10px;color:var(--ink-2);font-weight:600}
 #pf-tabs a:hover{background:var(--surface-2)}#pf-tabs [aria-current=page]{color:var(--accent-ink);background:var(--accent)}
@@ -454,6 +453,12 @@ table.wr td .btn{height:30px;padding:0 10px}
 #p-performance [hidden]{display:none!important}#p-performance[data-focus] .g2.mt{grid-template-columns:1fr;margin-top:0}
 #pf-app-host .ch{flex-wrap:wrap;gap:10px}#pf-app-host .seg{display:none}
 .tile:hover,.tile:focus-visible{border-color:var(--accent)}
+#installed-version{font-size:12px;padding:0 9px;color:var(--ink-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+#upd{align-items:flex-start;flex-wrap:wrap}#upd>div:nth-child(2){flex:1 1 220px;min-width:0;overflow-wrap:anywhere}
+#upd-details{margin-top:9px;font-size:13px}#upd-details summary{color:var(--accent);font-weight:600;cursor:pointer}
+#upd-notes{white-space:pre-wrap;max-height:32vh;overflow:auto;line-height:1.6;padding:10px 0}
+@media(max-width:700px){.top{flex-wrap:wrap;gap:6px}}
+.quick-display{border-top:1px solid var(--line);padding:12px 0;overflow-wrap:anywhere}.quick-display .seg{margin-top:7px;flex-wrap:wrap;max-width:100%}
 </style>
 </head>
 <body>
@@ -467,22 +472,11 @@ table.wr td .btn{height:30px;padding:0 10px}
     <div class="foot"><span class="chip" id="live" title="Connection"><span class="dot"></span>Connecting…</span><span data-theme-slot></span><button class="nav gear" id="nav-settings" data-p="settings" aria-label="Settings / Extras" title="Settings / Extras"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
   </aside>
   <main class="main" id="main" tabindex="-1">
-    <div class="top"><div><h1 id="pg-title" tabindex="-1">Overview</h1><p id="pg-sub"></p></div><button class="btn" id="fb-open" type="button">Feedback</button></div>
+    <div class="top"><div><h1 id="pg-title" tabindex="-1">Overview</h1><p id="pg-sub"></p></div><button class="btn" id="installed-version" title="Check for updates" hidden></button><button class="btn" id="fb-open" type="button">Feedback</button></div>
     <div class="content">
       <div class="banner warning" id="conn" hidden role="status"><div class="ic">!</div><div><div class="t" id="conn-t">Live data paused</div><div class="s" id="conn-s"></div></div></div>
-      <div class="banner info" id="upd" hidden><div class="ic">↑</div><div><div class="t" id="upd-t">Update available</div><div class="s" id="upd-s"></div></div><div class="act"><button class="btn" id="upd-later">Later</button><button class="btn primary" id="upd-go">Update now</button></div></div>
+      <div class="banner info" id="upd" hidden><div class="ic">↑</div><div><div class="t" id="upd-t">Update available</div><div class="s" id="upd-s"></div><details id="upd-details"><summary>What's new</summary><div id="upd-notes" tabindex="0"></div></details></div><div class="act"><button class="btn" id="upd-later">Later</button><button class="btn primary" id="upd-go">Update now</button></div></div>
       <div class="banner warning" id="basic" hidden><div class="ic">i</div><div><div class="t" id="basic-t">Basic sensor mode</div><div class="s" id="basic-s"></div></div><div class="act"><button class="btn primary" id="sensor-retry" hidden>Set up sensors</button><button class="btn primary" id="lhm-go">Set up full sensors</button></div></div>
-      <section class="welcome" id="welcome" aria-labelledby="welcome-h" hidden>
-        <div class="welcome-h"><div><h2 id="welcome-h">Welcome to PC Sentinel</h2><p>Three good first stops. This card shows only once.</p></div><button type="button" class="welcome-skip" id="welcome-skip" aria-label="Skip the welcome">Skip</button></div>
-        <div class="welcome-acts" id="welcome-acts">
-          <button type="button" class="welcome-act" data-act="apps"><i aria-hidden="true">1</i><span><b>See what's using your PC</b><small>Top apps by CPU, graphics and memory</small></span></button>
-          <button type="button" class="welcome-act" data-act="drives"><i aria-hidden="true">2</i><span><b>Check your drives</b><small>Health, wear and free space</small></span></button>
-          <button type="button" class="welcome-act" data-act="alerts"><i aria-hidden="true">3</i><span><b>Set temperature alerts</b><small>Get a notice when a part runs hot</small></span></button>
-        </div>
-        <div class="welcome-src"><b id="welcome-q">How did you hear about us?</b>
-          <div class="welcome-chips" id="welcome-chips" role="group" aria-labelledby="welcome-q" aria-describedby="welcome-note"><button type="button" data-heard="friend" aria-pressed="false">A friend</button><button type="button" data-heard="search" aria-pressed="false">Web search</button><button type="button" data-heard="video" aria-pressed="false">YouTube or video</button><button type="button" data-heard="forum" aria-pressed="false">Reddit or a forum</button><button type="button" data-heard="social" aria-pressed="false">Social media</button><button type="button" data-heard="suite" aria-pressed="false">Another Ultra Suite app</button><button type="button" data-heard="other" aria-pressed="false">Other</button></div>
-          <p class="welcome-note" id="welcome-note" role="status">Optional. Saved only on this PC and never sent anywhere.</p></div>
-      </section>
 
       <!-- OVERVIEW -->
       <section class="page" id="p-overview">
@@ -524,19 +518,30 @@ table.wr td .btn{height:30px;padding:0 10px}
       </section>
 
       <section class="page" id="p-lighting">
-        <section class="card"><div class="ch"><h2>Connected lights</h2><button class="btn" id="rgb-refresh">Refresh</button></div>
-          <p class="muted" role="status" id="rgb-status"></p>
-          <fieldset id="rgb-controls" hidden>
-            <div class="rgb-row"><label>Device<select id="rgb-device"></select></label><label>Zone<select id="rgb-zone"></select></label></div>
-            <div class="rgb-row"><label id="rgb-size" hidden>LEDs in this chain<input id="rgb-count" type="number" step="1"></label><span id="rgb-hint" class="muted"></span></div>
-            <div id="rgb-preview"><strong id="rgb-hex"></strong><span>Solid color</span></div>
-            <div class="rgb-row"><div id="rgb-swatches"></div><label>Custom<input id="rgb-color" type="color" value="#00b8cf"></label>
-            <label>Brightness<input type="range" id="rgb-level" min="0" max="100" value="65"></label></div>
-            <div class="rgb-row"><button class="btn primary" id="rgb-apply">Apply color</button><button class="btn" id="rgb-off">Turn off</button><span class="muted">Direct mode affects the whole device. Fan speed stays unchanged.</span></div>
-          </fieldset>
-        </section>
-        <details class="card mt"><summary>Fans missing or only one LED lit?</summary><p class="muted mt">Select your motherboard, then the ARGB header. Fans on a splitter share one signal. For a daisy chain, enter the total number of addressable LEDs, not the number of fans. Check your fan specifications first. Set lengths before colors: resizing can clear other zones.</p><p class="muted mt">If a hub has a motherboard sync mode, enable it. Use only one lighting controller at a time. Keep the local OpenRGB SDK server running. PC Sentinel sends colors on demand, not on a timer.</p></details>
+        <div id="rgb-bar"><span id="rgb-status" role="status">Looking for lights...</span><button class="btn" id="rgb-refresh">Refresh</button></div>
+        <fieldset id="rgb-controls" hidden>
+          <section><h2>Lights</h2><div id="rgb-targets" aria-label="Choose lights"></div></section>
+          <section id="rgb-editor">
+            <div class="rgb-line"><h2 id="rgb-name"></h2><button class="btn" id="rgb-off">Turn off</button></div>
+            <div id="rgb-hero"><div id="rgb-picture" aria-hidden="true"></div><div><div id="rgb-sample"></div><div id="rgb-caption"></div></div></div>
+            <label for="rgb-color">Color</label><div id="rgb-swatches"></div>
+            <div class="rgb-line"><label for="rgb-level">Brightness</label><output id="rgb-percent" for="rgb-level"></output></div>
+            <input type="range" id="rgb-level" min="1" max="100" value="60">
+            <div id="rgb-result" role="status"></div>
+            <details id="rgb-expert"><summary>Advanced settings</summary><p id="rgb-model"></p>
+              <label>Control separately<select id="rgb-zone"></select></label>
+              <div id="rgb-size" hidden><label>LEDs on this connection<input id="rgb-count" type="number" step="1"></label>
+              <p>Use the length from the fan manual. Resizing may reset other lights on this controller.</p><button class="btn" id="rgb-resize">Set length and color</button></div>
+              <p>Changing color switches the device to Direct mode. This can stop other effects.</p>
+            </details>
+          </section>
+        </fieldset>
+        <details id="rgb-help"><summary>Lights not changing?</summary>
+          <p>Open OpenRGB, start its SDK server on this PC, then select Refresh. Close other lighting apps that might override your colors.</p>
+          <p>For fans connected to a hub, enable motherboard sync on the hub. If only one light turns on, open Advanced settings and select the affected connection.</p>
+        </details>
       </section>
+
       <!-- COOLING -->
       <section class="page" id="p-cooling"><section class="card"><div class="ch"><h2>Fans</h2><span class="sub" id="cool-sub"></span></div><div class="cb"><div class="rows" id="fans" style="gap:8px"></div></div></section><div id="fan-curves" class="mt"></div></section>
 
@@ -585,13 +590,11 @@ table.wr td .btn{height:30px;padding:0 10px}
           <div class="grid" style="align-content:start">
             <section class="card"><div class="ch"><h2>Throughput</h2><span class="sub">This PC right now</span></div><div class="cb"><div class="grid g2"><div><div class="muted">Download</div><div class="num big" id="nt-down">–</div></div><div><div class="muted">Upload</div><div class="num big" id="nt-up">–</div></div></div></div></section>
             <section class="card" id="vpn-card" hidden><div class="ch"><h2>VPN</h2><span class="sub" id="vpn-router"></span></div><div class="cb"><div style="display:flex;justify-content:space-between;align-items:center;gap:14px"><div><div style="font-weight:600" id="vpn-title">Router VPN</div><div class="muted" id="vpn-sub">Checking…</div></div><label class="big-switch" id="vpn-switch"><input type="checkbox" id="vpn-cb" aria-label="VPN on or off"><span></span></label></div><div class="muted mt" id="vpn-msg"></div></div></section>
-            <section class="card"><div class="ch"><h2>Speed test</h2><a class="sub" href="#speed">Run one</a></div><div class="cb" id="nt-speed"></div></section>
+            <section class="card"><div class="ch"><h2>Speed test</h2><a class="sub" href="#speed">Open speed test</a></div><div class="cb" id="nt-speed"></div></section>
           </div>
         </div>
-      </section>
-
       <!-- SPEED TEST -->
-      <section class="page" id="p-speed"><section class="card"><div class="ch"><h2>Speed test</h2><span class="sub" id="st-sub">About 25 seconds · ping, download, upload</span></div><div class="cb st">
+      <section class="mt" id="p-speed" style="scroll-margin-top:100px"><section class="card"><div class="ch"><h2>Speed test</h2><span class="sub" id="st-sub">About 25 seconds · ping, download, upload</span></div><div class="cb st">
         <div class="gauge-wrap"><svg id="gauge" viewBox="0 0 310 262" role="img" aria-label="Speed gauge"></svg>
           <div class="g-center"><div class="g-val num" id="g-val">0</div><div class="g-unit">Mbps</div><div class="g-phase" id="g-phase"><span class="pd"></span><span id="g-phase-t">Ready</span></div></div>
           <button type="button" class="go" id="st-go">START</button></div>
@@ -607,6 +610,8 @@ table.wr td .btn{height:30px;padding:0 10px}
           <div class="legend"><span><i style="background:var(--series)"></i>Download</span><span><i style="background:var(--series-2)"></i>Upload</span></div>
           <div class="chart" data-chart="speed"><svg id="st-chart" viewBox="0 0 800 150" preserveAspectRatio="none" style="height:150px"></svg></div>
           <div class="muted" id="st-meta" style="margin-top:8px"></div><div id="history" class="mt" hidden></div></div></div></section></section>
+
+      </section>
 
       <!-- SENSORS -->
       <section class="page" id="p-sensors"><section class="card"><div class="cb">
@@ -719,11 +724,10 @@ const PAGES = [
   ["power", "Power", "System power, power plans and display refresh rates", '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>'],
   ["storage", "Storage", "Drive health, wear and space", '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 15h.01M11 15h6"/>'],
   ["network", "Network", "Latency, throughput and VPN", '<path d="M5 12.5a10 10 0 0114 0M8.5 16a5 5 0 017 0M2 9a15 15 0 0120 0"/><circle cx="12" cy="19.5" r="1"/>'],
-  ["speed", "Speed test", "Ping, download and upload in about 25 seconds", '<path d="M12 14l4-4M4 18a9 9 0 1116 0"/>'],
   ["sensors", "Sensors", "Every sensor, organized by part", '<path d="M4 6h16M4 12h16M4 18h10"/>'],
   ["battery", "Battery", "Charge, health and power use", '<rect x="2" y="7" width="18" height="10" rx="2"/><path d="M22 11v2M6 10v4"/>'],
   ["system", "System", "This PC, sensor source, alerts and updates", '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>'],
-  ["lighting", "Lighting", "Set a steady color on a device or header", '<path d="M9 18h6M10 22h4M8 15a7 7 0 1 1 8 0l-1 1H9z"/>'],
+  ["lighting", "Lighting", "Choose your lights, then pick a color.", '<path d="M9 18h6M10 22h4M8 15a7 7 0 1 1 8 0l-1 1H9z"/>'],
   ["settings", "Settings / Extras", "Choose pages and optional features for this PC", ""],
 ];
 $("navs").innerHTML = PAGES.filter(p=>p[0]!=="settings").map(([id, t, , ic]) => `<button class="nav" data-p="${id}" id="nav-${id}" ${id === "battery" ? "hidden" : ""}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ic}</svg>${t}</button>`).join("");
@@ -767,6 +771,8 @@ fillPreferences(prefs);
 /* ---------- navigation actions ---------- */
 let page = "overview";
 function go(p, push = true){
+  const speedLink = p === 'speed' || p === 'p-speed';
+  if (speedLink) p = 'network';
   const match = /^performance\/(cpu|gpu|ram)$/.exec(p);
   if (match) p = 'performance';
   const hb=!!(snap&&snap.hardware.device?.has_battery),hf=hasFanData();
@@ -781,7 +787,7 @@ function go(p, push = true){
   if (p === "performance") document.querySelectorAll(".chart svg").forEach(s => s._init = false);
   if (p === "power") { loadPower(); loadBench(); }
   if (p === "settings") api("/api/power/catalog/refresh").then(r => { const el = $("psu-refresh-status"); if (!el) return; const when = r.last_success_ts ? new Date(r.last_success_ts * 1000).toLocaleDateString() : null;
-    el.textContent = `Source: ${r.source.name} (public sheet, credited in the PSU picker). ` + (when ? `Last refreshed ${when}: ${r.records} models.` : "Not refreshed yet; the bundled catalog is in use.") + (r.last_error ? ` Last attempt failed: ${r.last_error}` : ""); }).catch(() => {}); if (p === "speed") { drawGauge(); drawSpeedChart(); } if (p === "battery") loadBattery();
+    el.textContent = `Source: ${r.source.name} (public sheet, credited in the PSU picker). ` + (when ? `Last refreshed ${when}: ${r.records} models.` : "Not refreshed yet; the bundled catalog is in use.") + (r.last_error ? ` Last attempt failed: ${r.last_error}` : ""); }).catch(() => {}); if (p === "network") { drawGauge(); drawSpeedChart(); if(speedLink) $("p-speed").scrollIntoView({block:"start"}); } if (p === "battery") loadBattery();
   render();
 }
 $("navs").addEventListener("click", (e) => { const b = e.target.closest(".nav"); if (b) go(b.dataset.p); });
@@ -998,9 +1004,9 @@ function renderPowerCtl(){
   if (plans) {
     $("plans").innerHTML = plans.plans.map(p => `<button class="plan" data-g="${p.guid}" aria-pressed="${p.active}"><span class="r"></span><span><b>${esc(p.name)}</b><small>${esc(PLAN_DESC[p.name.toLowerCase()] || "Custom plan")}</small></span></button>`).join("") || `<div class="empty">No power plans reported</div>`;
     $("qc-plan").innerHTML = quickPlans(plans.plans).map(p => `<button data-g="${p.guid}" aria-pressed="${p.active}">${esc(p.name.replace(/ performance$/i, ""))}</button>`).join(""); }
-  if (disps) { const seg = (d) => `<div class="seg" data-dev="${esc(d.device)}">${d.rates.map(r => `<button data-hz="${r}" aria-pressed="${r === d.hz}">${r} Hz</button>`).join("")}</div>`;
+  if (disps) { const seg = (d) => `<div class="seg" data-dev="${esc(d.device)}">${d.rates.map(r => `<button data-hz="${esc(r)}" aria-pressed="${r === d.hz}">${esc(r)} Hz</button>`).join("")}</div>`;
     $("disps").innerHTML = disps.displays.map((d, i) => `<div class="disp"><div class="h"><b>${esc(d.model || d.name || "Unknown monitor")}${d.primary ? " (main)" : ""} · ${d.width}×${d.height}</b><span class="muted">Display ${i + 1} · ${esc(d.gpu)}</span></div><p class="muted" style="margin-top:6px">${d.identity_status === "multiple_targets" ? `Mirrored targets: ${(d.monitors || []).map(m => esc(m.name || "Unknown monitor")).join(", ")}` : d.model ? "Windows/EDID-reported model" : "Model unavailable; no prediction selected"}</p><div style="margin-top:10px">${seg(d)}</div></div>`).join("") || `<div class="empty">No displays reported</div>`;
-    const p = disps.displays.find(d => d.primary) || disps.displays[0]; $("qc-disp").innerHTML = p && p.rates.length > 1 ? `<div class="muted" style="margin-bottom:6px">Main display refresh rate</div>${seg(p)}` : ""; }
+    $("qc-disp").innerHTML = disps.displays.map((d,i) => `<div class="quick-display"><div><b>${esc(d.model || d.name || `Display ${i+1}`)}</b>${d.primary ? " · Main" : ""}</div><div class="muted">${esc(d.width)} × ${esc(d.height)} · ${esc(d.hz)} Hz</div>${d.rates.length > 1 ? seg(d) : ""}</div>`).join("") || '<p class="muted">No displays reported</p>'; }
 }
 document.addEventListener("click", async (e) => {
   const g = e.target.closest("[data-g]"), hz = e.target.closest("[data-hz]");
@@ -1304,9 +1310,31 @@ function checkAlerts(s){ if (!AL.on) return; const now = Date.now(), fire = (k, 
   fire("ram", s.ram_load != null && s.ram_load >= AL.ram, `Memory is ${n0(s.ram_load)}% full`); }
 
 /* ---------- updates, about, export ---------- */
-async function checkUpdate(force){ try { const u = await api("/api/update" + (force ? "?force=true" : "")); $("ab-ver").textContent = `Version ${u.current}`;
-  if (u.available && (force || !updateSnoozed(store.get("updateLater", null), u.latest, Date.now()))) { $("upd").hidden = false; $("upd").dataset.v = u.latest; $("upd-t").textContent = `Ultra Suite ${u.latest} is available`; $("upd-s").textContent = u.summary || (u.notes || "").split("\n").map(l => l.replace(/[#*`]/g, "").trim()).find(l => l && !/^ultra suite/i.test(l)) || "New features and fixes."; }
-  else if (force) toast(u.error ? "Couldn't check for updates right now." : `You're on the newest version (${u.current}).`); } catch { if (force) toast("Couldn't check for updates right now.", true); } }
+function showInstalled(v){
+  if (!v) return;
+  $("installed-version").textContent = `v${v}`;
+  $("installed-version").hidden = false;
+  $("ab-ver").textContent = `Version ${v}`;
+}
+api("/api/about").then(a => showInstalled(a.version)).catch(() => {});
+$("installed-version").onclick = () => checkUpdate(true);
+async function checkUpdate(force){
+  try {
+    const u = await api("/api/update" + (force ? "?force=true" : ""));
+    showInstalled(u.current);
+    if (u.error) { if(force) toast("Couldn't check for updates right now.", true); return; }
+    const offer = u.available && (force || !updateSnoozed(store.get("updateLater", null), u.latest, Date.now()));
+    $("upd").hidden = !offer;
+    if (offer) {
+      if ($("upd").dataset.v !== u.latest) $("upd-details").open = false;
+      $("upd").dataset.v = u.latest;
+      $("upd-t").textContent = `Installed v${u.current} → Update to v${u.latest}`;
+      $("upd-s").textContent = u.summary || "Review the changes before updating. The app will restart.";
+      $("upd-notes").textContent = (u.notes || "").trim().replace(/^#{1,6} +/gm, "").replace(/\*\*/g, "") || u.summary || "No release notes were provided.";
+      if (force) $("upd").scrollIntoView({block:"nearest"});
+    } else if (force) toast(`You're on the newest version (${u.current}).`);
+  } catch { if (force) toast("Couldn't check for updates right now.", true); }
+}
 /* Later means later: the same version comes back after 3 days (it used to stay hidden for good). A newer version shows at once. */
 const UPDATE_LATER_MS = 3 * 86400000;
 function updateSnoozed(later, version, now){ return !!(later && later.v === version && now < later.until); }
@@ -1455,38 +1483,5 @@ setInterval(() => { if ((page === "overview" || resource) && !document.hidden &&
 go((location.hash || "#overview").slice(1), false); loadApps(); loadPower(); loadPowerContext(); loadPreferences(); checkUpdate(false); loadHistory().finally(connect);
 </script>
 <script src="/psu_picker.js"></script><script src="/ui/battery_view.js"></script><script src="/ui/edit_layout.js"></script><script src="/ui/sentinel_panels.js"></script><script>setupOverviewEditor();</script>
-<script>
-/* ---------- Welcome: a one-time, skippable getting-started card ----------
-   It counts as seen the first time this window is actually visible, so it never returns. The optional
-   "How did you hear about us?" answer is kept only in this window's localStorage (sentinel.welcome);
-   no code reads it back or sends it anywhere. Without storage the card stays hidden rather than repeat. */
-(() => {
-  const KEY = "sentinel.welcome", box = document.getElementById("welcome"); if (!box) return;
-  let state = null; try { state = JSON.parse(localStorage.getItem(KEY)); } catch {}
-  if (state && state.seen) return;
-  state = { seen: false, heard: null };
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); return true; } catch { return false; } };
-  if (!save()) return;
-  const g = (id) => document.getElementById(id), skip = g("welcome-skip"), note = g("welcome-note"), chips = g("welcome-chips");
-  const NOTE = "Optional. Saved only on this PC and never sent anywhere.";
-  const smooth = () => typeof motionLevel === "function" && motionLevel() === "full" ? "smooth" : "auto";
-  const touched = () => { skip.textContent = "Done"; skip.setAttribute("aria-label", "Close the welcome"); };
-  function spot(el, focusEl){ if (!el) return; el.scrollIntoView({ block: "center", behavior: smooth() }); el.classList.add("welcome-spot");
-    clearTimeout(el._welcomeSpot); el._welcomeSpot = setTimeout(() => el.classList.remove("welcome-spot"), 1600); if (focusEl) focusEl.focus({ preventScroll: true }); }
-  const ACTIONS = {
-    apps(){ go("overview"); spot(document.querySelector('#p-overview [data-card="apps"]'), g("apps-more")); },
-    drives(){ go("storage"); spot(g("drives").firstElementChild || g("drives"), g("pg-title")); },
-    alerts(){ go("system"); spot(g("al-cpu").closest(".card"), g("al-cpu")); },
-  };
-  g("welcome-acts").addEventListener("click", (e) => { const b = e.target.closest("[data-act]"); if (!b) return; touched(); ACTIONS[b.dataset.act](); });
-  chips.addEventListener("click", (e) => { const b = e.target.closest("button[data-heard]"); if (!b) return;
-    state.heard = state.heard === b.dataset.heard ? null : b.dataset.heard; save(); touched();
-    chips.querySelectorAll("button[data-heard]").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.heard === state.heard)));
-    note.textContent = state.heard ? "Saved on this PC only, never sent. Select it again to clear it." : NOTE; });
-  skip.addEventListener("click", () => { const inside = box.contains(document.activeElement); box.hidden = true; state.seen = true; save(); if (inside) g("pg-title").focus({ preventScroll: true }); });
-  const seen = () => { if (document.visibilityState !== "visible" || state.seen) return; state.seen = true; save(); document.removeEventListener("visibilitychange", seen); };
-  box.hidden = false; seen(); document.addEventListener("visibilitychange", seen);
-})();
-</script>
 </body>
 </html>

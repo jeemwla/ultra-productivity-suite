@@ -5,7 +5,7 @@
   const KEY = "ultra.update.skip";
   const css = `
   .uu-card{position:fixed;left:20px;bottom:20px;z-index:75;display:flex;gap:12px;align-items:center;max-width:min(420px,calc(100vw - 40px));
-    background:var(--surface,#17181b);color:var(--ink,#f0efec);border:1px solid var(--line,#26282d);border-radius:14px;padding:12px 14px;
+    flex-wrap:wrap;box-sizing:border-box;max-height:75vh;overflow:auto;overflow-wrap:anywhere;background:var(--surface,#17181b);color:var(--ink,#f0efec);border:1px solid var(--line,#26282d);border-radius:14px;padding:12px 14px;
     box-shadow:0 18px 40px -16px rgba(0,0,0,.5);transform:translateY(16px);opacity:0;transition:transform .35s cubic-bezier(.22,1,.36,1),opacity .25s}
   .uu-card.show{transform:none;opacity:1}
   .uu-ic{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--accent,#3987e5);color:#fff;font-weight:700;flex:none}
@@ -13,14 +13,20 @@
   .uu-b{height:32px;padding:0 12px;border-radius:9px;border:1px solid var(--line-strong,#34363c);background:transparent;color:inherit;font:600 12.5px var(--font,system-ui);cursor:pointer;white-space:nowrap}
   .uu-b.p{background:var(--accent,#3987e5);border-color:var(--accent,#3987e5);color:var(--accent-ink,#fff)}`;
   async function check() {
+    const badge = document.getElementById('installed-version');
+    if (badge) fetch('/api/about').then(r => r.json()).then(a => { if(a.version) badge.textContent='v'+a.version; }).catch(()=>{});
     if (document.getElementById("upd")) return;
     let u; try { u = await (await fetch("/api/update", { cache: "no-store" })).json(); } catch { return; }
     let skip = ""; try { skip = localStorage.getItem(KEY) || ""; } catch {}
     if (!u || !u.available || skip === u.latest) return;
     const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
     const c = document.createElement("div"); c.className = "uu-card"; c.setAttribute("role", "status");
-    c.innerHTML = `<div class="uu-ic">↑</div><div style="flex:1;min-width:0"><div class="uu-t">Ultra Suite ${u.latest} is available</div><div class="uu-s">You have ${u.current}. Updating takes about a minute.</div></div>
+    c.innerHTML = `<div style="width:100%"><div class="uu-t"></div><div class="uu-s"></div></div>
+      <details style="width:100%"><summary style="cursor:pointer">What's new</summary><div style="white-space:pre-wrap;font-size:13px;line-height:1.55;max-height:32vh;overflow:auto" tabindex="0"></div></details>
       <button class="uu-b" data-a="later">Later</button><button class="uu-b p" data-a="go">Update</button>`;
+    c.querySelector('.uu-t').textContent = `Installed v${u.current} → Update to v${u.latest}`;
+    c.querySelector('.uu-s').textContent = u.summary || 'Review the changes before updating.';
+    c.querySelector('details div').textContent = (u.notes || '').trim() || u.summary || 'No release notes were provided.';
     document.body.appendChild(c); requestAnimationFrame(() => c.classList.add("show"));
     c.addEventListener("click", async (e) => {
       const a = e.target.closest("[data-a]"); if (!a) return;

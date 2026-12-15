@@ -115,54 +115,15 @@ code{font-family:var(--font-mono);font-size:var(--t-1);color:var(--ink-2);word-b
 /* In edit mode (app buttons enabled) every tile shows a dashed edge: each one is a place an app can be dropped */
 .board:has(button[data-file]:not(:disabled)) .tile{border-style:dashed;border-color:var(--line-2)}
 #editor-message:empty{display:none}
-/* Welcome: a one-time, skippable getting-started card under the hero. Its optional answer stays in this window's storage. */
-.welcome{border:1px solid var(--line);border-radius:var(--r-4);padding:var(--s-4) var(--s-5);margin-bottom:var(--s-4);box-shadow:var(--sh-1);
-  background:radial-gradient(120% 160% at 0% 0%,var(--accent-soft) 0%,transparent 58%),var(--panel);animation:welcome-in var(--d-3) var(--ease)}
-@keyframes welcome-in{from{opacity:0;transform:translateY(6px)}}
-.welcome-h{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--s-3)}
-.welcome-h h2{font-size:var(--t-4);font-weight:var(--w-medium);line-height:var(--lh-tight)}
-.welcome-h p{color:var(--ink-3);font-size:var(--t-2);margin-top:2px}
-.welcome-h .btn{flex:none}
-.welcome-acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s-2);margin-top:var(--s-3)}
-.welcome-act{display:flex;align-items:flex-start;gap:var(--s-2);min-width:0;padding:var(--s-3);border:1px solid var(--line);border-radius:var(--r-3);background:var(--panel-2);text-align:left;
-  transition:border-color var(--d-1) var(--ease),background var(--d-1) var(--ease)}
-.welcome-act:hover{border-color:var(--accent);background:var(--panel-3)}
-.welcome-act i{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--accent-soft);color:var(--accent);font-style:normal;font-size:var(--t-1);font-weight:var(--w-bold)}
-.welcome-act span{min-width:0}
-.welcome-act b{display:block;font-weight:var(--w-medium)}
-.welcome-act small{display:block;color:var(--ink-3);font-size:var(--t-1);margin-top:1px}
-.welcome-src{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2) var(--s-3);margin-top:var(--s-3);padding-top:var(--s-3);border-top:1px solid var(--line)}
-.welcome-src>b{font-size:var(--t-2);font-weight:var(--w-medium)}
-.welcome-chips{display:flex;flex-wrap:wrap;gap:6px}
-.welcome-chips button{height:28px;padding:0 var(--s-3);border-radius:var(--r-full);border:1px solid var(--line-2);background:var(--panel-2);color:var(--ink-2);font-size:var(--t-1);font-weight:var(--w-medium);
-  transition:background var(--d-1) var(--ease),color var(--d-1) var(--ease),border-color var(--d-1) var(--ease)}
-.welcome-chips button:hover{background:var(--hover);color:var(--ink)}
-.welcome-chips button[aria-pressed=true]{background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 45%,transparent);color:var(--accent)}
-.welcome-note{flex-basis:100%;color:var(--ink-3);font-size:var(--t-1)}
-.welcome-spot{outline:3px solid color-mix(in srgb,var(--accent) 60%,transparent)!important;outline-offset:3px}
-@media (max-width:760px){.welcome-acts{grid-template-columns:minmax(0,1fr)}}
-@media (forced-colors:active){.welcome-chips button,.welcome-act{border:1px solid ButtonText}.welcome-chips button[aria-pressed=true]{outline:2px solid Highlight;outline-offset:1px}.welcome-spot{outline-color:Highlight!important}}
 </style>
 </head>
 <body>
 <main>
   <section class="hero" aria-labelledby="title">
     <img src="hubicons/dock.png" alt="" />
-    <div class="grow"><h1 id="title">Dock settings</h1><p id="note">Loading…</p></div>
+    <div class="grow"><h1 id="title">Dock settings</h1><small id="installed-version"></small><p id="note">Loading…</p></div>
     <span class="pill" id="pill">Checking</span>
     <button class="sw" role="switch" id="dock-on" aria-checked="false" aria-label="Ultra Dock on"></button>
-  </section>
-
-  <section class="welcome" id="welcome" aria-labelledby="welcome-h" hidden>
-    <div class="welcome-h"><div><h2 id="welcome-h">Welcome to Ultra Dock</h2><p>Three quick ways to make the taskbar yours. This card shows only once.</p></div><button type="button" class="btn small ghost" id="welcome-skip" aria-label="Skip the welcome">Skip</button></div>
-    <div class="welcome-acts" id="welcome-acts">
-      <button type="button" class="welcome-act" data-act="layout"><i aria-hidden="true">1</i><span><b>Pick a layout</b><small>Folders, window lists and apps on their own</small></span></button>
-      <button type="button" class="welcome-act" data-act="folder"><i aria-hidden="true">2</i><span><b>Make your first folder</b><small>Drag one app onto another, or select a few</small></span></button>
-      <button type="button" class="welcome-act" data-act="categories"><i aria-hidden="true">3</i><span><b>Teach it your apps</b><small>Words like steam or discord pick each folder</small></span></button>
-    </div>
-    <div class="welcome-src"><b id="welcome-q">How did you hear about us?</b>
-      <div class="welcome-chips" id="welcome-chips" role="group" aria-labelledby="welcome-q" aria-describedby="welcome-note"><button type="button" data-heard="friend" aria-pressed="false">A friend</button><button type="button" data-heard="search" aria-pressed="false">Web search</button><button type="button" data-heard="video" aria-pressed="false">YouTube or video</button><button type="button" data-heard="forum" aria-pressed="false">Reddit or a forum</button><button type="button" data-heard="social" aria-pressed="false">Social media</button><button type="button" data-heard="suite" aria-pressed="false">Another Ultra Suite app</button><button type="button" data-heard="other" aria-pressed="false">Other</button></div>
-      <p class="welcome-note" id="welcome-note" role="status">Optional. Saved only on this PC and never sent anywhere.</p></div>
   </section>
 
   <section class="card" aria-labelledby="h-layout">
@@ -548,6 +509,7 @@ async function loadEdition(){
   if (!invoke) return;
   try {
     const e = await invoke("edition_info");
+    if (e.version) $("installed-version").textContent = `Installed v${e.version}`;
     if (!e || e.edition !== "Dev") return;
     document.querySelectorAll('img[src^="hubicons/"]').forEach(i => { i.src = i.getAttribute("src").replace("hubicons/", "hubicons/dev/"); });
     const name = (e.names && e.names.dock) || "Ultra Dock (Dev)";
@@ -559,41 +521,6 @@ window.addEventListener("dock-edit",enterEditor);
 loadEdition(); renderAll(); refresh();
 if(new URLSearchParams(location.search).get("edit")==="1") enterEditor();
 setInterval(() => { if (!dirty && !saving) refresh(); }, 5000);
-</script>
-<script>
-/* ---------- Welcome: a one-time, skippable getting-started card ----------
-   It counts as seen the first time this window is actually visible, and it waits when the window opens
-   straight into the folder editor. The optional "How did you hear about us?" answer is kept only in this
-   window's localStorage (dock.welcome); no code reads it back or sends it anywhere. */
-(() => {
-  const KEY = "dock.welcome", box = document.getElementById("welcome"); if (!box) return;
-  if (new URLSearchParams(location.search).get("edit") === "1") return;
-  let state = null; try { state = JSON.parse(localStorage.getItem(KEY)); } catch {}
-  if (state && state.seen) return;
-  state = { seen: false, heard: null };
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); return true; } catch { return false; } };
-  if (!save()) return; // without storage it could not stay one-time, so it stays hidden
-  const g = (id) => document.getElementById(id), skip = g("welcome-skip"), note = g("welcome-note"), chips = g("welcome-chips");
-  const NOTE = "Optional. Saved only on this PC and never sent anywhere.";
-  const smooth = () => matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
-  const touched = () => { skip.textContent = "Done"; skip.setAttribute("aria-label", "Close the welcome"); };
-  const layoutControl = () => g("organize").disabled ? g("dock-on") : g("organize");
-  function spot(el, focusEl, block = "center"){ if (!el) return; el.scrollIntoView({ block, behavior: smooth() }); el.classList.add("welcome-spot");
-    clearTimeout(el._welcomeSpot); el._welcomeSpot = setTimeout(() => el.classList.remove("welcome-spot"), 1600); if (focusEl) focusEl.focus({ preventScroll: true }); }
-  const ACTIONS = {
-    layout(){ spot(g("h-layout").closest(".card"), layoutControl(), "start"); },
-    folder(){ enterEditor(); const board = g("app-board"); spot(board.childElementCount ? board : g("apps"), board.querySelector("button[data-file]:not(:disabled)") || g("edit-mode")); },
-    categories(){ spot(g("h-cats").closest(".card"), g("cats").querySelector('input[data-act="word"]') || g("new-cat"), "start"); },
-  };
-  g("welcome-acts").addEventListener("click", (e) => { const b = e.target.closest("[data-act]"); if (!b) return; touched(); ACTIONS[b.dataset.act](); });
-  chips.addEventListener("click", (e) => { const b = e.target.closest("button[data-heard]"); if (!b) return;
-    state.heard = state.heard === b.dataset.heard ? null : b.dataset.heard; save(); touched();
-    chips.querySelectorAll("button[data-heard]").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.heard === state.heard)));
-    note.textContent = state.heard ? "Saved on this PC only, never sent. Select it again to clear it." : NOTE; });
-  skip.addEventListener("click", () => { const inside = box.contains(document.activeElement); box.hidden = true; state.seen = true; save(); if (inside) layoutControl().focus(); });
-  const seen = () => { if (document.visibilityState !== "visible" || state.seen) return; state.seen = true; save(); document.removeEventListener("visibilitychange", seen); };
-  box.hidden = false; seen(); document.addEventListener("visibilitychange", seen);
-})();
 </script>
 </body>
 </html>

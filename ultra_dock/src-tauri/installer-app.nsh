@@ -1,3 +1,4 @@
+!include "${__FILEDIR__}\installer-welcome.nsh"
 ; Standalone applications must never kill a sibling's process by image name.
 !include "${__FILEDIR__}\installer-sensors.nsh"
 
@@ -27,6 +28,7 @@
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
+  !insertmacro COMPLETE_WELCOME
   WriteRegStr HKCU "Software\UltraSuite\Standalone" "${APP_RUN_NAME}" "$INSTDIR"
 !macroend
 

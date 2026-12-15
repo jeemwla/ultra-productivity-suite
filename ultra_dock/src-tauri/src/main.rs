@@ -2275,6 +2275,7 @@ fn edition_json(p: &edition::EditionProfile) -> Value {
 fn edition_info() -> Value {
     let mut info = edition_json(profile());
     info["app"] = json!(APP.key());
+    info["version"] = json!(env!("CARGO_PKG_VERSION"));
     info["app_product"] = json!(product_name());
     // The Dock has no core, so it has no update check of its own.
     if !APP.update_notices() { info["self_update"] = json!(false); }
@@ -3094,7 +3095,11 @@ fn set_dock_enabled(on: bool) {
     set_dock_enabled_local(on);
 }
 
+static BUNDLE_TRAY: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
 fn set_dock_enabled_local(on: bool) {
+    if let Some(handle) = BUNDLE_TRAY.get() {
+        if let Some(tray) = handle.tray_by_id(App::Dock.tray_id()) { let _ = tray.set_visible(on); }
+    }
     if !on { RESTORATION_PENDING.store(true, Ordering::Release); }
     ORGANIZE.store(on, Ordering::Release);    // off: the organizer gives every button back
     STRIP_HIDDEN.store(!on, Ordering::Release);
@@ -3103,12 +3108,27 @@ fn set_dock_enabled_local(on: bool) {
 }
 
 fn build_tray(app: &tauri::App) -> tauri::Result<()> {
+    if APP == App::Suite && !profile().is_dev() {
+        let _ = BUNDLE_TRAY.set(app.handle().clone());
+        for target in [App::Sentinel, App::Alarm, App::Dock] { build_app_tray(app, target)?; }
+        return Ok(());
+    }
+    build_app_tray(app, APP)
+}
+
+fn build_app_tray(app: &tauri::App, target: App) -> tauri::Result<()> {
     use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem};
     use tauri::tray::TrayIconBuilder;
-    let product = product_name();
+    let bundled = APP == App::Suite && target != App::Suite;
+    let product = if bundled { app_label(target.key()) } else { product_name() };
     // Each app's tray lists only its own entries: Code Red Alarm and PC Sentinel have no Dock items, the Dock has no apps.
     let mut items: Vec<Box<dyn IsMenuItem<tauri::Wry>>> = Vec::new();
-    for item in APP.tray_items() {
+    for item in target.tray_items() {
+        if bundled && matches!(item, TrayItem::Quit) {
+            items.push(Box::new(MenuItem::with_id(app, "hub", "Open Ultra Suite", true, None::<&str>)?));
+            items.push(Box::new(MenuItem::with_id(app, "quit", "Quit all Ultra Suite apps", true, None::<&str>)?));
+            continue;
+        }
         match item {
             TrayItem::DockToggle => {
                 let dock = CheckMenuItem::with_id(app, "dock", "Dock", true, dock_saved_on(), None::<&str>)?;
@@ -3125,13 +3145,20 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     }
     let refs: Vec<&dyn IsMenuItem<tauri::Wry>> = items.iter().map(|item| item.as_ref()).collect();
     let menu = Menu::with_items(app, &refs)?;
-    let icon: &[u8] = match APP { App::Alarm => art::ALARM, App::Sentinel => art::SENTINEL, App::Suite | App::Dock => art::TRAY };
-    TrayIconBuilder::with_id(APP.tray_id())
+    let icon: &[u8] = match target { App::Alarm => art::ALARM, App::Sentinel => art::SENTINEL, App::Dock => art::DOCK, App::Suite => art::TRAY };
+    let builder = TrayIconBuilder::with_id(target.tray_id())
         .icon(tauri::image::Image::from_bytes(icon)?)
-        .tooltip(product)
+        .tooltip(format!("{} v{}", product, env!("CARGO_PKG_VERSION")))
         .menu(&menu)
-        .show_menu_on_left_click(true)
-        .on_menu_event(|app, event| match event.id().as_ref() {
+        .show_menu_on_left_click(false)
+        .on_tray_icon_event(move |tray, event| {
+            use tauri::tray::{TrayIconEvent, MouseButton, MouseButtonState};
+            if matches!(event, TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. }) {
+                open_view(tray.app_handle(), target.primary_view());
+            }
+        });
+    // Menu events are global in Tauri. Register the handler only once.
+    let builder = if bundled && target != App::Sentinel { builder } else { builder.on_menu_event(|app, event| match event.id().as_ref() {
             "dock" if APP.runs_dock() => set_dock_enabled(STRIP_HIDDEN.load(Ordering::Relaxed)),  // hidden now: turn it on, and the reverse
             "hub" => open_view(app, "hub"),
             "docksettings" => open_view(app, "docksettings"),
@@ -3139,8 +3166,9 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
             "alarm" => open_view(app, "alarm"),
             "quit" => quit(app.clone()),
             _ => {}
-        })
-        .build(app)?;
+        }) };
+    let tray = builder.build(app)?;
+    if bundled && target == App::Dock { tray.set_visible(dock_saved_on())?; }
     Ok(())
 }
 
@@ -3195,6 +3223,19 @@ fn run_survey() {
         .expect("survey");
 }
 
+// A separate first-install choice, never inferred from saved device consent.
+fn send_referral(choice: &str) {
+    if !profile().capabilities().production_telemetry_allowed || !COLLECTOR.starts_with("https://") { return; }
+    let Some(reason) = choice.parse::<usize>().ok().and_then(|i| ["friend", "search", "video", "reddit", "social", "github", "other"].get(i).copied()) else { return; };
+    let body = json!({"type":"referral", "app":APP.key(), "version":env!("CARGO_PKG_VERSION"), "reason":reason});
+    let mut cmd = Command::new("powershell.exe");
+    cmd.env("APP_SURVEY_URL", COLLECTOR).env("APP_SURVEY_PAYLOAD", body.to_string())
+       .args(["-NoProfile", "-NonInteractive", "-Command", "Invoke-RestMethod -Method Post -TimeoutSec 8 -Uri $env:APP_SURVEY_URL -MaximumRedirection 0 -ContentType 'application/json' -Body $env:APP_SURVEY_PAYLOAD | Out-Null"]);
+    #[cfg(windows)]
+    no_window(&mut cmd);
+    let _ = cmd.status();
+}
+
 fn main() {
     // Phase 1 declares Dev identities, but legacy runtime integration is pending.
     if cfg!(feature = "dev-edition") && !edition::runtime_ready() {
@@ -3202,6 +3243,10 @@ fn main() {
         return;
     }
     let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(String::as_str) == Some("--referral") {
+        if let Some(choice) = args.get(2) { send_referral(choice); }
+        return;
+    }
     if args.iter().any(|a| a == "--uninstall-survey") { run_survey(); return; }
     #[cfg(windows)]
     if let Some(i) = args.iter().position(|a| a == "--guard") {

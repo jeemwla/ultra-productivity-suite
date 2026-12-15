@@ -4,6 +4,7 @@ Ultra Suite Insights (owner only).
 
   collector  127.0.0.1:8300  public through Tailscale Funnel:  POST /v1/event  (also /ultrasuite/v1/event)
              accepts {type: install|uninstall|feedback|heartbeat, version, os, reason, message, id}
+             or opt-in {type: referral, app, version, reason} counted separately without IDs
              small payloads only, validated, rate limited, no IPs stored
   dashboard  127.0.0.1:8301  private: the owner dashboard, /api/stats (events + GitHub numbers),
              /api/export.csv (events as a spreadsheet) and /api/delete (remove test events)
@@ -38,6 +39,8 @@ os.makedirs(DATA, exist_ok=True)
 DB = os.path.join(DATA, "insights.db")
 REPO = os.environ.get("INSIGHTS_REPO", "jeemwla/ultra-productivity-suite")
 TYPES = {"install", "uninstall", "feedback", "heartbeat"}
+REFERRAL_SOURCES = {"friend", "search", "video", "reddit", "social", "github", "other"}
+APP_SLUG = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
 CHART_TYPES = ("install", "uninstall", "feedback")
 RANGES = {"day": 1, "week": 7, "month": 30, "year": 365}
 MAX_BODY = 4096
@@ -60,6 +63,9 @@ def _ensure_schema(path):
                          reason TEXT, message TEXT, anon TEXT)""")
             c.execute("CREATE INDEX IF NOT EXISTS ev_ts ON events(ts)")
             c.execute("CREATE INDEX IF NOT EXISTS ev_anon ON events(anon)")
+            c.execute("""CREATE TABLE IF NOT EXISTS referrals(
+                         minute INTEGER NOT NULL, app TEXT NOT NULL, source TEXT NOT NULL, n INTEGER NOT NULL,
+                         PRIMARY KEY(minute, app, source)) WITHOUT ROWID""")
             c.commit()
         finally:
             c.close()
@@ -120,7 +126,7 @@ class RateLimiter:
 _rates = RateLimiter()
 
 
-def _limited(key: str, limit=30, window=3600) -> bool:
+def _limited(key, limit=30, window=3600) -> bool:
     return _rates.limited(key, limit, window)
 
 
@@ -163,6 +169,14 @@ def _insert_event(row):
         c.execute("INSERT INTO events(ts,type,version,os,reason,message,anon) VALUES(?,?,?,?,?,?,?)", row)
 
 
+def _count_referral(app, source):
+    # Store only counters, not individual submissions, versions or exact timestamps.
+    with db() as c:
+        c.execute("INSERT INTO referrals(minute,app,source,n) VALUES(?,?,?,1) "
+                  "ON CONFLICT(minute,app,source) DO UPDATE SET n=n+1",
+                  (int(time.time() // 60), app, source))
+
+
 @collector.post("/v1/event")
 @collector.post("/ultrasuite/v1/event")
 async def event(request: Request):
@@ -174,7 +188,19 @@ async def event(request: Request):
     if not isinstance(e, dict):
         raise HTTPException(400, "expected a JSON object")
     kind = e.get("type")
-    if kind not in TYPES:
+    if kind == "referral":
+        app, source, version = e.get("app"), e.get("reason"), e.get("version")
+        if (e.keys() != {"type", "app", "version", "reason"}
+                or not isinstance(app, str) or len(app) > 32 or not APP_SLUG.fullmatch(app)
+                or not isinstance(source, str) or source not in REFERRAL_SOURCES
+                or not isinstance(version, str) or len(version) > 20
+                or not re.fullmatch(r"[0-9]+(?:\.[0-9]+){2}", version)):
+            raise HTTPException(400, "bad referral")
+        if _limited(("referral", client_key(request))):
+            raise HTTPException(429, "slow down")
+        await run_in_threadpool(_count_referral, app, source)
+        return {"ok": True}
+    if not isinstance(kind, str) or kind not in TYPES:
         raise HTTPException(400, "bad type")
     anon = _clean(e.get("id"), 64) or "unknown"
     # rate limit by anonymous id and by the sender's address (address is used in memory only, never stored)
@@ -326,6 +352,9 @@ def summarize(range_name: str, now: Optional[float] = None) -> dict:
     now = time.time() if now is None else now
     since = now - days * 86400
     with db() as c:
+        referrals = c.execute("SELECT app,source,SUM(n) FROM referrals WHERE minute BETWEEN ? AND ? "
+                              "GROUP BY app,source ORDER BY app,3 DESC,source",
+                              (int(since // 60), int(now // 60))).fetchall()
         counts = dict(c.execute("SELECT type, COUNT(*) FROM events WHERE ts>=? GROUP BY type", (since,)).fetchall())
         alltime = dict(c.execute("SELECT type, COUNT(*) FROM events GROUP BY type").fetchall())
         active_ids = c.execute("SELECT COUNT(DISTINCT anon) FROM events WHERE ts>=? AND type IN ('heartbeat','install')",
@@ -350,6 +379,7 @@ def summarize(range_name: str, now: Optional[float] = None) -> dict:
     pts = [{"t": k, **series.get(k, dict.fromkeys(CHART_TYPES, 0))} for k in bucket_keys(now, days)]
     return {
         "range": range_name, "counts": counts, "alltime": alltime, "active_7d": active_ids,
+        "referrals": [{"app": app, "source": source, "count": n} for app, source, n in referrals],
         "net_installs": alltime.get("install", 0) - alltime.get("uninstall", 0),
         "series": pts, "reasons": [list(r) for r in reasons], "versions": versions,
         "feedback": [{"id": i, "ts": ts, "type": k, "reason": r, "message": m, "version": v} for i, ts, k, r, m, v in feedback],

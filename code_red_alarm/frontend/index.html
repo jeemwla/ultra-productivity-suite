@@ -295,29 +295,6 @@ select.in{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns=
 .hist .k.bad{background:var(--red-soft);color:var(--red-ink)}
 .hist .k.warn{background:var(--amber-soft);color:var(--ink)}
 .banner.warn .x{margin-left:auto;flex:none}
-/* Welcome: a one-time, skippable getting-started card in the page flow (never over the ringing screen) */
-.welcome{margin:0 0 20px;padding:16px 18px 14px;border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);background:radial-gradient(120% 160% at 0% 0%,var(--accent-soft) 0%,transparent 58%),var(--surface);animation:tin .2s ease-out}
-.welcome-h{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
-.welcome-h h2{font:600 16px/1.3 var(--font-display);letter-spacing:-.01em}
-.welcome-h p{font-size:13px;color:var(--ink-3);margin-top:2px}
-.welcome-h .btn{flex:none}
-.welcome-acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}
-.welcome-act{display:flex;align-items:flex-start;gap:10px;min-width:0;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);text-align:left;transition:border-color .15s,background .15s}
-.welcome-act:hover{border-color:var(--accent);background:var(--surface-2)}
-.welcome-act i{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--accent-soft);color:var(--accent);font:700 12px/1 var(--font);font-style:normal;margin-top:1px}
-.welcome-act span{min-width:0}
-.welcome-act b{display:block;font-size:13.5px;font-weight:600}
-.welcome-act small{display:block;font-size:12.5px;color:var(--ink-3);margin-top:1px}
-.welcome-src{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
-.welcome-src>b{font-size:13px;font-weight:600}
-.welcome-chips{display:flex;flex-wrap:wrap;gap:6px}
-.welcome-chips button{height:28px;padding:0 11px;border-radius:999px;border:1px solid var(--line-strong);background:var(--surface);color:var(--ink-2);font-size:12.5px;font-weight:600;transition:background .15s,color .15s,border-color .15s}
-.welcome-chips button:hover{background:var(--surface-2);color:var(--ink)}
-.welcome-chips button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
-.welcome-note{flex-basis:100%;font-size:12.5px;color:var(--ink-3)}
-.welcome-spot{outline:3px solid color-mix(in srgb,var(--accent) 60%,transparent)!important;outline-offset:3px}
-@media (max-width:900px){.welcome-acts{grid-template-columns:minmax(0,1fr)}}
-@media (forced-colors:active){.welcome-chips button[aria-pressed=true]{outline:2px solid Highlight;outline-offset:1px}.welcome-spot{outline-color:Highlight!important}}
 
 /* Ringing screen extras */
 .ring.show .ring-box{animation:ring-in .32s cubic-bezier(.2,.8,.2,1)}
@@ -354,24 +331,13 @@ select.in{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns=
   <header class="top">
     <div class="brand">
       <div class="logo" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M5 3 2 6M19 3l3 3"/></svg></div>
-      <div><h1>Code Red Alarm</h1><p>Alarms and timers that ring on your speaker</p></div>
+      <div><h1>Code Red Alarm <small id="installed-version" style="font:500 12px system-ui;white-space:nowrap"></small></h1><p>Alarms and timers that ring on your speaker</p></div>
     </div>
     <div class="chips" role="status" aria-live="polite"><span data-theme-slot></span>
       <span class="chip" id="chip-engine"><span class="dot"></span>Connecting…</span>
       <span class="chip" id="chip-speaker"><span class="dot"></span>Speaker: checking…</span>
     </div>
   </header>
-  <section class="welcome" id="welcome" aria-labelledby="welcome-h" hidden>
-    <div class="welcome-h"><div><h2 id="welcome-h">Welcome to Code Red Alarm</h2><p>Three steps to an alarm you can count on. This card shows only once.</p></div><button type="button" class="btn ghost sm" id="welcome-skip" aria-label="Skip the welcome">Skip</button></div>
-    <div class="welcome-acts" id="welcome-acts">
-      <button type="button" class="welcome-act" data-act="alarm"><i aria-hidden="true">1</i><span><b>Set your first alarm</b><small>Pick a time, a name and the days</small></span></button>
-      <button type="button" class="welcome-act" data-act="speaker"><i aria-hidden="true">2</i><span><b>Check your speaker</b><small>Choose where alarms play, then test it</small></span></button>
-      <button type="button" class="welcome-act" data-act="codered"><i aria-hidden="true">3</i><span><b>Try Code Red</b><small>An alarm you stop by typing a phrase</small></span></button>
-    </div>
-    <div class="welcome-src"><b id="welcome-q">How did you hear about us?</b>
-      <div class="welcome-chips" id="welcome-chips" role="group" aria-labelledby="welcome-q" aria-describedby="welcome-note"><button type="button" data-heard="friend" aria-pressed="false">A friend</button><button type="button" data-heard="search" aria-pressed="false">Web search</button><button type="button" data-heard="video" aria-pressed="false">YouTube or video</button><button type="button" data-heard="forum" aria-pressed="false">Reddit or a forum</button><button type="button" data-heard="social" aria-pressed="false">Social media</button><button type="button" data-heard="suite" aria-pressed="false">Another Ultra Suite app</button><button type="button" data-heard="other" aria-pressed="false">Other</button></div>
-      <p class="welcome-note" id="welcome-note" role="status">Optional. Saved only in this browser on this device, and never sent anywhere.</p></div>
-  </section>
   <div class="seg" role="tablist" aria-label="Clock tools" id="tabs" data-active="alarm">
     <span class="seg-pill" aria-hidden="true"></span>
     <button type="button" role="tab" id="tab-alarm" aria-controls="panel-alarm" aria-selected="true">Alarm</button>
@@ -1836,40 +1802,6 @@ syncDate(); syncTimePicker(); syncSnooze(); renderTimers(); loadAlarms(); loadHi
       g("fbk-st").textContent = "Thank you! Sent."; g("fbk-msg").value = ""; setTimeout(close, 900);
     } catch (err) { g("fbk-st").textContent = err.message; } finally { g("fbk-send").disabled = false; } };
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
-})();
-</script>
-<script>
-/* ---------- Welcome: a one-time, skippable getting-started card ----------
-   It sits in the page flow inside .wrap, so the ringing screen covers it and makes it inert like the rest.
-   It counts as seen the first time this page is actually visible. The optional "How did you hear about us?"
-   answer is kept only in this browser's localStorage (alarm.welcome); no code reads it back or sends it anywhere. */
-(() => {
-  const KEY = "alarm.welcome", box = document.getElementById("welcome"); if (!box) return;
-  let state = null; try { state = JSON.parse(localStorage.getItem(KEY)); } catch {}
-  if (state && state.seen) return;
-  state = { seen: false, heard: null };
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); return true; } catch { return false; } };
-  if (!save()) return; // without storage it could not stay one-time, so it stays hidden
-  const g = (id) => document.getElementById(id), skip = g("welcome-skip"), note = g("welcome-note"), chips = g("welcome-chips");
-  const NOTE = "Optional. Saved only in this browser on this device, and never sent anywhere.";
-  const smooth = () => matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
-  const touched = () => { skip.textContent = "Done"; skip.setAttribute("aria-label", "Close the welcome"); };
-  function spot(el, focusEl){ if (!el) return; el.scrollIntoView({ block: "center", behavior: smooth() }); el.classList.add("welcome-spot");
-    clearTimeout(el._welcomeSpot); el._welcomeSpot = setTimeout(() => el.classList.remove("welcome-spot"), 1600); if (focusEl) focusEl.focus({ preventScroll: true }); }
-  const ACTIONS = {
-    alarm(){ showTab("alarm"); spot(g("time-picker-open"), g("time-picker-open")); },
-    speaker(){ showTab("alarm"); spot(g("out").closest(".out-row"), g("out")); },
-    codered(){ showTab("alarm"); spot(g("f-codered").closest(".switch-row"), g("f-codered")); },
-  };
-  g("welcome-acts").addEventListener("click", (e) => { const b = e.target.closest("[data-act]"); if (!b) return; touched(); ACTIONS[b.dataset.act](); });
-  chips.addEventListener("click", (e) => { const b = e.target.closest("button[data-heard]"); if (!b) return;
-    state.heard = state.heard === b.dataset.heard ? null : b.dataset.heard; save(); touched();
-    chips.querySelectorAll("button[data-heard]").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.heard === state.heard)));
-    note.textContent = state.heard ? "Saved in this browser only, never sent. Select it again to clear it." : NOTE; });
-  skip.addEventListener("click", () => { const inside = box.contains(document.activeElement); box.hidden = true; state.seen = true; save();
-    if (inside) g(g("tabs").dataset.active === "timer" ? "tab-timer" : "tab-alarm").focus(); });
-  const seen = () => { if (document.visibilityState !== "visible" || state.seen) return; state.seen = true; save(); document.removeEventListener("visibilitychange", seen); };
-  box.hidden = false; seen(); document.addEventListener("visibilitychange", seen);
 })();
 </script>
 </body>

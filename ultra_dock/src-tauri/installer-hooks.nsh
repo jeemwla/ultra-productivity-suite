@@ -1,3 +1,4 @@
+!include "${__FILEDIR__}\installer-welcome.nsh"
 ; Ultra Suite installer hooks (Tauri NSIS)
 
 ; Optional full hardware sensors step (sensor helper service plus the PawnIO driver), see installer-sensors.nsh
@@ -28,6 +29,7 @@
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
+  !insertmacro COMPLETE_WELCOME
   ; Start menu entries for each app
   CreateDirectory "$SMPROGRAMS"
   CreateShortCut "$SMPROGRAMS\Code Red Alarm.lnk" "$INSTDIR\${MAINBINARYNAME}.exe" "--open alarm" "$INSTDIR\appicons\alarm.ico" 0

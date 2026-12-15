@@ -120,7 +120,7 @@ td.empty-row{text-align:center;color:var(--ink-3);padding:var(--s-6) var(--s-4)}
 <main aria-labelledby="greet"><div class="wrap">
   <div class="hero"><h1 id="greet">Ultra Suite</h1>
   <p class="sub">Every app in the suite, with what each one is doing right now.</p></div>
-  <div class="banner" id="upd" role="status"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v9m0 0l-3.5-3.5M10 12l3.5-3.5M4 15.5h12"/></svg><p id="upd-text"></p><button class="btn primary" id="upd-btn">Update now</button></div>
+  <div class="banner" id="upd" role="status"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v9m0 0l-3.5-3.5M10 12l3.5-3.5M4 15.5h12"/></svg><div style="flex:1;min-width:0;overflow-wrap:anywhere"><p id="upd-text"></p><details id="upd-more"><summary style="cursor:pointer">What's new</summary><div id="upd-notes" tabindex="0" style="white-space:pre-wrap;max-height:28vh;overflow:auto"></div></details></div><button class="btn primary" id="upd-btn">Update now</button></div>
   <div class="grid" id="cards">
     <section class="card" id="c-sentinel" aria-labelledby="h-sentinel">
       <div class="head"><img src="hubicons/sentinel.png" alt="" /><div><h2 id="h-sentinel">PC Sentinel</h2><div class="ed">Hardware health and performance</div></div><span class="pill" id="p-sentinel">Checking</span></div>
@@ -287,7 +287,8 @@ async function updateBanner() {
   if (ED.self_update === false) { $("upd").classList.remove("show"); return; }  // Dev: local builds only
   try {
     const u = await getJson(`${ALARM}/api/update`);
-    if (u && u.available && u.asset) { $("upd-text").textContent = `Ultra Suite ${u.latest} is available (you have ${u.current}).`; $("upd").classList.add("show"); }
+    if (u && u.available && u.asset) { $("upd-text").textContent = `Installed v${u.current} → Update to v${u.latest}`;
+      $("upd-notes").textContent = (u.notes || "").trim() || u.summary || "No release notes were provided."; $("upd").classList.add("show"); }
     else $("upd").classList.remove("show");
   } catch { $("upd").classList.remove("show"); }
 }
