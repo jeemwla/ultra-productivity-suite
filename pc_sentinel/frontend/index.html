@@ -484,6 +484,15 @@ button,select,input,textarea{font-family:inherit}
 #fg-fans{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}#fg-fans label{padding:8px;background:var(--surface-2);border-radius:8px;overflow-wrap:anywhere}#fg-fans input{margin-right:6px}
 .fg-link{background:none;border:0;color:var(--accent);font:13px var(--font);text-align:left;cursor:pointer;overflow-wrap:anywhere}
 #p-cooling .ch{flex-wrap:wrap;gap:8px}#cool-sub{flex:1 1 120px}
+.fg-studio{margin:16px 0;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}
+.fg-tools{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}.fg-tools output{font-weight:600;font-size:15px;font-variant-numeric:tabular-nums}
+.fg-studio summary{margin-top:12px;cursor:pointer;font-weight:600}.fg-studio .fg-point{margin-top:8px}
+#fg-plot{display:block;max-width:880px;margin:8px auto;touch-action:none;user-select:none;cursor:crosshair;overflow:visible;font-size:10px}
+#fg-plot [data-index]{cursor:grab}#fg-plot.moving,#fg-plot.moving *{cursor:grabbing}
+#fg-plot:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:6px}
+#fg-plot .handle{fill:var(--surface);stroke:var(--accent);stroke-width:1.8}#fg-plot .picked .handle,#fg-plot g:hover .handle{fill:var(--accent);stroke:var(--ink)}
+#fg-plot .guide{stroke:var(--ink-3);stroke-width:.7;stroke-dasharray:3 3;pointer-events:none}
+@media(max-width:550px){.fg-studio{padding:8px}#fg-plot{font-size:13px}.fg-tools .btn{height:32px;padding:0 9px}}
 </style>
 </head>
 <body>
@@ -589,7 +598,12 @@ button,select,input,textarea{font-family:inherit}
           <div id="fg-editor" hidden>
             <div class="fg-grid"><label>Graph name<input id="fg-name" maxlength="50"></label><label>Follow this sensor<select id="fg-source"></select></label></div>
             <p id="fg-reading"></p><p class="muted">Preview only. The line shows the requested fan setting, not the actual speed. This does not change your fan controller.</p>
-            <div class="fg-grid"><svg id="fg-plot" viewBox="0 0 470 200" role="img" aria-label="Fan setting versus sensor reading"></svg><div id="fg-points"></div></div>
+            <div class="fg-studio">
+              <div class="fg-tools"><output id="fg-value">Choose a point</output><div><button class="btn" id="fg-minus" disabled>Remove point</button> <button class="btn" id="fg-undo" disabled>Undo</button></div></div>
+              <svg id="fg-plot" viewBox="0 0 470 200" tabindex="0" role="group" aria-label="Edit fan graph" aria-describedby="fg-help"></svg>
+              <p id="fg-help" class="muted">Click to add a point. Drag a dot to move it. Right-click a dot to remove it. Arrow keys fine-tune the selected point.</p>
+              <details><summary>Exact values</summary><div id="fg-points"></div></details>
+            </div>
             <div class="rgb-line"><h3>Fans using this graph</h3><button class="btn" id="fg-all">Assign all fans</button></div>
             <div id="fg-fans"></div><p id="fg-assigned" class="muted"></p>
             <div class="rgb-line mt"><span id="fg-status" role="status"></span><button class="btn" id="fg-remove">Delete graph</button></div>
