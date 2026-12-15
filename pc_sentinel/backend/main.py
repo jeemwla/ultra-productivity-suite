@@ -197,6 +197,8 @@ if PREVIEW:  # registered first so its fixture routes answer before the real one
     PREVIEW.register(app)
     print(f"[sentinel] preview mode ({PREVIEW_KIND}): fixture data, no changes to this PC")
 preferences.register(app)
+from . import configurations  # noqa: E402
+configurations.register(app)
 
 from . import power_context  # noqa: E402  optional local desktop PSU context, no hardware writes
 power_context.register(app)
@@ -262,7 +264,7 @@ async def serve_dashboard():
     return FileResponse(os.path.join(os.path.dirname(__file__), "..", "frontend", "index.html"), headers={"Cache-Control": "no-cache"})
 
 
-UI_SCRIPTS = {"battery_view.js", "edit_layout.js", "sentinel_panels.js", "lighting.js", "fan_curves.js", "fan_monitor.js", "resource_view.js"}
+UI_SCRIPTS = {"configurations.js", "battery_view.js", "edit_layout.js", "sentinel_panels.js", "lighting.js", "fan_curves.js", "fan_monitor.js", "resource_view.js"}
 
 
 @app.get("/ui/{name}", include_in_schema=False)

@@ -471,6 +471,11 @@ button,select,input,textarea{font-family:inherit}
 .fm-info{margin:12px 0;color:var(--ink-2);font-size:13px}.fm-info summary{cursor:pointer;font-weight:600;color:var(--ink)}.fm-info p{margin:10px 0;max-width:72ch}
 #fm-warning{color:var(--ink);background:var(--warning-soft);padding:12px;margin-bottom:8px;border-radius:10px}
 .fan .nm{flex-wrap:wrap;gap:5px}.fan .nm button{opacity:1}.fm-state{font-size:13px;color:var(--ink-2);overflow-wrap:anywhere}
+#cfg-dialog{margin:auto;width:min(470px,94vw);max-height:85vh;overflow:auto;padding:22px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);font:14px/1.55 var(--font)}
+#cfg-dialog::backdrop{background:#0008}#cfg-body{padding:0;border:0;margin:0;min-width:0}#cfg-dialog h2{font-size:18px;overflow-wrap:anywhere}#cfg-dialog p{margin:12px 0;color:var(--ink-2)}
+#cfg-dialog label{display:block;margin:12px 0}#cfg-name{display:block;width:100%;background:var(--surface-2);color:var(--ink);border:1px solid var(--line-strong);padding:10px;border-radius:8px;margin-top:5px}
+.cfg-row{display:flex;gap:12px;align-items:center;margin-bottom:10px}.cfg-row>:first-child{text-align:left;background:var(--surface-2);border:1px solid var(--line);border-radius:9px;flex:1;padding:10px;min-width:0;overflow-wrap:anywhere;color:var(--ink)}.cfg-row small{display:block;color:var(--ink-2)}#cfg-status{white-space:normal;overflow-wrap:anywhere}
+@media(max-width:850px){.top{flex-wrap:wrap;gap:6px}.top>div:first-child{flex-basis:100%}.top .btn{padding-inline:9px}}
 </style>
 </head>
 <body>
@@ -484,7 +489,7 @@ button,select,input,textarea{font-family:inherit}
     <div class="foot"><span class="chip" id="live" title="Connection"><span class="dot"></span>Connecting…</span><span data-theme-slot></span><button class="nav gear" id="nav-settings" data-p="settings" aria-label="Settings / Extras" title="Settings / Extras"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
   </aside>
   <main class="main" id="main" tabindex="-1">
-    <div class="top"><div><h1 id="pg-title" tabindex="-1">Overview</h1><p id="pg-sub"></p></div><button class="btn" id="installed-version" title="Check for updates" hidden></button><button class="btn" id="fb-open" type="button">Feedback</button></div>
+    <div class="top"><div><h1 id="pg-title" tabindex="-1">Overview</h1><p id="pg-sub"></p></div><button class="btn" id="cfg-save" title="Save configuration">Save</button><button class="btn" id="cfg-load" title="Load configuration">Load</button><button class="btn" id="installed-version" title="Check for updates" hidden></button><button class="btn" id="fb-open" type="button">Feedback</button></div>
     <div class="content">
       <div class="banner warning" id="conn" hidden role="status"><div class="ic">!</div><div><div class="t" id="conn-t">Live data paused</div><div class="s" id="conn-s"></div></div></div>
       <div class="banner info" id="upd" hidden><div class="ic">↑</div><div><div class="t" id="upd-t">Update available</div><div class="s" id="upd-s"></div><details id="upd-details"><summary>What's new</summary><div id="upd-notes" tabindex="0"></div></details></div><div class="act"><button class="btn" id="upd-later">Later</button><button class="btn primary" id="upd-go">Update now</button></div></div>
@@ -695,6 +700,17 @@ button,select,input,textarea{font-family:inherit}
   <div class="seg" id="fb-kind" style="margin-bottom:10px"><button data-k="idea" aria-pressed="true">Idea</button><button data-k="bug" aria-pressed="false">Bug</button><button data-k="love" aria-pressed="false">Love it</button></div>
   <textarea id="fb-msg" maxlength="1000" placeholder="What should be better?" aria-label="Your feedback" aria-describedby="fb-st"></textarea>
   <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px"><span class="muted" id="fb-st" role="status">Anonymous</span><div style="display:flex;gap:8px"><button class="btn" id="fb-cancel">Cancel</button><button class="btn primary" id="fb-send">Send</button></div></div></div></div>
+<dialog id="cfg-dialog" aria-labelledby="cfg-title">
+  <div class="cfg-row"><h2 id="cfg-title">Configurations</h2><button class="btn" id="cfg-close">Close</button></div>
+  <fieldset id="cfg-body">
+    <div id="cfg-edit"><label>Configuration name<input id="cfg-name" placeholder="Quiet evening" maxlength="60" autocomplete="off"></label>
+      <p>Save fan previews, learned speeds, names, hidden cards, alerts and dashboard layout on this PC. Your library stays here through updates.</p>
+      <label id="cfg-include-box"><input type="checkbox" id="cfg-include"> Include solid colors reported by OpenRGB</label><button class="btn primary" id="cfg-save-now">Save</button></div>
+    <div id="cfg-list" hidden><div id="cfg-items"></div><button class="btn" id="cfg-undo" hidden>Undo last load</button></div>
+    <div id="cfg-review" hidden><p>Load these settings and refresh Sentinel? Your previous settings will be available under Load → Undo last load. This won't spin up fans or run a test.</p><label id="cfg-apply-box"><input type="checkbox" id="cfg-apply-lights"> <span id="cfg-light-count"></span></label>
+      <button class="btn" id="cfg-back">Back</button> <button class="btn primary" id="cfg-restore">Load configuration</button></div>
+  </fieldset><p id="cfg-status" role="status"></p>
+</dialog>
 <div class="modal-bg" id="rn-bg" role="dialog" aria-modal="true" aria-labelledby="rn-h"><div class="modal">
   <h3 id="rn-h">Name this fan</h3><p>For example: Front intake, AIO pump, Rear exhaust. Leave empty to use the original name.</p>
   <input type="text" id="rn-in" maxlength="40" aria-label="Fan name">
@@ -1532,6 +1548,7 @@ setInterval(() => { const st = connState(Date.now()), full = snap && snap.hardwa
 setInterval(() => { if ((page === "overview" || resource) && !document.hidden && Date.now()-lastAppsRequest >= (appsExpanded?5000:2500)) loadApps(); }, 2500);
 </script>
 <script src="/ui/resource_view.js"></script>
+<script src="/ui/configurations.js"></script>
 <script src="/ui/fan_monitor.js"></script>
 <script src="/ui/fan_curves.js"></script>
 <script src="/ui/lighting.js"></script>
