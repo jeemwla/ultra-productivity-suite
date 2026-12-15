@@ -241,7 +241,7 @@ async def get_lighting():
     try:
         return {"devices": await asyncio.to_thread(lighting.list_devices)}
     except Exception:
-        return {"devices": [], "error": "Could not read devices from OpenRGB."}
+        return {"devices": [], "error": "Could not access the motherboard lighting controller."}
 
 
 @app.post("/api/lighting")
@@ -254,9 +254,9 @@ async def set_lighting(payload: LightingPayload):
         await asyncio.to_thread(lighting.apply, payload.device, payload.zone, payload.color, payload.count)
         return {"ok": True}
     except OSError:
-        return {"ok": False, "error": "Check that the local OpenRGB SDK server is running."}
+        return {"ok": False, "error": "The lighting controller is busy or unavailable. Close other lighting tools and refresh."}
     except Exception:
-        return {"ok": False, "error": "Could not apply the color. Check Direct mode support and the zone's LED count."}
+        return {"ok": False, "error": "Could not apply the color. Refresh to check this connection."}
 
 
 @app.get("/")

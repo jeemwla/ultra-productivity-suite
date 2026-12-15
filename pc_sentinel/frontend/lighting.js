@@ -100,7 +100,7 @@
     renderPreview();
     if(!common){$('sample').textContent='Choose a color';$('hero').style.setProperty('--light','var(--ink-3)');}
     $('caption').textContent=active.kind==='fans'?(one?'Only this connection will change.':'One color across all fan connections, including any strips sharing them.'):'Choose a color to apply it immediately.';
-    $('result').textContent=common?'Current color reported by OpenRGB.':'Ready. No changes made.';
+    $('result').textContent=common?'Last color sent by this app.':'Ready. No changes made.';
   }
   function choose(group){
     active=group;$('name').textContent=group.name;$('expert').open=false;
@@ -114,13 +114,13 @@
     if(busy)return;lock(true);$('controls').hidden=true;$('status').textContent='Looking for lights…';
     try{
       const data=await api('/api/lighting');groups=groupDevices(data.devices||[]);
-      if(!groups.length)throw new Error();
+      if(!groups.length){$('status').textContent=data.error||'No supported lighting controller found. This version supports Gigabyte B850M EAGLE WIFI6E ICE fan lighting.';$('help').open=true;return;}
       $('targets').replaceChildren(...groups.map(g=>{
         const button=document.createElement('button');button.type='button';button.append(icon(g.kind),document.createTextNode(g.name));button.onclick=()=>choose(g);return button;
       }));
       choose(groups.find(g=>g.id===active?.id)||groups[0]);$('controls').hidden=false;
-      $('status').textContent='Connected to OpenRGB';
-    }catch{ $('status').textContent='No lights found. Start the OpenRGB SDK server, then select Refresh.';$('help').open=true; }
+      $('status').textContent='Motherboard lighting · Controlled directly';
+    }catch{ $('status').textContent='Unable to find lights. Select Refresh to try again.';$('help').open=true; }
     finally{lock(false);}
   }
   async function send(resize=false){
@@ -129,22 +129,17 @@
     if(resize && (rows.length!==1 || !$('count').value || !$('count').reportValidity()))return;
     const enabled=rows.filter(x=>resize||x.zone.count>0);
     if(!enabled.length){$('result').textContent='No lights configured. Open Advanced settings to set the length.';return;}
-    lock(true);$('result').textContent='Applying…';let sent=0;
+    lock(true);$('result').textContent='Applying…';
     try{
-      for(const {device,zone} of enabled){
-        const body={device:device.id,zone:zone.id,color};if(resize)body.count=$('count').valueAsNumber;
-        const r=await api('/api/lighting',{method:'POST',body:JSON.stringify(body)});
-        if(!r.ok)throw new Error();sent++;
-      }
-      const data=await api('/api/lighting');
-      const verified=enabled.every(({device,zone})=>{
-        const fresh=data.devices.find(d=>d.id===device.id),z=fresh?.zones.find(v=>v.id===zone.id);
-        if(!z)return false;Object.assign(zone,z);device.mode=fresh.mode;
-        return fresh.mode==='Direct'&&z.color===color;
-      });
-      $('result').textContent=verified?'Color confirmed by OpenRGB.':'Sent, but the controller did not confirm. Check your lights.';
-      if(enabled.length<rows.length)$('result').textContent+=' Some connections have no lights configured.';
-    }catch{ $('result').textContent=(sent?'Only some changes were confirmed. ':'Could not confirm the change. ')+'Refresh to check your lights.'; }
+      const {device,zone}=enabled[0];
+      const body={device:device.id,zone:enabled.length===device.zones.length?-1:zone.id,color};
+      if(resize)body.count=$('count').valueAsNumber;
+      const result=await api('/api/lighting',{method:'POST',body:JSON.stringify(body)});
+      if(!result.ok){$('result').textContent=result.error||'Could not change your lights. Try Refresh.';return;}
+      for(const row of enabled)row.zone.color=color;
+      if(resize)zone.count=body.count;
+      $('result').textContent='Color sent to the motherboard.';
+    }catch{ $('result').textContent='Could not change the lights. Refresh to try again.'; }
     finally{lock(false);}
   }
   for(const [name,hex] of Object.entries(palette)){

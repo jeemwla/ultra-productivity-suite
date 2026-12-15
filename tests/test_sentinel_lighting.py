@@ -1,48 +1,49 @@
+"""No actual controller access in these tests."""
 import asyncio
 import struct
 import unittest
-from unittest.mock import patch
+from unittest.mock import patch,MagicMock
 
 from pc_sentinel.backend import lighting as rgb
 
 
 class TestLighting(unittest.TestCase):
-    def setUp(self):
-        mock = patch.object(rgb, 'Client')
-        self.client = mock.start().return_value
-        self.addCleanup(mock.stop)
-        self.device = {'id': '0:desk', 'mode': 'Direct', 'zones': [
-            {'id': 0, 'min': 0, 'max': 30, 'count': 2}]}
-        self.client.device.return_value = self.device, {'direct': b'mode'}
-
-    def test_no_write_for_stale_device_or_bad_size(self):
-        for args in [('0:other', 0, None), ('0:desk', 1, None), ('0:desk', 0, 31), ('0:desk', -1, 1)]:
+    def test_protocol_size_bounds_order_and_offset(self):
+        frames=list(rgb.packets(0,48,'#123456',(1,0,2)))
+        self.assertEqual([len(f) for f in frames],[64]*3)
+        self.assertEqual([struct.unpack_from('<BBHB',f) for f in frames],
+                         [(204,88,0,57),(204,88,57,57),(204,88,114,30)])
+        self.assertEqual(frames[0][5:8],bytes.fromhex('341256'))
+        for bad in (0,257):
             with self.assertRaises(rgb.LightingError):
-                rgb.apply(args[0], args[1], '#abcdef', args[2])
-        self.client._send.assert_not_called()
+                list(rgb.packets(1,bad,'#000000',(0,1,2)))
 
-    def test_direct_zone_packet(self):
-        rgb.apply('0:desk', 0, '#123456')
-        self.client._send.assert_called_once_with(1051, struct.pack('<IiH', 18, 0, 2) + bytes.fromhex('12345600') * 2, 0)
+    def test_invalid_calibration_refused(self):
+        first=bytearray(64);first[:2]=bytes([204,1]);first[12:27]=b'IT5711-GIGABYTE';first[56:60]=bytes.fromhex('00c01157')
+        second=bytearray(64);second[0]=204
+        first[44:52]=bytes.fromhex('0200010002000100');second[4:8]=bytes.fromhex('02000100')
+        self.assertEqual(rgb.orders(first,second),[(1,0,2)]*3)
+        second[4]=1
+        with self.assertRaises(rgb.LightingError):rgb.orders(first,second)
 
-    def test_unconfirmed_resize_stops_before_color(self):
-        with self.assertRaises(rgb.LightingError):
-            rgb.apply('0:desk', 0, '#ffffff', 4)
-        self.client._send.assert_called_once_with(1000, struct.pack('<ii', 0, 4), 0)
+    def test_unknown_board_never_opens_hardware(self):
+        with patch.object(rgb,'board_matches',return_value=False),patch.object(rgb,'Hid') as hid:
+            self.assertEqual(rgb.list_devices(),[])
+            with self.assertRaises(rgb.LightingError):rgb.apply('x',0,'#000000')
+            hid.assert_not_called()
 
-    def test_invalid_packet(self):
-        with self.assertRaises(rgb.LightingError):
-            rgb.parse_device(0, b'bad')
+    def test_stale_or_busy_controller_never_written(self):
+        with patch.object(rgb,'board_matches',return_value=True),patch.object(rgb,'Hid') as hid,patch.object(rgb,'find_controller',return_value='path'),patch.object(rgb,'state',return_value={}):
+            with self.assertRaises(rgb.LightingError):rgb.apply('other',0,'#abcdef')
+            hid.return_value.open.side_effect=PermissionError()
+            with self.assertRaises(PermissionError):rgb.apply(rgb.describe('path')['id'],0,'#abcdef')
+            hid.return_value.write.assert_not_called()
 
     def test_api_hides_internal_errors(self):
         from pc_sentinel.backend import main
-        payload = main.LightingPayload(device='0:desk', zone=0, color='#123456')
-        for failure in (OSError, rgb.LightingError, RuntimeError):
-            with self.subTest(failure=failure), patch.object(rgb, 'Client', side_effect=failure('private detail')):
-                read = asyncio.run(main.get_lighting())
-                write = asyncio.run(main.set_lighting(payload))
-                self.assertEqual(read['devices'], [])
-                self.assertFalse(write['ok'])
-                for result in (read, write):
-                    self.assertTrue(result['error'])
-                    self.assertNotIn('private detail', str(result))
+        payload=main.LightingPayload(device='native:test',zone=0,color='#123456')
+        for failure in (OSError,rgb.LightingError,RuntimeError):
+            with self.subTest(failure=failure),patch.object(rgb,'board_matches',side_effect=failure('private detail')):
+                read=asyncio.run(main.get_lighting());write=asyncio.run(main.set_lighting(payload))
+                self.assertEqual(read['devices'],[]);self.assertFalse(write['ok'])
+                self.assertNotIn('private detail',str((read,write)))

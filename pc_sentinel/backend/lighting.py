@@ -1,179 +1,218 @@
-"""Bounded stdlib OpenRGB SDK protocol-v0 client; socket target is fixed to loopback."""
-import hashlib
-import threading
-import socket
-import struct
+"""PC Sentinel native Windows lighting: a narrow, volatile IT5711 HID driver.
 
-HOST, PORT = "127.0.0.1", 6742
-TIMEOUT = 1.0
-MAX_PACKET = 4 * 1024 * 1024
-MAGIC = b"ORGB"
-REQUEST_COUNT, REQUEST_DATA = 0, 1
-RESIZE_ZONE, UPDATE_ZONE_LEDS, UPDATE_MODE = 1000, 1051, 1101
+No background service, sockets, profile flash writes, or firmware updates. Only
+explicit color requests open a write handle. The controller has no color
+readback; keep last-sent colors distinct from measured hardware state.
+"""
+import ctypes as ct
+from ctypes import wintypes as wt
+import hashlib
+import json
+import os
+import struct
+import tempfile
+import threading
+import time
+import uuid
+from contextlib import contextmanager
+
+from . import preferences
+
+BOARD = "B850M EAGLE WIFI6E ICE"
+USB_ID = "vid_048d&pid_5711"
+CHANNELS = (0x58, 0x59, 0x62)
+MASKS = (1, 2, 8)
+SIZE = 64
+LOCK = threading.Lock()
 
 
 class LightingError(Exception):
     pass
 
 
-def _recv_exact(sock, size):
-    if not 0 <= size <= MAX_PACKET:
-        raise LightingError("Invalid SDK packet size")
-    chunks = bytearray()
-    while len(chunks) < size:
-        part = sock.recv(size - len(chunks))
-        if not part:
-            raise LightingError("OpenRGB closed the connection")
-        chunks.extend(part)
-    return bytes(chunks)
+def board_matches():
+    if os.name != "nt":
+        return False
+    import winreg
+    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\BIOS") as key:
+        def read(field):
+            return winreg.QueryValueEx(key, field)[0].strip().upper()
+        return read("BaseBoardProduct") == BOARD and read("BaseBoardManufacturer").startswith("GIGABYTE")
 
 
-class Reader:
-    def __init__(self, data): self.data, self.pos = data, 0
-    def take(self, fmt):
-        n = struct.calcsize(fmt)
-        if self.pos + n > len(self.data): raise LightingError("Truncated OpenRGB device data")
-        result = struct.unpack_from(fmt, self.data, self.pos); self.pos += n
-        return result
-    def string(self):
-        (n,) = self.take("<H")
-        if n > 4096: raise LightingError("Invalid OpenRGB string")
-        (raw,) = self.take(f"<{n}s")
-        return raw.rstrip(b"\0").decode("utf-8", "replace")
-    def listed(self, parse):
-        (count,) = self.take("<H")
-        if count > 4096: raise LightingError("Invalid OpenRGB list size")
-        return [parse() for _ in range(count)]
+def interfaces():
+    # Configuration Manager returns present HID interfaces only (MULTI_SZ).
+    cfg = ct.WinDLL('cfgmgr32', use_last_error=True)
+    guid = ct.create_string_buffer(uuid.UUID('4d1e55b2-f16f-11cf-88cb-001111000030').bytes_le)
+    size = wt.ULONG()
+    if cfg.CM_Get_Device_Interface_List_SizeW(ct.byref(size), guid, None, 0) or not 1 <= size.value <= 1048576:
+        raise LightingError('Cannot enumerate lights')
+    data = ct.create_unicode_buffer(size.value)
+    if cfg.CM_Get_Device_Interface_ListW(guid, None, data, size, 0):
+        raise LightingError('Device list changed')
+    return [path for path in data[:].split(chr(0)) if USB_ID in path.lower()]
 
 
-def parse_device(index, data):
-    r = Reader(data)
-    (packet_size, dev_type) = r.take("<Ii")
-    if packet_size != len(data): raise LightingError("Invalid device packet length")
-    name = r.string()
-    # Protocol v0 metadata has no vendor field.
-    description, version, serial, location = (r.string() for _ in range(4))
-    (mode_count, active_mode) = r.take("<Hi")
-    if mode_count > 4096: raise LightingError("Invalid mode count")
-    modes = {}
-    mode = ''
-    for i in range(mode_count):
-        start = r.pos
-        label = r.string()
-        r.take('<9I')
-        colors, = r.take('<H')
-        r.take(f'<{colors*4}s')
-        if i == active_mode:
-            mode = label
-        if label.lower() == 'direct':
-            modes['direct'] = struct.pack('<II', 8 + r.pos - start, i) + data[start:r.pos]
-    zones = []
-    def parse_zone():
-        zname = r.string()
-        ztype, minimum, maximum, current = r.take("<iIII")
-        if current > 65535 or current > maximum or minimum > maximum:
-            raise LightingError("Invalid zone size")
-        (matrix,) = r.take("<H")
-        if matrix:
-            height, width = r.take("<II")
-            if height * width > 100000: raise LightingError("Invalid matrix size")
-            r.take("<" + "I" * (height * width))
-        zones.append({"id": len(zones), "name": zname, "count": current, "min": minimum, "max": maximum})
-    r.listed(parse_zone)
-    # Remaining lists (LED descriptions and current RGB values).
-    def led(): r.string(); r.take("<I")
-    r.listed(led)
-    colors = r.listed(lambda: r.take("<3s1x")[0])
-    offset = 0
-    for zone in zones:
-        pixels = colors[offset:offset + zone["count"]]
-        offset += zone["count"]
-        if pixels and len(pixels) == zone["count"] and len(set(pixels)) == 1:
-            zone["color"] = "#" + pixels[0].hex()
-    identity = hashlib.sha256(repr((dev_type, name, serial, location, [z['name'] for z in zones])).encode()).hexdigest()[:24]
-    return {'id': f'{index}:{identity}', 'name': name, 'type': dev_type, 'mode': mode, 'zones': zones}, modes
-
-
-class Client:
+class Hid:
     def __init__(self):
-        self.sock = socket.create_connection((HOST, PORT), timeout=TIMEOUT)
-        self.sock.settimeout(TIMEOUT)
-    def close(self): self.sock.close()
+        self.k = ct.WinDLL('kernel32', use_last_error=True)
+        self.h = ct.WinDLL('hid', use_last_error=True)
+        self.k.CreateFileW.argtypes = [wt.LPCWSTR, wt.DWORD, wt.DWORD, ct.c_void_p, wt.DWORD, wt.DWORD, wt.HANDLE]
+        self.k.CreateFileW.restype = wt.HANDLE
+        self.k.CloseHandle.argtypes = [wt.HANDLE]
+        self.h.HidD_GetPreparsedData.argtypes = [wt.HANDLE, ct.POINTER(ct.c_void_p)]
+        self.h.HidD_FreePreparsedData.argtypes = [ct.c_void_p]
+        self.h.HidP_GetCaps.argtypes = [ct.c_void_p, ct.c_void_p]
+        for f in (self.h.HidD_GetFeature, self.h.HidD_SetFeature):
+            f.argtypes = [wt.HANDLE, ct.c_void_p, wt.ULONG]
+            f.restype = ct.c_ubyte
 
-    def _send(self, packet_id, data=b"", device=0):
-        if len(data) > MAX_PACKET: raise LightingError("SDK packet too large")
-        self.sock.sendall(MAGIC + struct.pack("<III", device, packet_id, len(data)) + data)
+    @contextmanager
+    def open(self, path, write=False):
+        handle = self.k.CreateFileW(path, 0xc0000000 if write else 0, 0 if write else 3, None, 3, 0, None)
+        if handle == wt.HANDLE(-1).value:
+            raise ct.WinError(ct.get_last_error())
+        try:
+            yield handle
+        finally:
+            self.k.CloseHandle(handle)
 
-    def _response(self, packet_id):
-        magic, dev, response_id, size = struct.unpack("<4sIII", _recv_exact(self.sock, 16))
-        if magic != MAGIC or response_id != packet_id or size > MAX_PACKET:
-            raise LightingError("Invalid OpenRGB response")
-        return _recv_exact(self.sock, size)
+    def caps(self, handle):
+        descriptor = ct.c_void_p()
+        if not self.h.HidD_GetPreparsedData(handle, ct.byref(descriptor)):
+            raise LightingError('HID descriptor unavailable')
+        try:
+            data = (ct.c_ushort * 32)()
+            if self.h.HidP_GetCaps(descriptor, data) != 0x110000:
+                raise LightingError('Invalid HID descriptor')
+            return data[0], data[1], data[4]
+        finally:
+            self.h.HidD_FreePreparsedData(descriptor)
 
-    def request(self, packet_id, data=b"", device=0):
-        self._send(packet_id, data, device)
-        return self._response(packet_id)
+    def write(self, handle, report):
+        if len(report) != SIZE or report[0] != 0xcc or report[1] not in (0x60,0x61,0x32,*CHANNELS):
+            raise LightingError('Invalid report')
+        if not self.h.HidD_SetFeature(handle, ct.create_string_buffer(report, SIZE), SIZE):
+            raise ct.WinError(ct.get_last_error())
 
-    def devices(self):
-        raw = self.request(REQUEST_COUNT)
-        if len(raw) != 4: raise LightingError("Invalid device count")
-        (count,) = struct.unpack("<I", raw)
-        if count > 256: raise LightingError("Too many OpenRGB devices")
-        return [self.device(i)[0] for i in range(count)]
+    def query(self, handle, code):
+        self.write(handle, bytes((0xcc,code)).ljust(SIZE,bytes(1)))
+        buf = ct.create_string_buffer(bytes([0xcc]), SIZE)
+        if not self.h.HidD_GetFeature(handle, buf, SIZE):
+            raise ct.WinError(ct.get_last_error())
+        return buf.raw
 
-    def device(self, i):
-        return parse_device(i, self.request(REQUEST_DATA, struct.pack("<I", 0), device=i))
+
+def find_controller(driver):
+    matches = []
+    for path in interfaces():
+        with driver.open(path) as handle:
+            if driver.caps(handle) == (0xcc, 0xff89, SIZE):
+                matches.append(path)
+    if len(matches) != 1:
+        raise LightingError('No unique compatible controller')
+    return matches[0]
+
+
+def orders(first, second):
+    # Read calibration, never write or assume the RGB byte order.
+    if (len(first) != SIZE or len(second) != SIZE or first[:2] != bytes((0xcc, 1)) or second[0] != 0xcc
+            or not first[12:40].startswith(b'IT5711-GIGABYTE') or first[56:60] != bytes.fromhex('00c01157')):
+        raise LightingError('Unrecognized lighting controller')
+    result = []
+    for field in (first[44:48], first[48:52], second[4:8]):
+        if sorted(field[:3]) != [0, 1, 2] or field[3]:
+            raise LightingError('Invalid header calibration')
+        result.append(tuple(field[2::-1]))
+    return result
+
+
+def packets(index, count, color, order):
+    if index not in range(len(CHANNELS)) or not 1 <= count <= 256 or sorted(order) != [0, 1, 2]:
+        raise LightingError('Invalid light settings')
+    rgb = bytes.fromhex(color[1:])
+    if not color.startswith('#') or len(rgb) != 3:
+        raise LightingError('Invalid color')
+    pixel = bytearray(3)
+    for position, channel in zip(order, rgb):
+        pixel[position] = channel
+    for start in range(0, count, 19):
+        block = pixel * min(19, count - start)
+        header = struct.pack('<BBHB', 0xcc, CHANNELS[index], 3 * start, len(block))
+        yield (header + block).ljust(SIZE, bytes(1))
+
+
+def state_path():
+    return preferences.path().with_name('sentinel_lights.json')
+
+
+def state(identity):
+    try:
+        path = state_path()
+        if path.stat().st_size <= 4096:
+            saved = json.loads(path.read_text('utf8'))
+            if isinstance(saved, dict) and saved.get('id') == identity:
+                return saved
+    except (ValueError, OSError, RecursionError):
+        pass
+    return {'id': identity}
+
+
+def describe(path):
+    identity = 'native:' + hashlib.sha256((BOARD + path.lower()).encode()).hexdigest()[:24]
+    saved = state(identity)
+    zones = []
+    for index in range(3):
+        row = saved.get(str(index))
+        if not isinstance(row, dict):
+            row = {}
+        count = row.get('count')
+        if type(count) is not int or not 1 <= count <= 256:
+            count = 48
+        color = row.get('color')
+        if not isinstance(color, str) or len(color) != 7 or color[0] != '#' or any(ch not in '0123456789abcdefABCDEF' for ch in color[1:]):
+            color = None
+        zones.append({'id': index, 'name': f'ARGB_V2_{index+1}', 'min': 1, 'max': 256, 'count': count, 'color': color})
+    return {'name': BOARD, 'type': 0, 'id': identity, 'mode': 'Direct', 'zones': zones}
 
 
 def list_devices():
-    client = Client()
-    try: return client.devices()
-    finally: client.close()
-
-
-
-_lock = threading.Lock()
+    if not board_matches():
+        return []
+    with LOCK:
+        return [describe(find_controller(Hid()))]
 
 
 def apply(device_id, zone_id, color, count=None):
-    if count is not None and (zone_id < 0 or not 1 <= count <= 65535):
-        raise LightingError('Choose one zone and a positive LED count')
-    prefix = device_id.partition(':')[0]
-    if not prefix.isascii() or not prefix.isdigit() or len(prefix) > 3 or int(prefix) >= 256:
-        raise LightingError('Refresh the device list')
-    index = int(prefix)
-    pixel = bytes.fromhex(color[1:]) + b'\0'
-    if not _lock.acquire(False):
-        raise LightingError('Another lighting command is in progress')
-    try:
-        client = Client()
-        try:
-            device, modes = client.device(index)
-            if device['id'] != device_id:
-                raise LightingError('Device changed. Refresh the device list')
-            zones = device['zones']
-            if not -1 <= zone_id < len(zones) or not zones:
-                raise LightingError('Refresh the zone list')
-            targets = zones if zone_id == -1 else [zones[zone_id]]
-            if count is not None and not targets[0]['min'] <= count <= targets[0]['max']:
-                raise LightingError('Count outside zone limits')
-            if not any(z['count'] for z in targets) and not count:
-                raise LightingError('Configure the LED count first')
-            if 'direct' not in modes:
-                raise LightingError('This controller does not support Direct mode')
-            if device['mode'].lower() != 'direct':
-                client._send(UPDATE_MODE, modes['direct'], index)
-            if count is not None and count != targets[0]['count']:
-                client._send(RESIZE_ZONE, struct.pack('<ii', zone_id, count), index)
-                updated, _ = client.device(index)
-                if updated['id'] != device_id or updated['zones'][zone_id]['count'] != count:
-                    raise LightingError('Resize not confirmed. Refresh before continuing')
-            for z in targets:
-                n = count or z['count']
-                if n:
-                    payload = struct.pack('<IiH', 10 + 4*n, z['id'], n) + pixel*n
-                    client._send(UPDATE_ZONE_LEDS, payload, index)
-        finally:
-            client.close()
-    finally:
-        _lock.release()
+    if not board_matches() or zone_id not in (-1, 0, 1, 2) or (count is not None and (zone_id == -1 or not 1 <= count <= 256)):
+        raise LightingError('Unsupported selection')
+    with LOCK:
+        driver = Hid()
+        path = find_controller(driver)
+        device = describe(path)
+        if device['id'] != device_id:
+            raise LightingError('Device changed')
+        config = state(device_id)
+        selected = range(3) if zone_id == -1 else [zone_id]
+        with driver.open(path, True) as handle:
+            if driver.caps(handle) != (0xcc, 0xff89, SIZE):
+                raise LightingError('Device changed')
+            order = orders(driver.query(handle, 0x60), driver.query(handle, 0x61))
+            pending = []
+            for i in selected:
+                old_count = device['zones'][i]['count']
+                length = count if count is not None else old_count
+                if length < old_count:
+                    pending.extend(packets(i, old_count, '#000000', order[i]))
+                pending.extend(packets(i, length, color, order[i]))
+                config[str(i)] = {'count': length, 'color': color.lower()}
+            # Direct lighting mode for the three physical ARGB sockets. No RGB_C writes.
+            driver.write(handle, bytes((0xcc, 0x32, sum(MASKS))).ljust(SIZE, bytes(1)))
+            time.sleep(.05)
+            for report in pending:
+                driver.write(handle, report)
+        destination = state_path()
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(mode='w', dir=destination.parent, delete=False, encoding='utf8') as out:
+            json.dump(config, out)
+        os.replace(out.name, destination)

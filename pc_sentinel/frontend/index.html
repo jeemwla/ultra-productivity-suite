@@ -566,12 +566,12 @@ button,select,input,textarea{font-family:inherit}
               <label>Control separately<select id="rgb-zone"></select></label>
               <div id="rgb-size" hidden><label>LEDs on this connection<input id="rgb-count" type="number" step="1"></label>
               <p>Use the length from the fan manual. Resizing may reset other lights on this controller.</p><button class="btn" id="rgb-resize">Set length and color</button></div>
-              <p>Changing color switches the device to Direct mode. This can stop other effects.</p>
+              <p>Choosing a color replaces the current motherboard lighting effect.</p>
             </details>
           </section>
         </fieldset>
         <details id="rgb-help"><summary>Lights not changing?</summary>
-          <p>Open OpenRGB, start its SDK server on this PC, then select Refresh. Close other lighting apps that might override your colors.</p>
+          <p>Close other lighting utilities and select Refresh. Fan lighting requires a supported motherboard connection.</p>
           <p>For fans connected to a hub, enable motherboard sync on the hub. If only one light turns on, open Advanced settings and select the affected connection.</p>
         </details>
       </section>
