@@ -30,7 +30,48 @@
     }
     return [...map.values()].sort((a,b)=>Number(b.kind==='fans')-Number(a.kind==='fans'));
   }
+  const wheel=$('wheel');
+  let drag=null;
+  function cursorPosition(hex){
+    const [r,g,b]=hex.slice(1).match(/../g).map(v=>parseInt(v,16));
+    const peak=Math.max(r,g,b),delta=peak-Math.min(r,g,b);
+    const angle=!delta?0:Math.PI/3*(peak===r?(g-b)/delta:peak===g?2+(b-r)/delta:4+(r-g)/delta);
+    const radius=peak?delta/peak:0;
+    return [radius*Math.sin(angle),-radius*Math.cos(angle)];
+  }
+  function previewPoint(x,y){
+    const saturation=Math.min(1,Math.hypot(x,y));
+    const hue=(Math.atan2(x,-y)*3/Math.PI+6)%6;
+    selected='#'+[5,3,1].map(n=>{
+      const k=(hue+n)%6;
+      return Math.round(255*(1-saturation*Math.max(0,Math.min(k,4-k,1)))).toString(16).padStart(2,'0');
+    }).join('');
+    off=false;renderPreview();$('sample').textContent='Preview';
+    $('result').textContent=drag?'Release to apply.':'Press Enter to apply.';
+  }
+  function pointer(e){
+    const rect=wheel.getBoundingClientRect();
+    previewPoint(2*(e.clientX-rect.left)/rect.width-1,2*(e.clientY-rect.top)/rect.height-1);
+  }
+  wheel.onpointerdown=e=>{
+    if(busy||drag||e.button!==0)return;
+    drag={id:e.pointerId,selected,off};wheel.setPointerCapture(e.pointerId);pointer(e);
+  };
+  wheel.onpointermove=e=>{if(drag?.id===e.pointerId)pointer(e);};
+  wheel.onpointerup=e=>{if(drag?.id!==e.pointerId)return;pointer(e);drag=null;send();};
+  wheel.onpointercancel=wheel.onlostpointercapture=e=>{
+    if(drag?.id!==e.pointerId)return;
+    selected=drag.selected;off=drag.off;drag=null;renderPreview();$('result').textContent='Selection canceled.';
+  };
+  wheel.onkeydown=e=>{
+    if(busy||drag||!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))return;
+    e.preventDefault();const [x,y]=cursorPosition(selected),step=e.shiftKey ? .10 : .025;
+    previewPoint(x+step*((e.key==='ArrowRight')-(e.key==='ArrowLeft')),y+step*((e.key==='ArrowDown')-(e.key==='ArrowUp')));
+  };
+  wheel.onclick=e=>{if(!e.detail&&!drag&&!busy){off=false;send();}};
   function renderPreview(){
+    const [x,y]=cursorPosition(selected);
+    $('cursor').style.left=(50+50*x)+'%';$('cursor').style.top=(50+50*y)+'%';
     const level=Number($('level').value);
     const hex='#'+selected.slice(1).match(/../g).map(c=>Math.round(parseInt(c,16)*level/100).toString(16).padStart(2,'0')).join('');
     $('hero').style.setProperty('--light',off?'var(--ink-3)':hex);
