@@ -24,8 +24,8 @@
       const fan=(device.type===0 && /argb|d_led|addr_led|addressable|digital led/i.test(zone.name)) ||
         (/^fan(?:s|\b|\d)/i.test(zone.name) && ![1,5].includes(device.type));
       const kind=fan?'fans':device.type===1?'memory':device.type===5?'keyboard':'other';
-      const id=fan||kind==='memory'?kind:device.id;
-      const name=fan?'All fans':kind==='memory'?'Memory':kind==='keyboard'?'Keyboard':device.type===0?'Motherboard':device.name;
+      const id=fan?kind:device.id;
+      const name=fan?'All fans':device.label||(kind==='keyboard'?'Keyboard':device.name);
       if(!map.has(id)) map.set(id,{id,name,kind,items:[]});
       map.get(id).items.push({device,zone});
     }
@@ -99,13 +99,19 @@
     }
     renderPreview();
     if(!common){$('sample').textContent='Choose a color';$('hero').style.setProperty('--light','var(--ink-3)');}
-    $('caption').textContent=active.kind==='fans'?(one?'Only this connection will change.':'One color across all fan connections, including any strips sharing them.'):'Choose a color to apply it immediately.';
+    $('caption').textContent=active.kind==='keyboard'?'The keyboard must already be in Direct mode.':active.kind==='other'?'Controls only the RGB strip plugged into LED_C, not the fan lights.':active.kind==='fans'?(one?'Only this connection will change.':'One color across all fan connections, including any strips sharing them.'):'Choose a color to apply it immediately.';
     $('result').textContent=common?'Last color sent by this app.':'Ready. No changes made.';
   }
   function choose(group){
     active=group;$('name').textContent=group.name;$('expert').open=false;
     $('picture').replaceChildren(icon(group.kind,true));
     [...$('targets').children].forEach((b,i)=>b.setAttribute('aria-pressed',String(groups[i]===group)));
+    const device=group.items[0].device;
+    const supported=device.controllable!==false;
+    $('actions').hidden=!supported;$('off').hidden=!supported;$('together').hidden=true;
+    $('device-note').textContent=[device.name,device.model,group.kind==='fans'?'Three lighting connections':device.type===0?'LED_C · 12 V RGB header':''].filter(Boolean).join(' · ');
+    $('unavailable').hidden=supported;
+    if(!supported){$('unavailable').textContent=device.reason||'Lighting control unavailable for this model.';return;}
     const options=group.items.map(({zone,device},i)=>new Option(`${device.name} · ${zone.name} (${i+1})`,i));
     if(options.length>1) options.unshift(new Option('All together','all'));
     $('zone').replaceChildren(...options);showSelection();
@@ -114,17 +120,21 @@
     if(busy)return;lock(true);$('controls').hidden=true;$('status').textContent='Looking for lights…';
     try{
       const data=await api('/api/lighting');groups=groupDevices(data.devices||[]);
-      if(!groups.length){$('status').textContent=data.error||'No supported lighting controller found. This version supports Gigabyte B850M EAGLE WIFI6E ICE fan lighting.';$('help').open=true;return;}
+      if(!groups.length){$('status').textContent=data.error||'No compatible lights found. Check connections, then select Refresh.';$('help').open=true;return;}
       $('targets').replaceChildren(...groups.map(g=>{
-        const button=document.createElement('button');button.type='button';button.append(icon(g.kind),document.createTextNode(g.name));button.onclick=()=>choose(g);return button;
+        const button=document.createElement('button'),device=g.items[0].device;
+        const title=document.createElement('span'),detail=document.createElement('small');
+        button.type='button';title.textContent=g.name;detail.textContent=g.kind==='fans'?'ARGB 1, 2 and 3':device.name;
+        if(device.controllable===false)detail.textContent+=' · Detected only';
+        title.append(detail);button.append(icon(g.kind),title);button.onclick=()=>choose(g);return button;
       }));
       choose(groups.find(g=>g.id===active?.id)||groups[0]);$('controls').hidden=false;
-      $('status').textContent='Motherboard lighting · Controlled directly';
+      $('status').textContent=`${groups.length} lighting groups · ${groups.filter(g=>g.items[0].device.controllable!==false).length} with color controls`;
     }catch{ $('status').textContent='Unable to find lights. Select Refresh to try again.';$('help').open=true; }
     finally{lock(false);}
   }
   async function send(resize=false){
-    if(busy||!active)return;
+    if(busy||!active||active.items[0].device.controllable===false)return;
     const rows=targets(),color=renderPreview();
     if(resize && (rows.length!==1 || !$('count').value || !$('count').reportValidity()))return;
     const enabled=rows.filter(x=>resize||x.zone.count>0);
@@ -138,7 +148,7 @@
       if(!result.ok){$('result').textContent=result.error||'Could not change your lights. Try Refresh.';return;}
       for(const row of enabled)row.zone.color=color;
       if(resize)zone.count=body.count;
-      $('result').textContent='Color sent to the motherboard.';
+      $('result').textContent=`Color sent to ${active.name}.`;
     }catch{ $('result').textContent='Could not change the lights. Refresh to try again.'; }
     finally{lock(false);}
   }

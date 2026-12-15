@@ -25,7 +25,7 @@ body:
     attributes:
       label: Ultra Suite version
       description: Shown in the hub, or in Windows Settings > Apps > Installed apps.
-      placeholder: "3.6.0"
+      placeholder: "3.7.0"
     validations:
       required: true
   - type: dropdown

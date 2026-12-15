@@ -28,7 +28,7 @@ class TestLighting(unittest.TestCase):
 
     def test_unknown_board_never_opens_hardware(self):
         with patch.object(rgb,'board_matches',return_value=False),patch.object(rgb,'Hid') as hid:
-            self.assertEqual(rgb.list_devices(),[])
+            self.assertEqual(rgb.board_devices(),[])
             with self.assertRaises(rgb.LightingError):rgb.apply('x',0,'#000000')
             hid.assert_not_called()
 
@@ -39,11 +39,38 @@ class TestLighting(unittest.TestCase):
             with self.assertRaises(PermissionError):rgb.apply(rgb.describe('path')['id'],0,'#abcdef')
             hid.return_value.write.assert_not_called()
 
+    def test_board_rgb_output_never_targets_fan_commands(self):
+        frame, commit = rgb.rgb_header_packets('#123456')
+        self.assertEqual((len(frame), len(commit)), (64, 64))
+        self.assertEqual(frame[:3], bytes.fromhex('cc2410'))
+        self.assertEqual(frame[14:17], bytes.fromhex('563412'))
+        self.assertEqual(commit[:3], bytes.fromhex('cc2810'))
+
+    def test_two_equal_memory_modules_do_not_collapse_into_one(self):
+        table = bytearray(8)
+        for slot in (1, 3):
+            row = bytearray(27)
+            row[:4] = bytes([17, 27, slot, 0])
+            row[12:14] = bytes([0,64])
+            row[23], row[26] = 1, 2
+            table.extend(row + b'CORSAIR\0CMH32GX5M2E6000C36\0\0')
+        devices=rgb.memory_info(table)
+        self.assertEqual(len(devices),2)
+        self.assertNotEqual(devices[0]['id'],devices[1]['id'])
+        self.assertFalse(any(d['controllable'] for d in devices))
+        with patch.object(rgb, 'Hid') as hid, self.assertRaises(rgb.LightingError):
+            rgb.apply(devices[0]['id'],0,'#123456')
+        hid.assert_not_called()
+
+    def test_busy_board_does_not_hide_keyboard(self):
+        with patch.object(rgb, 'board_devices', side_effect=PermissionError()), patch.object(rgb, 'memory_devices', return_value=[]), patch('pc_sentinel.backend.skyloong.devices',return_value=[{'id':'test'}]):
+            self.assertEqual(rgb.list_devices(),[{'id':'test'}])
+
     def test_api_hides_internal_errors(self):
         from pc_sentinel.backend import main
         payload=main.LightingPayload(device='native:test',zone=0,color='#123456')
         for failure in (OSError,rgb.LightingError,RuntimeError):
-            with self.subTest(failure=failure),patch.object(rgb,'board_matches',side_effect=failure('private detail')):
+            with self.subTest(failure=failure), patch.object(rgb,'list_devices',side_effect=failure('private detail')), patch.object(rgb,'apply',side_effect=failure('private detail')):
                 read=asyncio.run(main.get_lighting());write=asyncio.run(main.set_lighting(payload))
                 self.assertEqual(read['devices'],[]);self.assertFalse(write['ok'])
                 self.assertNotIn('private detail',str((read,write)))

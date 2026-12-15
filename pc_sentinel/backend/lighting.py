@@ -90,7 +90,7 @@ class Hid:
             self.h.HidD_FreePreparsedData(descriptor)
 
     def write(self, handle, report):
-        if len(report) != SIZE or report[0] != 0xcc or report[1] not in (0x60,0x61,0x32,*CHANNELS):
+        if len(report) != SIZE or report[0] != 0xcc or report[1] not in (0x60,0x61,0x32,0x24,0x28,*CHANNELS):
             raise LightingError('Invalid report')
         if not self.h.HidD_SetFeature(handle, ct.create_string_buffer(report, SIZE), SIZE):
             raise ct.WinError(ct.get_last_error())
@@ -176,20 +176,119 @@ def describe(path):
     return {'name': BOARD, 'type': 0, 'id': identity, 'mode': 'Direct', 'zones': zones}
 
 
-def list_devices():
+def rgb_header_packets(color):
+    # IT5711 LED_C is hardware output 4, distinct from all three digital strips.
+    # Address only its zone bit for the volatile static effect and commit.
+    if len(color) != 7 or color[0] != '#':
+        raise LightingError('Invalid color')
+    bgr = bytes.fromhex(color[1:])[::-1]
+    if len(bgr) != 3:
+        raise LightingError('Invalid color')
+    frame = bytearray(SIZE)
+    frame[:3] = bytes((0xcc, 0x24, 0x10))
+    frame[11:14] = bytes((1, 255, 0))
+    frame[14:17] = bgr
+    return bytes(frame), bytes((0xcc, 0x28, 0x10)).ljust(SIZE, bytes(1))
+
+
+def memory_info(data):
+    # SMBIOS type 17. Do not probe SPD or guess a lighting bus address from slot order.
+    result = []
+    pos = 8
+    while pos + 4 <= len(data):
+        kind, size = data[pos:pos+2]
+        if size < 4 or kind == 127:
+            break
+        end = data.find(bytes(2), pos+size)
+        if end < 0:
+            break
+        if kind == 17 and size >= 27:
+            strings = [b''] + data[pos+size:end].split(bytes(1))
+            def text(offset):
+                idx = data[pos+offset]
+                return strings[idx].decode('ascii', 'replace').strip().upper() if idx < len(strings) else ''
+            part = text(26)
+            mb, = struct.unpack_from('<H',data,pos+12)
+            if text(23) == 'CORSAIR' and part.startswith('CMH') and 0 < mb < 0x7fff:
+                label = f'Memory {len(result)+1}'
+                token = data[pos+2:pos+4].hex()
+                result.append({'id':'dimm:'+token, 'type':1, 'mode':'Detected', 'controllable':False,
+                               'name':f'Corsair Vengeance RGB · {mb/1024:g} GB', 'model':part,
+                               'label':label, 'reason':'Memory detected. Direct color control for this module is not available yet.',
+                               'zones':[{'id':0,'name':label,'count':10,'min':10,'max':10,'color':None}]})
+        pos = end+2
+    return result
+
+
+def memory_devices():
+    if os.name != 'nt':
+        return []
+    query = ct.WinDLL('kernel32').GetSystemFirmwareTable
+    tag = int.from_bytes(b'RSMB','big')
+    n = query(tag,0,None,0)
+    if not 8 <= n <= 1048576:
+        return []
+    buf = ct.create_string_buffer(n)
+    return memory_info(buf.raw) if query(tag,0,buf,n)==n else []
+
+
+def board_devices():
     if not board_matches():
         return []
     with LOCK:
-        return [describe(find_controller(Hid()))]
+        device = describe(find_controller(Hid()))
+        value = state(device['id']).get('rgb_c')
+        if not isinstance(value,str) or len(value)!=7 or not value.startswith('#') or any(c not in '0123456789abcdefABCDEF' for c in value[1:]):
+            value = None
+        return [device, {**device, 'id':device['id']+':led_c', 'label':'Motherboard',
+                         'zones':[{'id':0,'name':'LED_C','min':1,'max':1,'count':1,
+                                   'color':value}]}]
+
+
+def list_devices():
+    from . import skyloong
+    found = []
+    for scan in (board_devices, memory_devices, skyloong.devices):
+        try:
+            found.extend(scan())
+        except (LightingError, OSError):
+            continue  # A busy USB device must not hide other controllers.
+    return found
+
+
+def save_state(config):
+    destination = state_path()
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode='w', dir=destination.parent, delete=False, encoding='utf8') as out:
+        json.dump(config, out)
+    os.replace(out.name, destination)
 
 
 def apply(device_id, zone_id, color, count=None):
+    if device_id.startswith('skyloong:'):
+        from . import skyloong
+        return skyloong.apply(device_id, zone_id, color, count)
+    if device_id.startswith('dimm:'):
+        raise LightingError('Memory lighting not supported')
     if not board_matches() or zone_id not in (-1, 0, 1, 2) or (count is not None and (zone_id == -1 or not 1 <= count <= 256)):
         raise LightingError('Unsupported selection')
     with LOCK:
         driver = Hid()
         path = find_controller(driver)
         device = describe(path)
+        if device_id == device['id']+':led_c':
+            if zone_id not in (-1,0) or count is not None:
+                raise LightingError('Invalid motherboard zone')
+            config = state(device['id'])
+            with driver.open(path,True) as handle:
+                if driver.caps(handle) != (0xcc, 0xff89, SIZE):
+                    raise LightingError('Device changed')
+                orders(driver.query(handle,0x60), driver.query(handle,0x61))
+                for report in rgb_header_packets(color):
+                    driver.write(handle,report)
+            config['rgb_c'] = color.lower()
+            save_state(config)
+            return
         if device['id'] != device_id:
             raise LightingError('Device changed')
         config = state(device_id)
@@ -211,8 +310,4 @@ def apply(device_id, zone_id, color, count=None):
             time.sleep(.05)
             for report in pending:
                 driver.write(handle, report)
-        destination = state_path()
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.NamedTemporaryFile(mode='w', dir=destination.parent, delete=False, encoding='utf8') as out:
-            json.dump(config, out)
-        os.replace(out.name, destination)
+        save_state(config)

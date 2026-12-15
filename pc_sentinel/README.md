@@ -15,7 +15,7 @@ Sections (keys 1 to 9 jump between them):
 9. **Battery** (only on PCs with a battery): charge, health and wear, charge cycles, charge and discharge watts, time left, health history, screen brightness.
 10. **System:** device details, sensor source, alert thresholds, updates, an exportable report, feedback.
 
-11. **Lighting:** choose a device or header, set a solid color and brightness, or turn it off. Native Windows HID support covers the three ARGB headers on the Gigabyte B850M EAGLE WIFI6E ICE (IT5711). No separate RGB app is needed. RAM, keyboard and other board controllers are not supported. Resizing a header can clear other colors on the same controller. Set chain lengths before applying colors. No background effects loop runs in Sentinel.
+11. **Lighting:** choose a device or header, set a solid color and brightness, or turn it off. Native Windows HID support covers the three ARGB headers and separate LED_C output on the Gigabyte B850M EAGLE WIFI6E ICE (IT5711) and direct color on the Skyloong GK68HE Pro in Direct mode. Corsair CMH modules are detected only. No separate RGB app is needed. Resizing a header can clear other colors on the same controller. Set chain lengths before applying colors. No background effects loop runs in Sentinel.
 
 The bundled sensor helper uses LibreHardwareMonitorLib and PawnIO. The standalone LibreHardwareMonitor app is optional. Available readings depend on your hardware and driver support. Without full access Sentinel falls back to Windows counters.
 

@@ -493,6 +493,8 @@ button,select,input,textarea{font-family:inherit}
 #fg-plot .handle{fill:var(--surface);stroke:var(--accent);stroke-width:1.8}#fg-plot .picked .handle,#fg-plot g:hover .handle{fill:var(--accent);stroke:var(--ink)}
 #fg-plot .guide{stroke:var(--ink-3);stroke-width:.7;stroke-dasharray:3 3;pointer-events:none}
 @media(max-width:550px){.fg-studio{padding:8px}#fg-plot{font-size:13px}.fg-tools .btn{height:32px;padding:0 9px}}
+#rgb-targets small{display:block;font-size:12px;font-weight:400;color:var(--ink-2);margin-top:2px}
+#rgb-targets span{min-width:0}#rgb-unavailable{margin-top:18px;padding:14px;border-radius:10px;background:var(--surface-2)}#rgb-device-note{margin:8px 0;font-size:13px}
 </style>
 </head>
 <body>
@@ -557,7 +559,8 @@ button,select,input,textarea{font-family:inherit}
           <section><h2>Lights</h2><div id="rgb-targets" aria-label="Choose lights"></div></section>
           <section id="rgb-editor">
             <div class="rgb-line"><h2 id="rgb-name"></h2><button class="btn" id="rgb-together" hidden>Link all again</button><button class="btn" id="rgb-off">Turn off</button></div>
-            <div id="rgb-hero"><button type="button" id="rgb-wheel" aria-label="Color wheel. Drag to preview, release to apply. Use arrow keys to adjust and Enter to apply."><span id="rgb-cursor"></span></button><div><div id="rgb-picture" aria-hidden="true"></div><div id="rgb-sample"></div><div id="rgb-caption"></div></div></div>
+            <p class="muted" id="rgb-device-note"></p><p id="rgb-unavailable" hidden></p>
+            <div id="rgb-actions"><div id="rgb-hero"><button type="button" id="rgb-wheel" aria-label="Color wheel. Drag to preview, release to apply. Use arrow keys to adjust and Enter to apply."><span id="rgb-cursor"></span></button><div><div id="rgb-picture" aria-hidden="true"></div><div id="rgb-sample"></div><div id="rgb-caption"></div></div></div>
             <label for="rgb-color">Color</label><div id="rgb-swatches"></div>
             <div class="rgb-line"><label for="rgb-level">Brightness</label><output id="rgb-percent" for="rgb-level"></output></div>
             <input type="range" id="rgb-level" min="1" max="100" value="60">
@@ -566,8 +569,8 @@ button,select,input,textarea{font-family:inherit}
               <label>Control separately<select id="rgb-zone"></select></label>
               <div id="rgb-size" hidden><label>LEDs on this connection<input id="rgb-count" type="number" step="1"></label>
               <p>Use the length from the fan manual. Resizing may reset other lights on this controller.</p><button class="btn" id="rgb-resize">Set length and color</button></div>
-              <p>Choosing a color replaces the current motherboard lighting effect.</p>
-            </details>
+              <p>Choosing a color can replace the current lighting effect.</p>
+            </details></div>
           </section>
         </fieldset>
         <details id="rgb-help"><summary>Lights not changing?</summary>
