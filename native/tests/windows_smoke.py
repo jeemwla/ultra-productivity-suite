@@ -71,6 +71,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--silent', action='store_true', help='Require a dedicated build with audio compiled out')
     silent = parser.parse_args().silent
+    import re
+    version = re.search(r'^version = "([^"]+)"', (root / 'app/Cargo.toml').read_text(), re.M)[1]
     source = root / ('target/silent/debug/ultra-v4.exe' if silent else 'target/release/ultra-v4.exe')
     prefix = 'UltraSuite4SilentTest.' if silent else 'UltraSuite4Alpha.'
     if silent and b'PlaySoundW' in source.read_bytes():
@@ -101,6 +103,10 @@ def main():
                 assert pid.value == p.pid
                 windows[app] = hwnd
                 message(hwnd, 0)
+                badge = child(hwnd, 8)
+                assert badge and c.windll.user32.IsWindowVisible(badge), f'{app}: missing version'
+                assert get_text(badge) == ('TEST v' if silent else 'v') + version, app
+            print(f'All four native windows show v{version}.')
             alarm = windows['alarm']
             hub = windows['suite']
             assert all(child(hub,k) for k in (101,102,103)), 'Missing summary cards'

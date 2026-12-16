@@ -12,9 +12,18 @@
   .uu-t{font:600 13.5px var(--font,system-ui)}.uu-s{font:12.5px var(--font,system-ui);color:var(--ink-3,#8f8e86)}
   .uu-b{height:32px;padding:0 12px;border-radius:9px;border:1px solid var(--line-strong,#34363c);background:transparent;color:inherit;font:600 12.5px var(--font,system-ui);cursor:pointer;white-space:nowrap}
   .uu-b.p{background:var(--accent,#3987e5);border-color:var(--accent,#3987e5);color:var(--accent-ink,#fff)}`;
-  async function check() {
+  async function installedBuild() {
     const badge = document.getElementById('installed-version');
-    if (badge) fetch('/api/about').then(r => r.json()).then(a => { if(a.version) badge.textContent='v'+a.version; }).catch(()=>{});
+    if (!badge) return;
+    try {
+      const response = await fetch('/api/about', {cache:'no-store'});
+      if (!response.ok) throw new Error();
+      const {version,edition} = await response.json();
+      if (!version || version === '0.0.0') throw new Error();
+      badge.textContent = `v${version} · ${edition === 'Dev' ? 'Dev' : 'Public'}`;
+    } catch { badge.textContent = 'Version unavailable'; }
+  }
+  async function check() {
     if (document.getElementById("upd")) return;
     let u; try { u = await (await fetch("/api/update", { cache: "no-store" })).json(); } catch { return; }
     let skip = ""; try { skip = localStorage.getItem(KEY) || ""; } catch {}
@@ -36,5 +45,6 @@
       catch { a.disabled = false; a.textContent = "Try again"; c.querySelector(".uu-s").textContent = "Couldn't download the update. Check your connection."; }
     });
   }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => setTimeout(check, 1500)); else setTimeout(check, 1500);
+  function init() { installedBuild(); setTimeout(check, 1500); }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 })();

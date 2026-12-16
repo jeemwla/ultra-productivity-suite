@@ -1439,18 +1439,21 @@ function checkAlerts(s){ if (!AL.on) return; const now = Date.now(), fire = (k, 
   fire("ram", s.ram_load != null && s.ram_load >= AL.ram, `Memory is ${n0(s.ram_load)}% full`); }
 
 /* ---------- updates, about, export ---------- */
-function showInstalled(v){
-  if (!v) return;
-  $("installed-version").textContent = `v${v}`;
+let buildEdition = '';
+function showInstalled(v,edition){
+  if(edition)buildEdition=edition==='Dev'?'Dev':'Public';
+  if(!v||v==='0.0.0')return;
+  const detail=buildEdition?` · ${buildEdition}`:'';
+  $("installed-version").textContent = `v${v}${detail}`;
   $("installed-version").hidden = false;
-  $("ab-ver").textContent = `Version ${v}`;
+  $("ab-ver").textContent = `Version ${v}${detail}`;
 }
-api("/api/about").then(a => showInstalled(a.version)).catch(() => {});
+api("/api/about",{cache:"no-store"}).then(a => showInstalled(a.version,a.edition)).catch(() => {});
 $("installed-version").onclick = () => checkUpdate(true);
 async function checkUpdate(force){
   try {
     const u = await api("/api/update" + (force ? "?force=true" : ""));
-    showInstalled(u.current);
+    showInstalled(u.current,u.edition);
     if (u.error) { if(force) toast("Couldn't check for updates right now.", true); return; }
     const offer = u.available && (force || !updateSnoozed(store.get("updateLater", null), u.latest, Date.now()));
     $("upd").hidden = !offer;

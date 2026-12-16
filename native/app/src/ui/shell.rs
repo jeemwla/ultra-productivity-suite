@@ -18,16 +18,13 @@ pub fn run(host: App) -> Result<(), String> {
     if host != App::Suite {
         root.tool_icon(86, (nav_id(host) - NAV + 1) as usize, 22, 6);
         root.label(9, host.name(), [80, 10, 406, 42]);
-        root.label(
-            8,
-            if cfg!(feature = "silent-test") {
-                "SILENT TEST BUILD"
-            } else {
-                env!("CARGO_PKG_VERSION")
-            },
-            [549, 21, 150, 25],
-        );
     }
+    let build = if cfg!(feature = "silent-test") {
+        concat!("TEST v", env!("CARGO_PKG_VERSION"))
+    } else {
+        concat!("v", env!("CARGO_PKG_VERSION"))
+    };
+    root.label(8, build, [495, 21, 200, 25]);
     let mut page = Page::build(host, &root)?;
     unsafe {
         layout::arrange(root.h);

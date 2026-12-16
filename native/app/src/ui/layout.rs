@@ -97,6 +97,7 @@ unsafe fn controls(h: HWND, width: i32, height: i32) {
         let hero = if height > 720 { 148 } else { 114 };
         set(9, 26, 22, w - 52, hero);
         set(4, 28, hero + 38, 460, 24);
+        set(8, right - 200, hero + 38, 200, 26);
         let y = hero + 74;
         let ch = ((height - y - 86) / 3).clamp(106, 155);
         for i in 0..3 {
@@ -106,7 +107,7 @@ unsafe fn controls(h: HWND, width: i32, height: i32) {
     } else {
         set(86, 26, 25, 44, 44);
         set(9, 82, 30, w - 302, 40);
-        set(8, right - 158, 40, 158, 26);
+        set(8, right - 200, 40, 200, 26);
         match app {
             App::Sentinel => {
                 let step = (w - 252) / 4;
