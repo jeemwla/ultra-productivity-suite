@@ -119,7 +119,10 @@
   async function load(){
     if(busy)return;lock(true);$('controls').hidden=true;$('status').textContent='Looking for lights…';
     try{
+      await window.fanStudio?.stop();
+      window.fanStudio?.devices([]);
       const data=await api('/api/lighting');groups=groupDevices(data.devices||[]);
+      window.fanStudio?.devices(data.devices||[]);
       if(!groups.length){$('status').textContent=data.error||'No compatible lights found. Check connections, then select Refresh.';$('help').open=true;return;}
       $('targets').replaceChildren(...groups.map(g=>{
         const button=document.createElement('button'),device=g.items[0].device;
@@ -141,13 +144,14 @@
     if(!enabled.length){$('result').textContent='No lights configured. Open Advanced settings to set the length.';return;}
     lock(true);$('result').textContent='Applying…';
     try{
+      await window.fanStudio?.stop();
       const {device,zone}=enabled[0];
       const body={device:device.id,zone:enabled.length===device.zones.length?-1:zone.id,color};
       if(resize)body.count=$('count').valueAsNumber;
       const result=await api('/api/lighting',{method:'POST',body:JSON.stringify(body)});
       if(!result.ok){$('result').textContent=result.error||'Could not change your lights. Try Refresh.';return;}
       for(const row of enabled)row.zone.color=color;
-      if(resize)zone.count=body.count;
+      if(resize){zone.count=body.count;window.fanStudio?.devices([device]);}
       $('result').textContent=`Color sent to ${active.name}.`;
     }catch{ $('result').textContent='Could not change the lights. Refresh to try again.'; }
     finally{lock(false);}

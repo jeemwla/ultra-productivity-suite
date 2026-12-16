@@ -236,6 +236,27 @@ class LightingPayload(BaseModel):
     count: Optional[int] = None
 
 
+class FanFrame(BaseModel):
+    device: str
+    zone: int
+    pixels: str
+
+
+@app.post("/api/lighting/frame")
+async def set_fan_frame(payload: FanFrame):
+    if os.environ.get("SENTINEL_PREVIEW"):
+        return {"ok": False, "error": "Preview does not write to hardware."}
+    if (not payload.device.startswith("native:") or len(payload.device) > 64
+            or payload.zone not in (-1, 0, 1, 2) or not 6 <= len(payload.pixels) <= 1536
+            or len(payload.pixels) % 6 or any(ch not in "0123456789abcdefABCDEF" for ch in payload.pixels)):
+        return {"ok": False, "error": "Invalid fan lighting frame."}
+    try:
+        await asyncio.to_thread(lighting.apply_frame, payload.device, payload.zone, payload.pixels)
+        return {"ok": True}
+    except Exception:
+        return {"ok": False, "error": "Lighting paused. Close other RGB apps, check the LED count and refresh."}
+
+
 @app.get("/api/lighting")
 async def get_lighting():
     try:
@@ -264,7 +285,7 @@ async def serve_dashboard():
     return FileResponse(os.path.join(os.path.dirname(__file__), "..", "frontend", "index.html"), headers={"Cache-Control": "no-cache"})
 
 
-UI_SCRIPTS = {"configurations.js", "battery_view.js", "edit_layout.js", "sentinel_panels.js", "lighting.js", "fan_curves.js", "fan_graphs.js", "fan_monitor.js", "resource_view.js"}
+UI_SCRIPTS = {"configurations.js", "battery_view.js", "edit_layout.js", "sentinel_panels.js", "lighting.js", "fan_effects.js", "fan_curves.js", "fan_graphs.js", "fan_monitor.js", "resource_view.js"}
 
 
 @app.get("/ui/{name}", include_in_schema=False)

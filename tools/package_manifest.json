@@ -62,6 +62,7 @@
     "pc_sentinel/frontend/fan_monitor.js",
     "pc_sentinel/frontend/index.html",
     "pc_sentinel/frontend/lighting.js",
+    "pc_sentinel/frontend/fan_effects.js",
     "pc_sentinel/frontend/psu_picker.js",
     "pc_sentinel/frontend/resource_view.js",
     "pc_sentinel/frontend/sentinel_panels.js"
