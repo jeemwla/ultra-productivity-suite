@@ -33,6 +33,10 @@ const PHRASE: i32 = 21;
 const RESPONSE: i32 = 22;
 const MATH: i32 = 23;
 const PROMPT: i32 = 24;
+const PAUSE: i32 = 25;
+const HISTORY: i32 = 26;
+const ACK: i32 = 27;
+const PROCESSES: i32 = 28;
 const DAYS: i32 = 30;
 fn w(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
@@ -82,7 +86,12 @@ impl Window {
     fn new(app: App) -> Result<Self, String> {
         unsafe {
             SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_SYSTEM_AWARE);
-            let class = w(&format!("UltraSuite4Alpha.{}", app.key()));
+            let prefix = if cfg!(feature = "silent-test") {
+                "UltraSuite4SilentTest"
+            } else {
+                "UltraSuite4Alpha"
+            };
+            let class = w(&format!("{prefix}.{}", app.key()));
             let module = GetModuleHandleW(null());
             let mutex = CreateMutexW(null(), 0, class.as_ptr());
             if mutex.is_null() {
@@ -129,8 +138,8 @@ impl Window {
                 )
             };
             let height = match app {
-                App::Suite => 340,
-                App::Alarm => 560,
+                App::Suite => 376,
+                App::Alarm => 562,
                 _ => 514,
             };
             let mut area = RECT {
@@ -144,7 +153,7 @@ impl Window {
             let h = CreateWindowExW(
                 0,
                 class.as_ptr(),
-                w(&format!("{}  4.0  |  Alpha", app.name())).as_ptr(),
+                w(&format!("{}  |  {}", app.name(), env!("CARGO_PKG_VERSION"))).as_ptr(),
                 style,
                 CW_USEDEFAULT,
                 CW_USEDEFAULT,
@@ -324,7 +333,15 @@ use pages::Page;
 pub fn run(app: App) -> Result<(), String> {
     let window = Window::new(app)?;
     window.label(9, app.name(), [22, 12, 440, 42]);
-    window.label(8, "4.0  /  EARLY ACCESS", [511, 24, 196, 26]);
+    window.label(
+        8,
+        if cfg!(feature = "silent-test") {
+            "SILENT TEST BUILD"
+        } else {
+            env!("CARGO_PKG_VERSION")
+        },
+        [511, 24, 196, 26],
+    );
     let mut page = Page::build(app, &window)?;
     unsafe {
         ShowWindow(window.h, SW_SHOWNORMAL);

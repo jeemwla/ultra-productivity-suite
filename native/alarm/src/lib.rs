@@ -12,6 +12,8 @@ use std::{
 };
 
 const FILE: &str = "ultra-alarm-v4.json";
+const GRACE: Duration = Duration::from_secs(30 * 60);
+const HISTORY_LIMIT: usize = 100;
 const DAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
@@ -57,6 +59,8 @@ struct Entry {
     due: Timestamp,
     ringing: bool,
     snoozed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    paused: Option<Duration>,
 }
 impl Entry {
     fn math(&self) -> (i64, i64) {
@@ -80,10 +84,19 @@ impl Entry {
     }
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
+struct Missed {
+    title: String,
+    due: Timestamp,
+    acknowledged: bool,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
 struct Store {
     version: u8,
     entries: Vec<Entry>,
+    #[serde(default)]
+    history: Vec<Missed>,
 }
 
 /// One writer per directory. Phrase prompts are stored as plain text.
@@ -96,8 +109,7 @@ pub struct Engine {
 }
 
 impl Engine {
-    /// Load v4 data only. Overdue entries ring immediately, once per entry
-    /// even if several repeat days have elapsed.
+    /// Load v4 data only. Recheck persisted rings for staleness on restart.
     pub fn open(path: &Path) -> Result<Self, String> {
         Self::load(
             path,
@@ -127,14 +139,17 @@ impl Engine {
             Err(e) if e.kind() == ErrorKind::NotFound => Store {
                 version: 1,
                 entries: vec![],
+                history: vec![],
             },
             Err(e) => return Err(err(e)),
         };
         if store.version != 1
-            || store
-                .entries
-                .iter()
-                .any(|e| e.schedule.as_ref().is_some_and(|s| s.mask > 127))
+            || store.entries.iter().any(|e| {
+                e.schedule.as_ref().is_some_and(|s| s.mask > 127)
+                    || e.paused.is_some_and(|d| {
+                        d.is_zero() || e.schedule.is_some() || e.ringing || e.snoozed
+                    })
+            })
         {
             return Err("Unsupported or invalid v4 alarm data".into());
         }
@@ -145,16 +160,20 @@ impl Engine {
             clock,
             _lock: lock,
         };
-        engine.tick()?;
+        engine.advance(true)?;
         Ok(engine)
     }
 
     // Publish in memory only after the same-directory atomic replacement.
     fn commit(&mut self, entries: Vec<Entry>) -> Result<(), String> {
-        let store = Store {
+        self.save(Store {
             version: 1,
             entries,
-        };
+            history: self.store.history.clone(),
+        })
+    }
+
+    fn save(&mut self, store: Store) -> Result<(), String> {
         let mut temp = tempfile::NamedTempFile::new_in(&self.dir).map_err(err)?;
         serde_json::to_writer(&mut temp, &store).map_err(err)?;
         temp.as_file().sync_all().map_err(err)?;
@@ -178,6 +197,7 @@ impl Engine {
             due,
             ringing: false,
             snoozed: false,
+            paused: None,
         });
         self.commit(entries)
     }
@@ -244,21 +264,107 @@ impl Engine {
         self.push(label, Some(schedule), challenge, due)
     }
 
-    pub fn tick(&mut self) -> Result<(), String> {
-        let now = (self.clock)();
-        if !self
-            .store
-            .entries
-            .iter()
-            .any(|e| !e.ringing && e.due <= now)
-        {
-            return Ok(());
-        }
+    /// Pause a running timer or restore its remaining duration, even after restart.
+    pub fn toggle_pause(&mut self, index: usize) -> Result<(), String> {
         let mut entries = self.store.entries.clone();
-        for e in &mut entries {
-            e.ringing |= e.due <= now;
+        let e = entries.get_mut(index).ok_or("Invalid timer index")?;
+        if e.schedule.is_some() || e.ringing || e.snoozed {
+            return Err("Only unsnoozed, non-ringing timers can be paused".into());
+        }
+        let now = (self.clock)();
+        if let Some(left) = e.paused.take() {
+            e.due = now.checked_add(left).map_err(err)?;
+        } else if e.due > now {
+            e.paused = Some(Duration::try_from(e.due.duration_since(now)).map_err(err)?);
+        } else {
+            return Err("Timer has already expired".into());
         }
         self.commit(entries)
+    }
+
+    /// Never silence an already presented challenge during a live session.
+    pub fn tick(&mut self) -> Result<(), String> {
+        self.advance(false)
+    }
+
+    fn advance(&mut self, restarting: bool) -> Result<(), String> {
+        let now = (self.clock)();
+        let stale = |e: &Entry| {
+            Duration::try_from(now.duration_since(e.due)).is_ok_and(|late| late > GRACE)
+        };
+        let pending = |e: &Entry| {
+            e.paused.is_none() && e.due <= now && (!e.ringing || restarting && stale(e))
+        };
+        if !self.store.entries.iter().any(pending) {
+            return Ok(());
+        }
+        let mut store = self.store.clone();
+        for mut e in std::mem::take(&mut store.entries) {
+            if pending(&e) {
+                if stale(&e) {
+                    store.history.push(Missed {
+                        title: if e.snoozed {
+                            format!("{} (snoozed)", e.title())
+                        } else {
+                            e.title()
+                        },
+                        due: e.due,
+                        acknowledged: false,
+                    });
+                    let Some(schedule) = e.schedule.as_ref().filter(|s| s.mask != 0) else {
+                        continue;
+                    };
+                    // Coalesce old days, but don't skip a fresh occurrence at the
+                    // inclusive grace boundary. Schedule::next is strictly after.
+                    let after = now
+                        .checked_sub(GRACE + Duration::from_nanos(1))
+                        .map_err(err)?;
+                    e.due = schedule.next(after, &self.zone)?;
+                    e.snoozed = false;
+                }
+                e.ringing = e.due <= now;
+            }
+            store.entries.push(e);
+        }
+        store.history.sort_by_key(|m| m.due);
+        store
+            .history
+            .drain(..store.history.len().saturating_sub(HISTORY_LIMIT));
+        self.save(store)
+    }
+
+    /// Up to 100 missed deadlines, newest first. Never includes challenge text.
+    pub fn history(&self) -> Vec<String> {
+        self.store
+            .history
+            .iter()
+            .rev()
+            .map(|m| {
+                let state = if m.acknowledged {
+                    "Acknowledged"
+                } else {
+                    "Missed"
+                };
+                format!(
+                    "{state} | {} | {}",
+                    m.title,
+                    self.zone.to_datetime(m.due).strftime("%Y-%m-%d %H:%M:%S")
+                )
+            })
+            .collect()
+    }
+
+    /// Zero-based index into the latest `history()`, not `rows()`.
+    pub fn acknowledge(&mut self, index: usize) -> Result<(), String> {
+        let mut store = self.store.clone();
+        let m = store
+            .history
+            .iter_mut()
+            .rev()
+            .nth(index)
+            .ok_or("Invalid history index")?;
+        m.acknowledged = true;
+        self.save(store)
     }
 
     /// Delay until another tick is needed. Already ringing entries do not spin.
@@ -267,7 +373,7 @@ impl Engine {
         self.store
             .entries
             .iter()
-            .filter(|e| !e.ringing)
+            .filter(|e| !e.ringing && e.paused.is_none())
             .map(|e| e.due)
             .min()
             .map(|due| Duration::try_from(due.duration_since(now)).unwrap_or_default())
@@ -353,6 +459,15 @@ impl Engine {
             .iter()
             .map(|e| {
                 let mut row = e.title();
+                if let Some(left) = e.paused {
+                    let secs = left.as_secs() + u64::from(left.subsec_nanos() != 0);
+                    return format!(
+                        "{row} | Paused | {:02}:{:02}:{:02} remaining",
+                        secs / 3600,
+                        secs / 60 % 60,
+                        secs % 60
+                    );
+                }
                 if let Some(s) = &e.schedule {
                     let days = if s.mask == 0 {
                         "once".into()

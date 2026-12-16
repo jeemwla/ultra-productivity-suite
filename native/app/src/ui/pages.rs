@@ -15,11 +15,13 @@ pub(super) enum Page {
         engine: Box<Engine>,
         ringing: Option<String>,
         started: Option<Instant>,
+        history: bool,
     },
     Dock(Box<Dock>),
 }
 pub(super) struct Dashboard {
     monitor: Monitor,
+    warmup: u8,
     devices: Vec<Device>,
     job: Option<Receiver<Job>>,
 }
@@ -50,15 +52,13 @@ impl Page {
                     w.button(PRIMARY + i as i32, name, [22, y, 184, 42]);
                     w.label(50 + i as i32, text, [225, y + 10, 470, 30]);
                 }
-                w.label(STATUS,"Alpha uses separate data. Keep 3.7 for important alarms and existing settings.",[22,282,675,52]);
+                w.button(FOURTH, "Open all three", [22, 270, 184, 40]);
+                w.label(STATUS,"Separate preview data. Keep 3.7 for existing alarms, sensor service and taskbar integration.",[225,278,462,86]);
                 Self::Suite
             }
             App::Sentinel => {
-                w.label(
-                    4,
-                    "System readings     /     Minimize to pause monitoring.",
-                    [22, 62, 465, 26],
-                );
+                w.check(PROCESSES, "Top processes", [22, 59, 158, 30]);
+                w.label(4, "Minimize to pause monitoring.", [190, 62, 290, 28]);
                 w.check(CHECK, "Gaming mode (10 s)", [493, 59, 205, 30]);
                 w.list(LIST, [22, 97, 676, 156]);
                 w.label(5,"RAM lighting    /    Optional: start a local OpenRGB SDK server in Direct mode.",[22,268,675,27]);
@@ -71,6 +71,7 @@ impl Page {
                 w.label(STATUS,"No RGB connection until you choose Find. Only compatible DRAM controllers appear.",[22,443,675,60]);
                 Self::Sentinel(Box::new(Dashboard {
                     monitor: Monitor::new(),
+                    warmup: 0,
                     devices: Vec::new(),
                     job: None,
                 }))
@@ -101,9 +102,13 @@ impl Page {
                 w.button(THIRD, "Dismiss", [303, 411, 96, 38]);
                 w.button(FOURTH, "Snooze 9 min", [407, 411, 138, 38]);
                 w.button(FIFTH, "Remove row", [553, 411, 145, 38]);
-                w.label(STATUS,"Alarm: enter a local 24-hour time. Timer: enter seconds (1 to 86400). Only alarms use repeat days and challenges.",[22,466,675,73]);
+                w.button(PAUSE, "Pause / resume timer", [22, 462, 210, 36]);
+                w.button(HISTORY, "Missed reminders", [244, 462, 203, 36]);
+                w.button(ACK, "Mark selected as seen", [459, 462, 239, 36]);
+                w.label(STATUS,"Alarm: local 24-hour time. Timer: seconds (1 to 86400). Only alarms use repeat days and challenges.",[22,508,675,51]);
                 Self::Alarm {
                     engine: Box::new(engine),
+                    history: false,
                     ringing: None,
                     started: None,
                 }
@@ -147,6 +152,12 @@ impl Page {
                 PRIMARY => App::Sentinel.launch(),
                 SECONDARY => App::Alarm.launch(),
                 THIRD => App::Dock.launch(),
+                FOURTH => {
+                    for app in [App::Sentinel, App::Alarm, App::Dock] {
+                        app.launch()?;
+                    }
+                    Ok(())
+                }
                 _ => Ok(()),
             },
             Self::Sentinel(d) => d.handle(w, id),
@@ -170,13 +181,20 @@ impl Page {
                     }
                     _ => return Ok(()),
                 }
-                w.rows(LIST, dock.refresh(), false);
+                let (rows, index) = dock.refresh_preserving(w.selected(LIST).ok());
+                w.rows(LIST, rows, false);
+                if let Some(index) = index {
+                    unsafe {
+                        SendMessageW(w.child(LIST), LB_SETCURSEL, index, 0);
+                    }
+                }
                 Ok(())
             }
             Self::Alarm {
                 engine,
                 ringing,
                 started,
+                history,
             } => {
                 let label = w.get(INPUT);
                 match id {
@@ -216,8 +234,22 @@ impl Page {
                         *ringing = None;
                     }
                     FIFTH => {
+                        if *history {
+                            return Err("Return to scheduled reminders first.".into());
+                        }
                         engine.remove(w.selected(LIST)?)?;
                         w.status("Removed.");
+                    }
+                    PAUSE if !*history => {
+                        engine.toggle_pause(w.selected(LIST)?)?;
+                        w.status("Timer updated.");
+                    }
+                    HISTORY => {
+                        *history = !*history;
+                    }
+                    ACK if *history => {
+                        engine.acknowledge(w.selected(LIST)?)?;
+                        w.status("Marked as seen.");
                     }
                     _ if id == TICK as i32 => (),
                     _ => return Ok(()),
@@ -245,7 +277,33 @@ impl Page {
                         "Next alarms and timers appear above. Times follow the local clock.",
                     ),
                 );
-                w.rows(LIST, engine.rows(), id == TICK as i32);
+                if ringing.is_some() || id == PRIMARY || id == SECONDARY {
+                    *history = false;
+                }
+                w.set(
+                    HISTORY,
+                    if *history {
+                        "Back to schedule"
+                    } else {
+                        "Missed reminders"
+                    },
+                );
+                unsafe {
+                    EnableWindow(w.child(PAUSE), i32::from(!*history));
+                    EnableWindow(w.child(FIFTH), i32::from(!*history));
+                    EnableWindow(w.child(ACK), i32::from(*history));
+                    EnableWindow(w.child(THIRD), i32::from(ringing.is_some()));
+                    EnableWindow(w.child(FOURTH), i32::from(ringing.is_some()));
+                }
+                let rows = if *history {
+                    engine.history()
+                } else {
+                    engine.rows()
+                };
+                if *history && rows.is_empty() {
+                    w.status("No missed reminders.");
+                }
+                w.rows(LIST, rows, id == PAUSE || id == ACK);
                 let mut wait = engine.next_wait();
                 if let Some(at) = *started {
                     let remaining = Duration::from_secs(60).saturating_sub(at.elapsed());
@@ -265,9 +323,38 @@ impl Page {
 }
 impl Dashboard {
     fn handle(&mut self, w: &Window, id: i32) -> Result {
-        if id == TICK as i32 || id == CHECK {
+        if id == TICK as i32 || id == CHECK || id == PROCESSES {
             if !w.minimized() {
-                w.rows(LIST, self.monitor.sample(), true);
+                let rows = if w.checked(PROCESSES) {
+                    self.monitor.sample_processes()
+                } else {
+                    self.monitor.sample()
+                };
+                if id == PROCESSES {
+                    self.warmup = 0;
+                }
+                if w.checked(PROCESSES) && rows.is_empty() {
+                    // Sampling runs off-thread. Recheck the cache, not the OS, a few
+                    // times before falling back to the normal battery-aware cadence.
+                    if self.warmup < 5 {
+                        self.warmup += 1;
+                        w.rows(
+                            LIST,
+                            vec!["Reading process memory and CPU...".into()],
+                            false,
+                        );
+                        w.timer(Some(Duration::from_millis(140)));
+                        return Ok(());
+                    }
+                    w.rows(
+                        LIST,
+                        vec!["Process readings unavailable. Retrying...".into()],
+                        false,
+                    );
+                } else {
+                    self.warmup = 0;
+                    w.rows(LIST, rows, id != PROCESSES);
+                }
             }
             w.timer(cadence(
                 w.checked(CHECK),

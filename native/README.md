@@ -1,8 +1,12 @@
-# Ultra Suite 4.0.0-alpha.1 for Windows x64
+# Ultra Suite 4.0.0-alpha.2 for Windows x64
 
 **Use [3.7.0](https://github.com/jeemwla/ultra-productivity-suite/releases/tag/v3.7.0) for everyday work.** This is an early native Rust build, not an in-place update. It uses Win32 controls, without a Python runtime, WebView2, or a bundled web server. It does not replace every feature of 3.7.
 
 ## Try the alpha
+
+**New in alpha.2:** use **Open all three** in the launcher, select **Top processes** in PC Sentinel, or pause and resume a timer in Code Red Alarm. Dock keeps your selection across refreshes when the same window still exists. It reads compatible folder rules from the 3.7 organizer on startup without changing them. A local 4.0 assignment takes precedence.
+
+If you already have alpha.1, close its apps and back up `%LOCALAPPDATA%\UltraSuite4Alpha`. Uninstall only the **4 Alpha** entry before running the new installer. The alpha installer expects a fresh installation folder. Leave the stable suite installed.
 
 Choose one standalone installer or the suite, not both. The unsigned installers use `%LOCALAPPDATA%\Programs` and separate Start menu shortcuts marked **4 Alpha**. They do not register automatic startup or install sensor drivers. Check the release hashes before running them. To remove the preview, uninstall the **4 Alpha** entry in Windows Settings. Data stays in `%LOCALAPPDATA%\UltraSuite4Alpha`. Do not copy 3.7 data into this folder.
 
@@ -13,7 +17,7 @@ Choose one standalone installer or the suite, not both. The unsigned installers 
 | Code Red Alarm | Enter a local time like `07:30`, or enter `60` and choose Start timer. Select repeat days, a phrase or math for alarms. | Keep the app open and the PC awake. Uses default Windows audio. No wake scheduling, speaker selection or forced volume. No migration. Keep a backup alarm. |
 | Ultra Dock | Double-click a window to switch to it. Select a window, enter a group name and choose Assign group. | Groups appear inside Dock, not in the Windows taskbar. Windows may prevent access to elevated apps. |
 
-Alarms are local to the alpha. Closing stops delivery. An overdue entry can ring when the app next starts, even after a long delay. Sound stops after a minute; dismissal is separate. A phrase is stored in plain text, so do not use a password. Restart after changing time zones. The 3.7 app can still ring independently.
+Alarms are local to the alpha. Closing stops delivery. Reminders over 30 minutes late go into **Missed reminders** instead of ringing. The list retains the most recent 100 records; select a row to mark it as seen. Paused timers keep their remaining time across restarts. Sound stops after a minute; dismissal is separate. A phrase is stored in plain text, so do not use a password. Restart after changing time zones. The 3.7 app can still ring independently.
 
 ## Set a solid color on supported RGB memory
 
@@ -35,12 +39,15 @@ cargo test --workspace --locked
 cargo build --workspace --release --locked
 # Optional: 64-bit Python with psutil, for a disposable desktop test only
 python tests/windows_smoke.py
+# Separate debug executable with the audio module excluded for expiry tests
+cargo build -p ultra-v4 --features silent-test --target-dir target/silent --locked
+python tests/windows_smoke.py --silent
 # NSIS 3 from the Tauri cache under %LOCALAPPDATA% is required for packaging
 .\packaging\build.ps1
 ```
 
 The binary is `target/release/ultra-v4.exe`. Run it without arguments for the launcher or use `--app alarm`, `--app dock` or `--app sentinel`. The four installers go to `packaging/dist/`.
 
-The smoke test uses a private Windows desktop and temporary app data. Close existing 4 Alpha apps first. It checks the real windows, a long timer that it immediately removes, basic monitoring and window grouping. It does not play audio or connect to OpenRGB. RGB tests use simulated servers only.
+The smoke test uses a private Windows desktop and temporary app data. Close existing 4 Alpha apps before the normal smoke test. It checks real windows, timer pause and resume, monitoring, process readings and group selection. Only the separate silent test build runs short timers through expiry, snooze and dismissal. The packaging script rejects that binary. RGB tests use simulated servers only.
 
 Before a stable release: test clean install and rollback, alarm migration and delivery, hardware and speaker coverage, sleep and wake, multiple monitors, taskbar recovery, DPI and accessibility, and performance against matching 3.7 workloads. Keep the alpha out of the stable update channel.

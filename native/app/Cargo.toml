@@ -1,9 +1,12 @@
 [package]
 name = "ultra-v4"
-version = "4.0.0-alpha.1"
+version = "4.0.0-alpha.2"
 edition = "2021"
 license = "MIT"
 description = "Ultra Productivity Suite native Windows preview"
+
+[features]
+silent-test = []
 
 [dependencies]
 ultra-alarm = { path = "../alarm" }

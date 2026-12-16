@@ -6,7 +6,14 @@ fn main() {
         .set_icon(icon)
         .set_manifest_file("app.manifest")
         .set("FileDescription", "Ultra Productivity Suite 4 (alpha)")
-        .set("ProductName", "Ultra Productivity Suite 4")
+        .set(
+            "ProductName",
+            if std::env::var_os("CARGO_FEATURE_SILENT_TEST").is_some() {
+                "Ultra Suite silent test only"
+            } else {
+                "Ultra Productivity Suite 4"
+            },
+        )
         .compile()
         .expect("compile Windows UI resources");
 }

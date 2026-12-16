@@ -37,8 +37,17 @@ unsafe extern "system" fn changed(
 struct Entry {
     hwnd: HWND,
     pid: u32,
+    started: u64,
     image: String,
     title: String,
+}
+impl Entry {
+    fn same_window(&self, other: &Self) -> bool {
+        self.hwnd == other.hwnd
+            && self.pid == other.pid
+            && self.started == other.started
+            && self.image == other.image
+    }
 }
 fn entry(hwnd: HWND) -> Option<Entry> {
     unsafe {
@@ -79,13 +88,19 @@ fn entry(hwnd: HWND) -> Option<Entry> {
         let mut image = [0u16; 2048];
         let mut n = image.len() as u32;
         let ok = QueryFullProcessImageNameW(handle, 0, image.as_mut_ptr(), &mut n);
+        // A recycled PID can even point to a new instance of the same executable.
+        let [mut start, mut exit, mut kernel, mut user] = [FILETIME::default(); 4];
+        let times = GetProcessTimes(handle, &mut start, &mut exit, &mut kernel, &mut user);
         CloseHandle(handle);
-        if ok == 0 {
+        let mut owner = 0;
+        GetWindowThreadProcessId(hwnd, &mut owner);
+        if ok == 0 || times == 0 || owner != pid {
             return None;
         }
         Some(Entry {
             hwnd,
             pid,
+            started: (u64::from(start.dwHighDateTime) << 32) | u64::from(start.dwLowDateTime),
             image: String::from_utf16_lossy(&image[..n as usize]).to_lowercase(),
             title: String::from_utf16_lossy(&title[..len as usize]),
         })
@@ -98,10 +113,71 @@ unsafe extern "system" fn collect(hwnd: HWND, p: LPARAM) -> i32 {
     1
 }
 type Groups = BTreeMap<String, String>;
-fn category<'a>(image: &str, groups: &'a Groups) -> &'a str {
-    if let Some(value) = groups.get(image) {
-        return value;
+#[derive(Default)]
+struct Organizer {
+    overrides: Groups,
+    categories: Vec<(String, Vec<String>)>,
+}
+impl Organizer {
+    // Only read classification rules; never import taskbar behavior or write back.
+    fn load(path: &Path) -> Option<Self> {
+        use serde_json::Value;
+        let json: Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+        let mut rules = Self::default();
+        let valid = |s: &str| !s.trim().is_empty() && !s.chars().any(char::is_control);
+        if let Some(map) = json["overrides"].as_object() {
+            for (file, value) in map {
+                if let Some(name) = value.as_str().filter(|s| valid(s)) {
+                    rules.overrides.insert(file.to_lowercase(), name.to_owned());
+                }
+            }
+        }
+        if let Some(map) = json["categories"].as_object() {
+            for (name, value) in map {
+                if !valid(name) {
+                    continue;
+                }
+                if let Some(list) = value.as_array() {
+                    let keys = list
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .filter(|s| valid(s))
+                        .map(str::to_lowercase)
+                        .collect();
+                    rules.categories.push((name.clone(), keys));
+                }
+            }
+            if let Some(order) = json["order"].as_array() {
+                rules.categories.sort_by_key(|(name, _)| {
+                    order
+                        .iter()
+                        .position(|v| v.as_str() == Some(name))
+                        .unwrap_or(usize::MAX)
+                });
+            }
+        }
+        Some(rules)
     }
+    // Entry images are already lowercase. Keep the first category on equal lengths.
+    fn classify(&self, image: &str) -> Option<&str> {
+        let file = image.rsplit(['/', '\\']).next()?;
+        if let Some(group) = self.overrides.get(file) {
+            return Some(group);
+        }
+        let mut longest = 0;
+        let mut best = None;
+        for (name, keys) in &self.categories {
+            for key in keys {
+                if key.len() > longest && image.contains(key) {
+                    longest = key.len();
+                    best = Some(name.as_str());
+                }
+            }
+        }
+        best
+    }
+}
+fn builtin(image: &str) -> &'static str {
     match Path::new(image)
         .file_stem()
         .and_then(|s| s.to_str())
@@ -118,11 +194,18 @@ fn category<'a>(image: &str, groups: &'a Groups) -> &'a str {
 pub struct Dock {
     rows: Vec<Entry>,
     groups: Groups,
+    organizer: Organizer,
     file: PathBuf,
     hooks: Vec<HWINEVENTHOOK>,
 }
 impl Dock {
     pub fn open(dir: &Path) -> Result<Self, String> {
+        let appdata = std::env::var_os("APPDATA")
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute());
+        Self::open_with_appdata(dir, appdata.as_deref())
+    }
+    fn open_with_appdata(dir: &Path, appdata: Option<&Path>) -> Result<Self, String> {
         let file = dir.join("groups.json");
         let groups = match std::fs::read(&file) {
             Ok(b) => serde_json::from_slice(&b).map_err(|e| e.to_string())?,
@@ -132,27 +215,54 @@ impl Dock {
         Ok(Self {
             rows: vec![],
             groups,
+            organizer: appdata
+                .and_then(|root| Organizer::load(&root.join("UltraSuite").join("organizer.json")))
+                .unwrap_or_default(),
             file,
             hooks: vec![],
         })
     }
+    fn category(&self, image: &str) -> &str {
+        self.groups
+            .get(image)
+            .map(String::as_str)
+            .or_else(|| self.organizer.classify(image))
+            .unwrap_or_else(|| builtin(image))
+    }
     pub fn refresh(&mut self) -> Vec<String> {
+        self.refresh_preserving(None).0
+    }
+    /// Map an index from the previous list to the same window, never a neighbor.
+    pub fn refresh_preserving(&mut self, selected: Option<usize>) -> (Vec<String>, Option<usize>) {
         QUEUED.store(false, SeqCst);
         let mut rows: Vec<Entry> = vec![];
         unsafe {
             EnumWindows(Some(collect), (&mut rows as *mut Vec<Entry>) as _);
         }
-        rows.sort_by_key(|e| (category(&e.image, &self.groups), e.title.to_lowercase()));
+        self.replace_rows(rows, selected)
+    }
+    fn replace_rows(
+        &mut self,
+        mut rows: Vec<Entry>,
+        selected: Option<usize>,
+    ) -> (Vec<String>, Option<usize>) {
+        // EnumWindows follows z-order; equal labels must not shuffle as focus changes.
+        rows.sort_by_cached_key(|e| (self.category(&e.image), e.title.to_lowercase(), e.hwnd));
+        let restored = selected
+            .and_then(|i| self.rows.get(i))
+            .and_then(|old| rows.iter().position(|e| old.same_window(e)));
         self.rows = rows;
-        self.rows
+        let labels = self
+            .rows
             .iter()
-            .map(|e| format!("{}    /    {}", category(&e.image, &self.groups), e.title))
-            .collect()
+            .map(|e| format!("{}    /    {}", self.category(&e.image), e.title))
+            .collect();
+        (labels, restored)
     }
     fn current(&self, i: usize) -> Result<&Entry, String> {
         self.rows
             .get(i)
-            .filter(|e| entry(e.hwnd).is_some_and(|t| t.pid == e.pid && t.image == e.image))
+            .filter(|e| entry(e.hwnd).is_some_and(|t| e.same_window(&t)))
             .ok_or_else(|| "Window changed. Refresh and reselect it.".into())
     }
     pub fn activate(&self, i: usize) -> Result<(), String> {
@@ -227,18 +337,93 @@ impl Drop for Dock {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn row(hwnd: usize, title: &str) -> Entry {
+        Entry {
+            hwnd: hwnd as HWND,
+            pid: 7,
+            started: 42,
+            image: "editor.exe".into(),
+            title: title.into(),
+        }
+    }
+    #[test]
+    fn selection_tracks_rename_and_stable_duplicate_titles() {
+        let d = tempfile::tempdir().unwrap();
+        let mut dock = Dock::open_with_appdata(d.path(), None).unwrap();
+        dock.replace_rows(vec![row(2, "A"), row(1, "B")], None);
+        let (labels, index) =
+            dock.replace_rows(vec![row(2, "B"), row(1, "B"), row(3, "A")], Some(0));
+        assert_eq!(index, Some(2));
+        assert_eq!(labels[2], "Other    /    B");
+        assert_eq!(
+            dock.replace_rows(vec![row(1, "B"), row(2, "B")], index).1,
+            Some(1)
+        );
+        assert_eq!(dock.replace_rows(vec![row(2, "B")], Some(99)).1, None);
+        assert_eq!(dock.replace_rows(vec![], Some(0)).1, None);
+    }
+    #[test]
+    fn never_reselect_replacements() {
+        let d = tempfile::tempdir().unwrap();
+        let mut dock = Dock::open_with_appdata(d.path(), None).unwrap();
+        for replacement in [
+            row(2, "A"),
+            Entry {
+                pid: 8,
+                ..row(1, "A")
+            },
+            Entry {
+                started: 43,
+                ..row(1, "A")
+            },
+            Entry {
+                image: "new.exe".into(),
+                ..row(1, "A")
+            },
+        ] {
+            dock.replace_rows(vec![row(1, "A")], None);
+            assert_eq!(dock.replace_rows(vec![replacement], Some(0)).1, None);
+        }
+    }
+    #[test]
+    fn organizer_is_read_only_and_local_paths_win() {
+        use std::fs;
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path();
+        let source = root.join("UltraSuite/organizer.json");
+        fs::create_dir(source.parent().unwrap()).unwrap();
+        let fixture = r#"{"overrides":{"Chrome.EXE":"Custom"},"categories":{"Chat":["Signal","shared"],"Tools":["SignalRGB","shared",null,""]},"order":["Tools","Chat"]}"#;
+        fs::write(&source, fixture).unwrap();
+        let local = root.join("groups.json");
+        let open = || Dock::open_with_appdata(root, Some(root)).unwrap();
+        assert_eq!(open().category("a/chrome.exe"), "Custom");
+        assert!(!local.exists());
+        fs::write(&local, r#"{"a/chrome.exe":"Work"}"#).unwrap();
+        let dock = open();
+        assert_eq!(dock.category("a/chrome.exe"), "Work");
+        assert_eq!(dock.category(r"signal\chrome.exe"), "Custom");
+        assert_eq!(dock.category("signalrgb/app.exe"), "Tools");
+        assert_eq!(dock.category("signal.exe"), "Chat");
+        assert_eq!(dock.category("shared.exe"), "Tools");
+        assert_eq!(dock.category("firefox.exe"), "Web");
+        assert_eq!(fs::read_to_string(&source).unwrap(), fixture);
+        fs::write(&source, "{").unwrap();
+        assert_eq!(open().category("b/chrome.exe"), "Web");
+        assert_eq!(fs::read_to_string(&source).unwrap(), "{");
+    }
     #[test]
     fn exact_path_override() {
-        let mut g = Groups::new();
-        g.insert("a/chrome.exe".into(), "Work".into());
-        assert_eq!(category("a/chrome.exe", &g), "Work");
-        assert_eq!(category("b/chrome.exe", &g), "Web");
-        assert_eq!(category("strange.exe", &g), "Other");
+        let d = tempfile::tempdir().unwrap();
+        let mut dock = Dock::open_with_appdata(d.path(), None).unwrap();
+        dock.groups.insert("a/chrome.exe".into(), "Work".into());
+        assert_eq!(dock.category("a/chrome.exe"), "Work");
+        assert_eq!(dock.category("b/chrome.exe"), "Web");
+        assert_eq!(dock.category("strange.exe"), "Other");
     }
     #[test]
     fn bad_input_cannot_change_windows() {
         let d = tempfile::tempdir().unwrap();
-        let mut dock = Dock::open(d.path()).unwrap();
+        let mut dock = Dock::open_with_appdata(d.path(), None).unwrap();
         assert!(dock.activate(0).is_err());
         assert!(dock.assign(0, "Test").is_err());
         assert!(!d.path().join("groups.json").exists());
