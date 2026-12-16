@@ -27,24 +27,42 @@ pub fn switcher_requested(event_pending: bool, visible: bool, alt_down: bool, _w
     event_pending || visible || alt_down
 }
 
-/// Keep a single menu button under the pointer when Explorer retracts the bar.
-/// Never leave a wide, stale strip floating over a workspace or a different screen.
-pub fn hold_waffle((x,y,w,h):(i32,i32,u32,u32), (px,py):(i32,i32), scale:f64,
-                   (left,top,right,bottom):(i32,i32,i32,i32)) -> bool {
-    if w == 0 || h == 0 || w as f64 > 68.0*scale || h as f64 > 88.0*scale { return false; }
-    let end_x=x.saturating_add_unsigned(w);
-    let end_y=y.saturating_add_unsigned(h);
-    x>=left && y>=top && end_x<=right && end_y<=bottom && (x..end_x).contains(&px) && (y..end_y).contains(&py)
+/// The strip rides the native bar: it is drawn while a real part of the bar is on screen
+/// (more than the 2 px sliver Explorer leaves when it retracts), at the bar's own top edge,
+/// so it slides in and out with Explorer's animation instead of popping in or lingering.
+pub fn bar_on_screen(window_visible: bool, native_height: i32, width: i32, on_screen_height: i32) -> bool {
+    window_visible && native_height > 0 && width > native_height && on_screen_height * 8 > native_height
+}
+/// The last button measurement still places the strip when only the bar's height moved
+/// (an auto-hide slide): same horizontal bounds and the same DPI scale. Display only;
+/// coverage keeps its own freshness rule outside the slide grace.
+pub fn geometry_reusable(measured_at: Option<u64>, measured: (i32,i32), now: (i32,i32), old_scale: f64, new_scale: f64) -> bool {
+    measured_at.is_some() && measured == now && (old_scale - new_scale).abs() < 0.001
+}
+/// How the tracker waits before its next pass.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pace { Frame, Millis(u64) }
+/// One pass per composed frame while the bar moves, is part-way on screen or the pointer
+/// is at its edge; a quick poll while an auto-hidden bar may start retracting; else idle.
+pub fn tracker_pace(moving: bool, partial: bool, at_edge: bool, may_retract: bool) -> Pace {
+    if moving || partial || at_edge { Pace::Frame } else if may_retract { Pace::Millis(16) } else { Pace::Millis(80) }
 }
 
 #[test]
-fn only_hold_the_single_waffle_on_its_own_screen() {
-    let bar=(-1440,-446,0,2114);
-    let waffle=(-400,2054,65,60);
-    assert!(hold_waffle(waffle,(-375,2108),1.25,bar));
-    assert!(!hold_waffle(waffle,(-335,2108),1.25,bar));
-    assert!(!hold_waffle(waffle,(-375,2108),1.25,(0,0,2560,1440)));
-    assert!(!hold_waffle((-400,2054,350,60),(-375,2108),1.25,bar));
+fn the_strip_rides_the_bar_from_its_first_frames() {
+    assert!(!bar_on_screen(true,48,2560,2),"the retracted sliver draws nothing");
+    assert!(bar_on_screen(true,48,2560,7),"a sliding bar shows the strip early");
+    assert!(bar_on_screen(true,48,2560,48));
+    assert!(!bar_on_screen(false,48,2560,48));
+    assert!(geometry_reusable(Some(5),(0,2560),(0,2560),1.0,1.0));
+    assert!(!geometry_reusable(None,(0,2560),(0,2560),1.0,1.0));
+    assert!(!geometry_reusable(Some(5),(0,1920),(0,2560),1.0,1.0));
+    assert!(!geometry_reusable(Some(5),(0,2560),(0,2560),1.0,1.25));
+    assert_eq!(tracker_pace(true,false,false,false),Pace::Frame);
+    assert_eq!(tracker_pace(false,true,false,false),Pace::Frame);
+    assert_eq!(tracker_pace(false,false,true,false),Pace::Frame);
+    assert_eq!(tracker_pace(false,false,false,true),Pace::Millis(16));
+    assert_eq!(tracker_pace(false,false,false,false),Pace::Millis(80));
 }
 
 /// Physical-pixel popup bounds on the button's monitor, including negative monitor origins.
@@ -107,8 +125,11 @@ impl Surface {
     pub fn fresh(&self, now: u64) -> bool {
         self.rendered_at.is_some_and(|at| now.saturating_sub(at) < 5)
     }
+    /// Its auto-hidden bar is off screen, sliding, or just settled: placement and
+    /// measurement checks are relaxed for this short window (render checks are not).
+    pub fn in_grace(&self, now_ms: u64) -> bool { now_ms < self.parked_until }
     /// Hidden only because its auto-hidden taskbar is retracted (or still rising).
-    pub fn parked(&self, now_ms: u64) -> bool { !self.shown && now_ms < self.parked_until }
+    pub fn parked(&self, now_ms: u64) -> bool { !self.shown && self.in_grace(now_ms) }
     /// The strip is on screen, or nobody can see this taskbar's buttons right now.
     pub fn display_ok(&self, now_ms: u64) -> bool { self.shown || self.parked(now_ms) }
 }
@@ -119,6 +140,7 @@ pub const PARK_TTL_MS: u64 = 400;
 pub const RAISE_GRACE_MS: u64 = 900;
 /// An auto-hidden taskbar slid off screen: the window exists and is visible to Windows,
 /// but less than half of it is on its monitor. Such a bar shows no buttons to anyone.
+#[cfg(test)]
 pub fn taskbar_retracted(window_visible: bool, native_height: i32, width: i32, on_screen_height: i32) -> bool {
     window_visible && native_height > 0 && width > native_height && on_screen_height < native_height / 2
 }
@@ -153,6 +175,7 @@ pub fn topology_matches(surfaces: &[Surface], expected: &[(isize, u64, bool)]) -
 /// across taskbars. Caller must separately verify expected labels exist.
 /// A known taskbar with no required surface, any stale required sibling, or a
 /// mixed/mismatched generation fails closed. Optional surfaces contribute nothing.
+#[cfg(test)]
 pub fn acknowledged(surfaces: &[Surface], now: u64) -> Vec<isize> {
     acknowledged_at(surfaces, now, 0)
 }

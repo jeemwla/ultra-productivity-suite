@@ -151,6 +151,14 @@ static SWITCHER_ACTIVE: AtomicBool = AtomicBool::new(false);
 static SWITCHER_VISIBLE: AtomicBool = AtomicBool::new(false);
 // Latched independently of visibility so a complete short switcher session is never lost between samples.
 static SWITCHER_RESTORE_REQUESTED: AtomicBool = AtomicBool::new(false);
+/// The organizer parks between fast ticks; a switcher signal unparks it at once, so the
+/// Tab barrier's restoration starts within microseconds instead of the next 20 ms tick.
+static ORGANIZER_THREAD: std::sync::OnceLock<std::thread::Thread> = std::sync::OnceLock::new();
+fn wake_organizer() { if let Some(t) = ORGANIZER_THREAD.get() { t.unpark(); } }
+/// Strip trackers park between idle passes; a width request wakes them so a folder's
+/// window grows in the same frame its slide starts, instead of up to 80 ms later.
+static TRACKER_THREADS: Mutex<Vec<std::thread::Thread>> = Mutex::new(Vec::new());
+fn wake_trackers() { if let Ok(list) = TRACKER_THREADS.lock() { list.iter().for_each(|t| t.unpark()); } }
 static SWITCHER_EVENTS_READY: AtomicBool = AtomicBool::new(false);
 static STRIP_W: AtomicU32 = AtomicU32::new(60);
 static STRIP_FITS: AtomicBool = AtomicBool::new(false);
@@ -584,6 +592,7 @@ fn restore_all() {
 fn organizer_loop() {
     use windows::Win32::System::Com::*;
     use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+    let _ = ORGANIZER_THREAD.set(std::thread::current());
     unsafe { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); }
     restore_from_last_run();
     let Some(tbl) = taskbar_list() else { return };
@@ -592,6 +601,7 @@ fn organizer_loop() {
     let started = Instant::now();
     let mut burst = dock_layout::RehideBurst::default();
     let mut switcher = dock_surface::SwitcherPause::default();
+    let mut was_paused = false;
     let mut hiding_stability = dock_surface::HidingStability::default();
     let mut hidden_now: std::collections::HashSet<isize> = Default::default();
     let mut listing = dock_safety::StripListing::default();
@@ -652,7 +662,7 @@ fn organizer_loop() {
         // Between full passes, watch the foreground window: activating a window makes Windows put its hidden
         // taskbar button back, so hide it again right away (and for a short burst after) instead of 4 s later.
         for tick in 0..35 {
-            std::thread::sleep(Duration::from_millis(20));
+            std::thread::park_timeout(Duration::from_millis(20));
             // Reflow never discards the last representation of a hidden app.
             // The organizer is the sole owner of checked restore acknowledgements.
             if tick % 5 == 0 && switcher_barrier::metrics().hidden && !all_taskbars_covered() {
@@ -679,15 +689,23 @@ fn organizer_loop() {
             let (restore_for_switcher, paused) = switcher.update(switching, started.elapsed().as_millis() as u64);
             SWITCHER_ACTIVE.store(paused, Ordering::Release);
             if paused {
+                was_paused = true;
                 ORGANIZER_FAST_STATUS.store(2,Ordering::Relaxed);
                 // The switcher pauses hiding without restarting the stability wait (owner bug 9).
                 if restore_for_switcher {
                     record_dock_event("switcher-restore-requested");
                     RESTORATION_PENDING.store(true, Ordering::Release);
+                    // Alt+Tab lists only windows that have a taskbar button. Give them back from
+                    // memory first and release the keyboard barrier at once; the journaled restore
+                    // below re-checks claims and persists (a repeated AddTab is harmless).
+                    let (visible, fast_ms) = recovery::restore_visible_fast(&tbl);
+                    if visible { switcher_barrier::acknowledge_restored(); }
+                    record_dock_event(&format!("restore-visible:{fast_ms}ms:{visible}"));
+                    let full = Instant::now();
                     if recovery::restore_all(&tbl).is_ok() {
                         switcher_barrier::acknowledge_restored();
                         let prior_unknown = lease.as_ref().is_some_and(|l| l.held() && l.gate.recovery_pending());
-                        record_dock_event("restore-complete"); RESTORATION_PENDING.store(prior_unknown, Ordering::Release);
+                        record_dock_event(&format!("restore-complete:{}ms", full.elapsed().as_millis())); RESTORATION_PENDING.store(prior_unknown, Ordering::Release);
                     }
                     else { record_dock_event("restore-failed"); }
                     hidden_now.clear();
@@ -698,6 +716,9 @@ fn organizer_loop() {
                 ORGANIZER_FAST_STATUS.store(3,Ordering::Relaxed);
                 continue;
             }
+            // The switcher closed and its selection settled: regroup in this pass rather
+            // than up to 700 ms later, so restored buttons are visible only briefly.
+            if std::mem::take(&mut was_paused) { record_dock_event("switcher-ended"); break; }
             let fast_ready = !SWITCHER_ACTIVE.load(Ordering::Acquire)
                 && !SWITCHER_RESTORE_REQUESTED.load(Ordering::Acquire) && !SWITCHER_VISIBLE.load(Ordering::Acquire)
                 && !LAYOUT_RESTORE_REQUESTED.load(Ordering::Acquire) && !switcher_barrier::faulted()
@@ -935,9 +956,10 @@ fn all_taskbars_covered_with(mut capture: Option<&mut Value>) -> bool {
     let now_ms=uptime_millis();
     surfaces.iter().filter(|s|s.required).all(|s| {
         let geometry_age;
-        // A retracted auto-hide bar shows no native buttons, so its hidden strip covers it.
-        // Its render acknowledgement and generation must still be current.
-        let parked=s.parked(now_ms);
+        // A retracted auto-hide bar shows no native buttons, so its hidden strip covers it;
+        // while the bar slides (and briefly after) the strip rides it part-way off screen
+        // with the last measurement. Render acknowledgement and generation stay strict.
+        let parked=s.in_grace(now_ms);
         let checks=[s.shown||parked,s.fresh(uptime_secs()),s.rendered_generation==s.expected_generation,
             {geometry_age=s.geometry.as_ref().and_then(|g|g.measured_at).map(|at|uptime_millis().saturating_sub(at));
                 parked || geometry_age.is_some_and(|age|age<=dock_layout::PAIRED_GEOMETRY_MAX_AGE_MS)},
@@ -961,11 +983,12 @@ fn all_taskbars_covered_with(mut capture: Option<&mut Value>) -> bool {
         }
     })
 }
-/// The watchdog's own strip window is hidden only because its auto-hide bar is retracted.
+/// The watchdog's own strip window is hidden or part-way off screen only because its
+/// auto-hide bar is retracted or sliding.
 #[cfg(windows)]
 fn surface_parked(hwnd: isize) -> bool {
     let now_ms=uptime_millis();
-    SURFACES.lock().ok().is_some_and(|v|v.iter().any(|s|s.hwnd==hwnd && s.parked(now_ms)))
+    SURFACES.lock().ok().is_some_and(|v|v.iter().any(|s|s.hwnd==hwnd && s.in_grace(now_ms)))
 }
 #[cfg(windows)]
 fn surface_inside_taskbar(surface: &dock_surface::Surface) -> bool {
@@ -1700,6 +1723,7 @@ fn set_strip_width(window: WebviewWindow, width: f64, rendered: Option<Vec<isize
     if let Some(b) = base.filter(|b| b.is_finite() && *b >= 0.0) { STRIP_BASE_W.store(b.ceil().min(1800.0) as u32, Ordering::Relaxed); }
     RENDER_OVERFLOW.store(false, Ordering::Relaxed); // intentional horizontal scrolling is not a failed render
     STRIP_W.store(width.ceil().max(20.0).min(1800.0) as u32, Ordering::Relaxed);
+    wake_trackers();
     if let Some(windows) = rendered {
         if windows.len() <= 4096 {
             if let Ok(mut ack) = RENDERED_WINDOWS.lock() { *ack = windows; UI_RENDERED.store(uptime_secs() + 1, Ordering::Relaxed); }
@@ -2729,13 +2753,14 @@ fn alarm_watch(app: AppHandle) {
 #[cfg(windows)]
 fn switcher_events() {
     use windows::Win32::{Foundation::HWND, UI::{Accessibility::*, WindowsAndMessaging::*}};
-    unsafe extern "system" fn changed(_: HWINEVENTHOOK, event: u32, _: HWND, _: i32, _: i32, _: u32, _: u32) {
+        unsafe extern "system" fn changed(_: HWINEVENTHOOK, event: u32, _: HWND, _: i32, _: i32, _: u32, _: u32) {
         record_dock_event(if event == EVENT_SYSTEM_SWITCHSTART { "switch-start" } else { "switch-end" });
         SWITCHER_VISIBLE.store(event == EVENT_SYSTEM_SWITCHSTART, Ordering::Release);
         if event == EVENT_SYSTEM_SWITCHSTART {
             SWITCHER_RESTORE_REQUESTED.store(true, Ordering::Release);
             SWITCHER_ACTIVE.store(true, Ordering::Release);
         }
+        wake_organizer();
     }
     unsafe {
         let hook = SetWinEventHook(EVENT_SYSTEM_SWITCHSTART, EVENT_SYSTEM_SWITCHEND, None, Some(changed), 0, 0, WINEVENT_OUTOFCONTEXT);
@@ -2744,6 +2769,7 @@ fn switcher_events() {
             RESTORATION_PENDING.store(true,Ordering::Release);
             SWITCHER_ACTIVE.store(true,Ordering::Release);
             SWITCHER_RESTORE_REQUESTED.store(true,Ordering::Release);
+            wake_organizer();
         }
         fn native_fallback() {
             SWITCHER_EVENTS_READY.store(false,Ordering::Release);
@@ -2907,15 +2933,17 @@ fn taskbar_covers_strip(strip:windows::Win32::Foundation::HWND,taskbar:windows::
 #[cfg(windows)]
 fn taskbar_surface_tracker(label: String, taskbar: isize, strip: isize) {
     use windows::Win32::Foundation::{HWND, RECT};
+    use windows::Win32::Graphics::Dwm::DwmFlush;
     use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTOPRIMARY};
-    use windows::Win32::System::Com::*;
-    use windows::Win32::UI::Accessibility::*;
     use windows::Win32::UI::HiDpi::GetDpiForWindow;
+    use windows::Win32::UI::Shell::{SHAppBarMessage, ABM_GETSTATE, APPBARDATA};
     use windows::Win32::UI::WindowsAndMessaging::*;
     unsafe {
-        let initialized=CoInitializeEx(None, COINIT_MULTITHREADED).is_ok();
         let left=label.ends_with("-left");
-        let uia: Option<IUIAutomation> = if left {None} else {CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).ok()};
+        if let Ok(mut list) = TRACKER_THREADS.lock() { list.push(std::thread::current()); }
+        // UI Automation calls into Explorer, which can stall for hundreds of ms while it
+        // animates the bar. Measure on a helper thread so placement never waits on it.
+        let measurer=(!left).then(|| GeometryMeasurer::spawn(taskbar));
         let mut geom = dock_layout::TaskbarGeom::default();
         let mut source=None;
         let mut last_uia = Instant::now() - Duration::from_secs(10);
@@ -2923,8 +2951,15 @@ fn taskbar_surface_tracker(label: String, taskbar: isize, strip: isize) {
         let mut was_retracted=false;
         let shell_clock = Instant::now();
         let mut shell_refresh = dock_surface::ShellRefresh::default();
+        let mut pace = dock_surface::Pace::Millis(80);
+        let (mut last_edges, mut moved_at) = ((i32::MIN, i32::MIN), Instant::now() - Duration::from_secs(10));
+        let (mut auto_hide, mut auto_hide_at) = (false, Instant::now() - Duration::from_secs(10));
         loop {
-            std::thread::sleep(Duration::from_millis(80));
+            match pace {
+                // One pass per composed frame keeps the strip on the moving bar.
+                dock_surface::Pace::Frame => if DwmFlush().is_err() { std::thread::sleep(Duration::from_millis(8)); },
+                dock_surface::Pace::Millis(ms) => std::thread::park_timeout(Duration::from_millis(ms)),
+            }
             let hwnd = HWND(strip as _);
             let tb = HWND(taskbar as _);
             if !IsWindow(Some(tb)).as_bool() || !IsWindow(Some(hwnd)).as_bool() { break; }
@@ -2938,17 +2973,39 @@ fn taskbar_surface_tracker(label: String, taskbar: isize, strip: isize) {
             let visible_height=(r.bottom.min(mi.rcMonitor.bottom)-r.top.max(mi.rcMonitor.top)).max(0);
             let tb_visible=IsWindowVisible(tb).as_bool() && native_height>0 && visible_height>=native_height/2
                 && r.right-r.left>native_height;
-            let retracted=dock_surface::taskbar_retracted(IsWindowVisible(tb).as_bool(),native_height,r.right-r.left,visible_height);
+            let window_visible=IsWindowVisible(tb).as_bool();
+            let on_screen=dock_surface::bar_on_screen(window_visible,native_height,r.right-r.left,visible_height);
+            // Off screen or sliding: any part of a real bar beyond its monitor.
+            let retracted=window_visible && native_height>0 && r.right-r.left>native_height && visible_height<native_height;
+            if (r.top,r.bottom)!=last_edges { moved_at=Instant::now(); last_edges=(r.top,r.bottom); }
+            let moving=moved_at.elapsed()<Duration::from_millis(350);
+            if auto_hide_at.elapsed()>Duration::from_secs(2) {
+                let mut data=APPBARDATA{cbSize:std::mem::size_of::<APPBARDATA>() as u32,..Default::default()};
+                auto_hide=SHAppBarMessage(ABM_GETSTATE,&mut data) & 1 != 0; // ABS_AUTOHIDE
+                auto_hide_at=Instant::now();
+            }
+            let mut cursor=windows::Win32::Foundation::POINT::default();
+            let has_cursor=GetCursorPos(&mut cursor).is_ok();
+            let over_bar=has_cursor && cursor.x>=r.left && cursor.x<r.right && cursor.y>=r.top.max(mi.rcMonitor.top) && cursor.y<mi.rcMonitor.bottom;
+            let at_edge=has_cursor && retracted && cursor.x>=r.left && cursor.x<r.right && mi.rcMonitor.bottom-cursor.y<=3;
+            pace=dock_surface::tracker_pace(moving, visible_height>0 && visible_height<native_height, at_edge,
+                auto_hide && visible_height>=native_height && !over_bar);
             let fullscreen = foreground_covers_taskbar_monitor(tb);
             let shell_surface = foreground_is_shell_surface(GetForegroundWindow());
             let tracking=dock_lease::held() && (!STRIP_HIDDEN.load(Ordering::Acquire) || RESTORATION_PENDING.load(Ordering::Acquire));
             let stale=geom.measured_at.is_none_or(|at|uptime_millis().saturating_sub(at)>700);
-            if !left && tracking && tb_visible && last_uia.elapsed() > Duration::from_millis(if stale {110}else{350}) {
-                last_uia=Instant::now();
-                if let Some(u)=uia.as_ref() {
-                    // A failed provider leaves the old timestamp to expire. It
-                    // cannot turn guessed bounds into fresh hide authorization.
-                    if let Ok(measured)=taskbar_geometry::measure(u,tb,r,scale,uptime_millis()) {geom=measured;}
+            // While a switcher has the apps' own buttons back, keep the strip exactly where it
+            // was: measuring now would jump it right, then back when the apps regroup.
+            let switching=switcher_session_open();
+            if let Some(m)=measurer.as_ref() {
+                // A failed provider leaves the old timestamp to expire. It
+                // cannot turn guessed bounds into fresh hide authorization.
+                if let Some(measured)=m.take() { if !switching {geom=measured;} }
+                // Measure a settled, fully shown bar only; a sliding bar keeps the last reading.
+                if tracking && visible_height>=native_height && tb_visible && !moving && !switching
+                    && last_uia.elapsed() > Duration::from_millis(if stale {110}else{350}) {
+                    last_uia=Instant::now();
+                    m.request((r.left,r.top,r.right,r.bottom),scale);
                 }
             } else if left {
                 // Siblings share one provider reading and physical coordinate frame.
@@ -2967,7 +3024,8 @@ fn taskbar_surface_tracker(label: String, taskbar: isize, strip: isize) {
                 dock_surface::Placement{x:span.x,y:r.top,width:(span.limit-span.x).max(0),height:native_height,fits:true,shelf:false}
             } else {dock_surface::place_in_taskbar(r.left,r.top,r.right,r.bottom,span.x,span.limit,scale,report.width)};
             let measured=g.measured_at.is_some_and(|at|uptime_millis().saturating_sub(at)<=dock_layout::PAIRED_GEOMETRY_MAX_AGE_MS);
-            let usable=measured && report.required && (!paired || pair.is_some()) && (!left || pair.is_some());
+            let reusable=dock_surface::geometry_reusable(geom.measured_at,(geom.left,geom.right),(r.left,r.right),geom.scale,scale);
+            let usable=(measured || reusable) && report.required && (!paired || pair.is_some()) && (!left || pair.is_some());
             let hidden=STRIP_HIDDEN.load(Ordering::Acquire);
             let held=dock_lease::held();
             let restoring=RESTORATION_PENDING.load(Ordering::Acquire);
@@ -2978,7 +3036,7 @@ fn taskbar_surface_tracker(label: String, taskbar: isize, strip: isize) {
             let last_menu = dock_surface::can_reuse_menu(!left && !paired && report.required && report.rendered.is_empty(),
                 report.width, (geom.left,geom.right), (r.left,r.right), geom.scale, scale,
                 geom.measured_at.map(|at|uptime_millis().saturating_sub(at)));
-            let show=(usable || last_menu) && dock_surface::strip_visible(tb_visible,fullscreen,position.fits,requested);
+            let show=(usable || last_menu) && dock_surface::strip_visible(on_screen,fullscreen,position.fits,requested);
             if report.required && report.shown!=show {
                 if let Some(capture)=HEALTH_CAPTURE.get() {
                     capture.emit(json!({"kind":"surface_visibility","at_ms":uptime_millis(),"label":label,
@@ -3008,18 +3066,6 @@ fn taskbar_surface_tracker(label: String, taskbar: isize, strip: isize) {
             }
             LAYOUT_CSS.store(available, Ordering::Relaxed);
             let (x,y,w,h)=(position.x,position.y,position.width as u32,position.height as u32);
-            // Explorer can retract an auto-hidden taskbar when the pointer enters
-            // our WebView. Hold ONLY the previous single waffle under the pointer.
-            // Coverage above still follows the real bar, so this never authorizes
-            // hiding apps. Drop the hold on leave, fullscreen or lease loss.
-            if !left && requested && !fullscreen && last.4 && !tb_visible {
-                let mut point = windows::Win32::Foundation::POINT::default();
-                if GetCursorPos(&mut point).is_ok() && dock_surface::hold_waffle(
-                    (last.0,last.1,last.2,last.3), (point.x,point.y), scale,
-                    (mi.rcMonitor.left,mi.rcMonitor.top,mi.rcMonitor.right,mi.rcMonitor.bottom)) {
-                    continue;
-                }
-            }
             let state=(x,y,w,h,show,shell_surface);
             let refresh=shell_refresh.update(shell_surface,shell_clock.elapsed().as_millis() as u64);
             let placed=!show || strip_placement_applied(hwnd,tb,&position);
@@ -3034,9 +3080,56 @@ fn taskbar_surface_tracker(label: String, taskbar: isize, strip: isize) {
                 let _=SetWindowPos(hwnd,Some(HWND_TOPMOST),x,y,w as i32,h as i32,SWP_NOACTIVATE|SWP_SHOWWINDOW|SWP_ASYNCWINDOWPOS);
             }else{let _=ShowWindowAsync(hwnd,SW_HIDE);}
         }
-        drop(uia);
-        if initialized {CoUninitialize();}
+        drop(measurer);
     }
+}
+
+/// One UI Automation reader per taskbar, on its own MTA thread. The tracker posts the
+/// latest bar bounds and picks up finished readings without ever waiting on Explorer.
+#[cfg(windows)]
+struct GeometryMeasurer {
+    slot: std::sync::Arc<(Mutex<MeasureSlot>, std::sync::Condvar)>,
+}
+#[cfg(windows)]
+#[derive(Default)]
+struct MeasureSlot { want: Option<((i32,i32,i32,i32), f64)>, done: Option<dock_layout::TaskbarGeom>, quit: bool }
+#[cfg(windows)]
+impl GeometryMeasurer {
+    fn spawn(taskbar: isize) -> Self {
+        let slot = std::sync::Arc::new((Mutex::new(MeasureSlot::default()), std::sync::Condvar::new()));
+        let worker = slot.clone();
+        let _ = std::thread::Builder::new().name("dock-uia-measure".into()).spawn(move || unsafe {
+            use windows::Win32::{Foundation::{HWND, RECT}, System::Com::*, UI::Accessibility::*};
+            let initialized = CoInitializeEx(None, COINIT_MULTITHREADED).is_ok();
+            let uia: Option<IUIAutomation> = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).ok();
+            let (lock, wake) = &*worker;
+            loop {
+                let job = {
+                    let Ok(mut s) = lock.lock() else { break };
+                    while s.want.is_none() && !s.quit {
+                        match wake.wait_timeout(s, Duration::from_millis(500)) { Ok((next, _)) => s = next, Err(_) => return }
+                    }
+                    if s.quit { break; }
+                    s.want.take()
+                };
+                let (Some(u), Some(((l, t, r, b), scale))) = (uia.as_ref(), job) else { continue };
+                if let Ok(g) = taskbar_geometry::measure(u, HWND(taskbar as _), RECT { left: l, top: t, right: r, bottom: b }, scale, uptime_millis()) {
+                    if let Ok(mut s) = lock.lock() { s.done = Some(g); }
+                }
+            }
+            drop(uia);
+            if initialized { CoUninitialize(); }
+        });
+        Self { slot }
+    }
+    fn request(&self, bounds: (i32,i32,i32,i32), scale: f64) {
+        if let Ok(mut s) = self.slot.0.lock() { s.want = Some((bounds, scale)); self.slot.1.notify_one(); }
+    }
+    fn take(&self) -> Option<dock_layout::TaskbarGeom> { self.slot.0.lock().ok().and_then(|mut s| s.done.take()) }
+}
+#[cfg(windows)]
+impl Drop for GeometryMeasurer {
+    fn drop(&mut self) { if let Ok(mut s) = self.slot.0.lock() { s.quit = true; self.slot.1.notify_one(); } }
 }
 
 #[cfg(windows)]

@@ -11,7 +11,8 @@
   --ink:#ffffff; --ink-2:rgba(255,255,255,.72); --ink-3:rgba(255,255,255,.46);
   --hover:rgba(255,255,255,.075); --press:rgba(255,255,255,.04); --open:rgba(255,255,255,.1);
   --bar:rgba(255,255,255,.55); --bar-active:#60cdff; --line:rgba(255,255,255,.12);
-  --font:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; --ease:cubic-bezier(.2,.9,.25,1);
+  /* Ease-out cubic: a steady glide that settles, not a jump that then crawls. */
+  --font:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; --ease:cubic-bezier(.33,1,.68,1);
 }
 @media (prefers-color-scheme: light){:root{ --ink:#000; --ink-2:rgba(0,0,0,.66); --ink-3:rgba(0,0,0,.42);
   --hover:rgba(0,0,0,.05); --press:rgba(0,0,0,.03); --open:rgba(0,0,0,.07); --bar:rgba(0,0,0,.42); --bar-active:#005fb8; --line:rgba(0,0,0,.1); }}
@@ -376,6 +377,9 @@ function setOpen(cat){
   const prev = open; open = cat;
   if (cat === "__menu" || prev === "__menu") { render(); return; }
   if (pick && prev !== cat) { pick = null; render(); }  // a window list never outlives its folder
+  // A poll landing mid-slide would rebuild the strip and snap the folder to its end;
+  // poll() holds its render until this open or close transition has finished.
+  setOpen.settleUntil = Date.now() + 380;
   $("strip").querySelectorAll(".group:not(.solo)").forEach(g => {
     const isOpen = g.dataset.cat === cat, tray = g.querySelector(".tray"), b = g.querySelector(".grp,.more");
     b.setAttribute("aria-expanded", isOpen);
@@ -390,12 +394,16 @@ function setOpen(cat){
     if (isOpen) { // grow the window first, then slide in
       const w = tray.querySelector(".inner").scrollWidth;
       applyFocus();
-      if (invoke) invoke("set_strip_width", { width: Math.min(Math.ceil($("strip").scrollWidth + w) + 4, room() + 2) });
       // A covered or hidden strip can stop animation frames; the timer still opens
       // the folder at full size instead of leaving an empty bar.
       let slid = false;
       const slide = () => { if (slid || !g.isConnected || open !== g.dataset.cat) return; slid = true; tray.style.width = w + "px"; tray.classList.add("open"); };
-      requestAnimationFrame(slide); setTimeout(slide, 120);
+      // The native window grows on the tracker's next pass (it is woken at once); start the
+      // slide two frames later so the folder never slides into a window that is still narrow.
+      const afterGrow = () => requestAnimationFrame(() => requestAnimationFrame(slide));
+      if (invoke) Promise.resolve(invoke("set_strip_width", { width: Math.min(Math.ceil($("strip").scrollWidth + w) + 4, room() + 2) })).then(afterGrow, afterGrow);
+      else afterGrow();
+      setTimeout(slide, 160);
     } else { tray.style.width = "0px"; tray.classList.remove("open"); }
   });
   if (cat === null) applyFocus();
@@ -493,7 +501,12 @@ async function poll(){
     state = s;
     // Commit the signature only after a successful render. Otherwise a transient
     // render exception would prevent retries while polling still looked healthy.
-    if (nsig !== sig) { render(); sig = nsig; }
+    const wait = ((typeof setOpen === "function" && setOpen.settleUntil) || 0) - Date.now();
+    if (nsig !== sig && wait > 0) {
+      clearTimeout(poll.deferred);
+      poll.deferred = setTimeout(() => { if (nsig !== sig) { render(); sig = nsig; } }, wait);
+    }
+    else if (nsig !== sig) { render(); sig = nsig; }
     else report();
     poll.error = null;
   } catch (error) { poll.error = String(error); }

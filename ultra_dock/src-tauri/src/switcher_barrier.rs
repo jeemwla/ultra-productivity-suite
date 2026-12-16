@@ -17,6 +17,11 @@
 //!   Call `acknowledge_restored` only AFTER successful checked full
 //!   restoration, including journal persistence. Never acknowledge partial or
 //!   failed recovery. These calls must not race each other on different writers.
+//!   Exception for the switcher only: once every own window's native button is
+//!   back (in memory, before the journal is persisted), the organizer may
+//!   acknowledge, because the barrier guards button visibility; the journal
+//!   restore that follows only removes entries, and a stale entry merely repeats
+//!   a harmless AddTab after a crash.
 //! - Hold the normal switcher pause while `task_view_session()` and the verified
 //!   foreground shell surface are both true, even after Win/Tab are released.
 //!   Capture `session_token()` BEFORE consuming the main restore flag. Include
@@ -201,6 +206,9 @@ impl State {
             return None;
         }
         if !down { return None; }
+        // Alt-down starts restoration early: restoring every hidden button can take longer
+        // than the 100 ms Tab barrier on a busy PC (measured 165 ms), so the lead is required.
+        // The organizer regroups as soon as the switcher session ends.
         let trigger = if alt_modifier_key(vk) {
             Trigger::AltTab
         } else if vk != VK_TAB_CODE {
