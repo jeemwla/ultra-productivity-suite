@@ -194,9 +194,10 @@ impl Engine {
     // Playback transitions take effect even on failure. Retry the latest live
     // store, never a queued snapshot that could undo a dismissal or snooze.
     fn flush_live(&mut self) {
-        self.persistence_warning = self.persist(&self.store).err().map(|e| {
-            format!("Alarm changes are not saved yet. Retrying: {e}")
-        });
+        self.persistence_warning = self
+            .persist(&self.store)
+            .err()
+            .map(|e| format!("Alarm changes are not saved yet. Retrying: {e}"));
     }
 
     /// Changes are in memory only until a tick or another write succeeds.

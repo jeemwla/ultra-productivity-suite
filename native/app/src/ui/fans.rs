@@ -1,20 +1,11 @@
-//! Native fan effects. No device access until the user confirms a specific target.
+//! Native fan effects: the same 18 effects as the 3.7 panel (plus Solid), from
+//! `ultra_lighting::effects`. No device access until the user confirms a specific target.
 use super::*;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc,
 };
-const MODES: [&str; 9] = [
-    "Ripple",
-    "Orbit",
-    "Comet",
-    "Breathing",
-    "Rainbow",
-    "Ocean",
-    "Firelight",
-    "Twin pulse",
-    "Solid",
-];
+use ultra_lighting::effects::{self, Style, MODES, SOLID};
 pub const FINISHED: u32 = WM_APP + 19;
 type Worker = (Arc<AtomicBool>, Receiver<Result<(), String>>);
 #[derive(Default)]
@@ -23,31 +14,8 @@ pub(super) struct Fans {
     worker: Option<Worker>,
     armed: Option<(Instant, usize, [u8; 3], usize)>,
 }
-fn pixels(mode: usize, color: [u8; 3], n: usize, t: f32) -> Vec<[u8; 3]> {
-    use std::f32::consts::TAU;
-    let wave = |v: f32| 0.5 + 0.5 * (v * TAU).cos();
-    (0..n)
-        .map(|i| {
-            let x = i as f32 / n as f32;
-            let q = wave(x - t);
-            let p = wave(2. * x.min(1. - x) - t);
-            let bright = match mode {
-                0 => 0.08 + 0.92 * p.powi(4),
-                1 => 0.06 + 0.94 * q.powi(5),
-                2 => 0.08 + 0.92 * (-8. * (t - x).rem_euclid(1.)).exp(),
-                3 => 0.06 + 0.94 * wave(t),
-                7 => 0.05 + 0.95 * wave(2. * x - t).powi(3),
-                _ => 1.,
-            };
-            let c = match mode {
-                4 => [0., 0.3333, 0.6666].map(|a| (255. * wave(x + a - t)) as u8),
-                5 => [8, (70. + 161. * q) as u8, (148. + 105. * q) as u8],
-                6 => [240, (46. + 105. * wave(x * 5. + t)) as u8, 12],
-                _ => color,
-            };
-            c.map(|v| (v as f32 * bright) as u8)
-        })
-        .collect()
+fn pixels(mode: usize, color: [u8; 3], n: usize, t: f64) -> Vec<[u8; 3]> {
+    effects::frame(mode, n, t, &Style::new(color))
 }
 impl Fans {
     pub fn stop(&mut self) {
@@ -116,12 +84,12 @@ impl Fans {
                     let mut controller = ultra_lighting::board::Controller::open()?;
                     let start = Instant::now();
                     while !signal.load(Ordering::Acquire) {
-                        let frame = pixels(mode, color, n, start.elapsed().as_secs_f32() / 4.);
+                        let frame = pixels(mode, color, n, start.elapsed().as_secs_f64());
                         if signal.load(Ordering::Acquire) {
                             break;
                         }
                         controller.send(-1, &frame)?;
-                        if mode == 8 {
+                        if mode == SOLID {
                             break;
                         }
                         std::thread::sleep(Duration::from_millis(125));
@@ -147,12 +115,13 @@ impl Drop for Fans {
 }
 #[test]
 fn native_animation_frames() {
-    for mode in 0..MODES.len() {
+    assert_eq!(MODES.len(), 19, "all 18 3.7 effects plus Solid");
+    for (mode, name) in MODES.iter().enumerate() {
         for n in [1, 19, 48, 256] {
             let a = pixels(mode, [140, 230, 72], n, 0.);
             assert_eq!(a.len(), n);
-            if n == 48 && mode != 8 {
-                assert_ne!(a, pixels(mode, [140, 230, 72], n, 0.3));
+            if n == 48 && !matches!(*name, "Solid" | "Gradient") {
+                assert_ne!(a, pixels(mode, [140, 230, 72], n, 1.3), "{name}");
             }
         }
     }

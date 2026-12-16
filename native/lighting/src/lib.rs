@@ -4,6 +4,9 @@
 //! https://gitlab.com/CalcProgrammer1/OpenRGB/-/blob/master/Documentation/OpenRGBSDK.md
 #![deny(unsafe_code)]
 pub mod board;
+pub mod effects;
+#[cfg(windows)]
+pub mod lamp;
 
 use std::{
     io::{self, Read, Write},
