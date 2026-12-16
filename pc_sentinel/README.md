@@ -1,21 +1,25 @@
 # PC Sentinel
 
-Your PC's health and your connection at a glance. Works on any PC: Intel or AMD, any graphics card, desktop or laptop.
+[Download PC Sentinel 3.7.0 for Windows x64 (preview)](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.0/PCSentinel-Setup-3.7.0-x64.exe) · [Install or switch](../docs/INSTALL.md) · [All apps](../README.md)
+
+Start with Overview to see which processes are busy, then check Performance and Cooling. The standalone app does not start Code Red Alarm or change the taskbar. Sensor availability varies by device and driver.
 
 Sections (keys 1 to 9 jump between them):
 
 1. **Overview:** a one-line health verdict, live CPU, GPU, memory and power tiles, top apps by CPU, GPU and memory, quick controls.
 2. **Performance:** two-minute charts with hover values, per-thread load, temperatures.
-3. **Cooling:** every fan with its RPM, % of its maximum and FanControl curve; rename fans.
+3. **Cooling:** check available fan readings, edit curve previews and save or load cooling profiles. Curves do not continuously control fans. The separate calibration test requires confirmation and can briefly run a supported fan at full speed.
 4. **Power:** system power (measured plus estimated), PSU headroom, the Windows power mode slider, power plans, refresh-rate switching per monitor.
 5. **Storage:** health, life left, temperature, hours and data written for every drive.
-6. **Network:** latency to several targets with sparklines, throughput, an optional VPN button.
+6. **Network:** latency and throughput. Router controls are limited to the configured owner installation.
 7. **Speed test:** about 25 seconds of ping, download and upload, with a bufferbloat grade and history.
 8. **Sensors:** every sensor grouped by part, with search, filters and hide/show.
 9. **Battery** (only on PCs with a battery): charge, health and wear, charge cycles, charge and discharge watts, time left, health history, screen brightness.
 10. **System:** device details, sensor source, alert thresholds, updates, an exportable report, feedback.
 
-11. **Lighting:** choose a device or header, set a solid color and brightness, or turn it off. Native Windows HID support covers the three ARGB headers and separate LED_C output on the Gigabyte B850M EAGLE WIFI6E ICE (IT5711) and direct color on the Skyloong GK68HE Pro in Direct mode. Corsair CMH modules are detected only. No separate RGB app is needed. Resizing a header can clear other colors on the same controller. Set chain lengths before applying colors. No background effects loop runs in Sentinel.
+11. **Lighting:** set a solid color on the three ARGB headers together or the separate LED_C output on a Gigabyte B850M EAGLE WIFI6E ICE. Set chain lengths first: resizing a header can clear other colors on the same controller. Skyloong GK68HE Pro requires Direct mode; detection was tested, but its color change is unconfirmed. Corsair CMH modules are detection only. No external RGB app is required.
+
+The [PSU catalog](../docs/PSU_CATALOG.md) lists capacity, not current power draw. Component estimates are not wall-power readings. See [Settings / Extras](../docs/SETTINGS.md) to change which pages appear.
 
 The bundled sensor helper uses LibreHardwareMonitorLib and PawnIO. The standalone LibreHardwareMonitor app is optional. Available readings depend on your hardware and driver support. Without full access Sentinel falls back to Windows counters.
 

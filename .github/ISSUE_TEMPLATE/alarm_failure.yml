@@ -24,8 +24,9 @@ body:
   - type: input
     id: version
     attributes:
-      label: Ultra Suite version
-      placeholder: "3.7.0"
+      label: Alarm app or bundle and version
+      description: Copy the name and version from Windows Settings > Apps > Installed apps.
+      placeholder: "Code Red Alarm 3.7.0 or Ultra Suite 3.7.0"
     validations:
       required: true
   - type: dropdown
@@ -49,7 +50,7 @@ body:
         - label: Laptop was on battery
         - label: Do not disturb or Focus was on
         - label: Windows clock or time zone changed recently
-        - label: Ultra Suite was updated or restarted shortly before
+        - label: Code Red Alarm or Ultra Suite was updated or restarted shortly before
   - type: input
     id: output
     attributes:
@@ -68,7 +69,7 @@ body:
     id: logs
     attributes:
       label: Log lines
-      description: Lines mentioning AlarmEngine or the speaker helper around the alarm time, if available.
+      description: Share only relevant lines from alarm-core.log (standalone) or core.log (bundle). Remove names, file paths and tokens.
       render: text
     validations:
       required: false

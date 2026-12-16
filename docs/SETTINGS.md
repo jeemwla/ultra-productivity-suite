@@ -12,7 +12,7 @@ These non-secret settings are saved in `%APPDATA%\UltraSuite\sentinel_preference
 windows on that PC. Newer saved revisions take precedence over older HTTP or WebSocket responses. Unsaved form
 edits survive incoming telemetry. Failed saves keep the draft and the previous stored record.
 
-Hiding a page changes navigation. It does not stop hardware monitoring, alarm services or an active speed test.
+Hiding a page changes navigation. It does not stop hardware monitoring or an active speed test. The standalone monitor never starts the alarm service.
 Disabling router extras stops router status polling or configured router latency probes, as appropriate.
 The router VPN toggle endpoint rejects requests while its feature is disabled. These preferences are feature
 choices, not authentication or a substitute for the existing loopback Host/Origin protections.

@@ -1,7 +1,7 @@
 # Ultra Suite Insights
 
 Insights is the maintainer's dashboard. It is not one of the public apps and it does not run on users' PCs. The
-core loads it only when `ULTRASUITE_OWNER=1` is set in settings.env, or in the Dev edition, where it is a local
+suite core loads it only when `ULTRASUITE_OWNER=1` is set in settings.env, or in the Dev edition, where it is a local
 sandbox with its own ports and database that never receives public events.
 
 ## Parts
