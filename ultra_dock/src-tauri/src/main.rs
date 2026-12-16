@@ -2,10 +2,8 @@
 
 //! Ultra Suite desktop app.
 //! - Ultra Dock ("taskbar" window): a taskbar organizer. It works on the apps you have OPEN.
-//!   Apps in the keep list stay as normal taskbar buttons; every other open app's taskbar button is
-//!   tucked away (ITaskbarList::DeleteTab) and grouped by category in a strip placed right after the
-//!   last taskbar icon. Click a group to slide its apps open, click an app to switch to it.
-//!   Every hidden button is restored when the organizer is turned off or the app quits.
+//!   The strip groups live windows without removing them from Explorer. Optional native grouping
+//!   combines multi-app folders by window ID. Neither mode intercepts keyboard input.
 //! - "alarm" / "sentinel" / "insights": app windows served by the bundled core.
 //! CLI: --open hub|alarm|sentinel|insights  --background  --show-dock  --quit  --uninstall-survey  --event <kind>
 
@@ -20,6 +18,7 @@ mod app_categories;
 mod dock_centered_layout;
 mod dock_settings;
 mod dock_surface;
+#[cfg(test)]
 mod switcher_barrier;
 mod icon_geometry;
 mod taskbar_geometry;
@@ -46,7 +45,6 @@ const COLLECTOR: &str = env!("ULTRASUITE_COLLECTOR_URL");
 
 static SURFACES: Mutex<Vec<dock_surface::Surface>> = Mutex::new(Vec::new());
 static PAIRED_PLANS: Mutex<Option<HashMap<isize,dock_layout::PairedPlan>>> = Mutex::new(None);
-static LAYOUT_RESTORE_REQUESTED: AtomicBool = AtomicBool::new(false);
 static ORGANIZER_READINESS: AtomicU32 = AtomicU32::new(0);
 static ORGANIZER_FAST_STATUS: AtomicU32 = AtomicU32::new(0);
 static WATCHDOG_STATUS: AtomicU32 = AtomicU32::new(0);
@@ -55,9 +53,6 @@ static DIAGNOSTIC_EPOCH: std::sync::atomic::AtomicU64 = std::sync::atomic::Atomi
 static ICON_METRICS: Mutex<Option<HashMap<String,Value>>> = Mutex::new(None);
 static FRONTEND_ERRORS: Mutex<Option<HashMap<String,String>>> = Mutex::new(None);
 static HEALTH_CAPTURE: std::sync::OnceLock<dock_diagnostics::Capture> = std::sync::OnceLock::new();
-// Context-only writer observations. Never consulted by taskbar decisions.
-static RESTORE_WRITER_AT: [std::sync::atomic::AtomicU64;3] = [
-    std::sync::atomic::AtomicU64::new(0),std::sync::atomic::AtomicU64::new(0),std::sync::atomic::AtomicU64::new(0)];
 fn paired_for(taskbar: isize) -> Option<dock_layout::PairedPlan> {
     PAIRED_PLANS.lock().ok()?.as_ref()?.get(&taskbar).cloned()
 }
@@ -124,7 +119,6 @@ fn write_dock_diagnostics(app: &AppHandle) -> Result<(),String> {
             }
         }
     }
-    let barrier = switcher_barrier::metrics();
     #[cfg(windows)]
     let foreground = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow().0 as isize };
     #[cfg(not(windows))]
@@ -135,31 +129,24 @@ fn write_dock_diagnostics(app: &AppHandle) -> Result<(),String> {
     let readiness=Value::Null;
     let value = json!({"version":env!("CARGO_PKG_VERSION"),"edition":profile().edition(),"at":now_secs(),"readiness":readiness,
         "organize":ORGANIZE.load(Ordering::Acquire),"healthy":HEALTHY.load(Ordering::Acquire),
-        "restoring":RESTORATION_PENDING.load(Ordering::Acquire),"switcher_active":SWITCHER_ACTIVE.load(Ordering::Acquire),
-        "switcher_visible":SWITCHER_VISIBLE.load(Ordering::Acquire),"foreground_hwnd":foreground,"surfaces":surfaces,"windows":windows,
+        "restoring":RESTORATION_PENDING.load(Ordering::Acquire),"switching":"windows-native",
+        "foreground_hwnd":foreground,"surfaces":surfaces,"windows":windows,
         "diagnostic_epoch":DIAGNOSTIC_EPOCH.load(Ordering::Acquire),"icon_metrics":icon_metrics,"icon_files":icon_files,
         "frontend_errors":FRONTEND_ERRORS.lock().ok().and_then(|e|e.clone()).unwrap_or_default(),
         "coverage_failure":COVERAGE_FAILURE.lock().ok().and_then(|e|e.clone()),
         "health_capture":HEALTH_CAPTURE.get().map(dock_diagnostics::Capture::snapshot),
         "strip_raises":STRIP_RAISES.load(Ordering::Relaxed),
-        "switcher_barrier":{"requested":barrier.requested,"acknowledged":barrier.acknowledged,"barriers":barrier.barriers,"timeouts":barrier.timeouts,"hidden":barrier.hidden,"installed":barrier.installed,"faulted":barrier.faulted,"recoveries":switcher_barrier::recoveries()},
         "webviews":app.webview_windows().values().map(|w|json!({"label":w.label(),"visible":w.is_visible().ok(),"focused":w.is_focused().ok(),
             "position":w.outer_position().ok().map(|p|vec![p.x,p.y]),"size":w.inner_size().ok().map(|s|vec![s.width,s.height])})).collect::<Vec<_>>(),"events":events});
     std::fs::write(appdata("dock_diagnostics.json"),serde_json::to_vec_pretty(&value).map_err(|e|e.to_string())?).map_err(|e|e.to_string())
 }
-static SWITCHER_ACTIVE: AtomicBool = AtomicBool::new(false);
-static SWITCHER_VISIBLE: AtomicBool = AtomicBool::new(false);
-// Latched independently of visibility so a complete short switcher session is never lost between samples.
-static SWITCHER_RESTORE_REQUESTED: AtomicBool = AtomicBool::new(false);
-/// The organizer parks between fast ticks; a switcher signal unparks it at once, so the
-/// Tab barrier's restoration starts within microseconds instead of the next 20 ms tick.
+/// Settings changes wake the organizer without a per-frame polling loop.
 static ORGANIZER_THREAD: std::sync::OnceLock<std::thread::Thread> = std::sync::OnceLock::new();
 fn wake_organizer() { if let Some(t) = ORGANIZER_THREAD.get() { t.unpark(); } }
 /// Strip trackers park between idle passes; a width request wakes them so a folder's
 /// window grows in the same frame its slide starts, instead of up to 80 ms later.
 static TRACKER_THREADS: Mutex<Vec<std::thread::Thread>> = Mutex::new(Vec::new());
 fn wake_trackers() { if let Ok(list) = TRACKER_THREADS.lock() { list.iter().for_each(|t| t.unpark()); } }
-static SWITCHER_EVENTS_READY: AtomicBool = AtomicBool::new(false);
 static STRIP_W: AtomicU32 = AtomicU32::new(60);
 static STRIP_FITS: AtomicBool = AtomicBool::new(false);
 static RENDER_OVERFLOW: AtomicBool = AtomicBool::new(false);
@@ -267,7 +254,7 @@ mod art {
 
 // ----------------------------------------------------------------------------- organizer config
 struct OrgCfg { keep: Vec<String>, order: Vec<String>, cats: Vec<(String, Vec<String>)>, overrides: HashMap<String, String>, inline_window_list: bool,
-    /// Off by default. On: each folder becomes one native taskbar button (native_groups.rs) instead of DeleteTab.
+    /// Off by default. On: combine multi-app folders in Explorer instead of the strip.
     native_folder_buttons: bool }
 static ORG_CACHE: Mutex<Option<(SystemTime, std::sync::Arc<OrgCfg>)>> = Mutex::new(None);
 
@@ -596,19 +583,7 @@ fn organizer_loop() {
     unsafe { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); }
     restore_from_last_run();
     let Some(tbl) = taskbar_list() else { return };
-    let mut last_reapply = Instant::now();
     let mut last_guard_retry = Instant::now();
-    let started = Instant::now();
-    let mut burst = dock_layout::RehideBurst::default();
-    let mut switcher = dock_surface::SwitcherPause::default();
-    let mut was_paused = false;
-    let mut hiding_stability = dock_surface::HidingStability::default();
-    let mut hidden_now: std::collections::HashSet<isize> = Default::default();
-    let mut listing = dock_safety::StripListing::default();
-    // Optional native folder buttons (native_groups.rs): no DeleteTab, so nothing to restore for a switcher.
-    let mut native_mode = false;
-    let dock_exe = std::env::current_exe().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
-    let system_root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
     // Only one Dock (Public or Dev) may manage the taskbar: see dock_lease.rs. Without the lease nothing is hidden.
     let mut lease = dock_lease::Lease::open(dock_lease::LEASE_NAME);
     let mine = profile().edition();
@@ -641,7 +616,7 @@ fn organizer_loop() {
                         // Combined folder buttons never hide a window, so their release cannot gate the lease.
                         if let Err(e) = native_groups::release_all() { eprintln!("[dock] folder buttons: {e}"); }
                         let result = recovery::restore_all(&tbl);
-                        if result.is_ok() { switcher_barrier::acknowledge_restored(); RESTORATION_PENDING.store(false, Ordering::Release); }
+                        if result.is_ok() { RESTORATION_PENDING.store(false, Ordering::Release); }
                         result
                     });
                 }
@@ -651,7 +626,7 @@ fn organizer_loop() {
                         // Combined folder buttons never hide a window, so their release cannot gate the lease.
                         if let Err(e) = native_groups::release_all() { eprintln!("[dock] folder buttons: {e}"); }
                         let result = recovery::restore_all(&tbl);
-                        if result.is_ok() { switcher_barrier::acknowledge_restored(); RESTORATION_PENDING.store(false, Ordering::Release); }
+                        if result.is_ok() { RESTORATION_PENDING.store(false, Ordering::Release); }
                         result
                     });
                 }
@@ -659,170 +634,51 @@ fn organizer_loop() {
             }
             dock_lease::publish(l.held(), ORGANIZE.load(Ordering::Relaxed));
         }
-        // Between full passes, watch the foreground window: activating a window makes Windows put its hidden
-        // taskbar button back, so hide it again right away (and for a short burst after) instead of 4 s later.
-        for tick in 0..35 {
-            std::thread::park_timeout(Duration::from_millis(20));
-            // Reflow never discards the last representation of a hidden app.
-            // The organizer is the sole owner of checked restore acknowledgements.
-            if tick % 5 == 0 && switcher_barrier::metrics().hidden && !all_taskbars_covered() {
-                LAYOUT_RESTORE_REQUESTED.store(true, Ordering::Release);
-                RESTORE_WRITER_AT[0].store(uptime_millis()+1,Ordering::Relaxed);
-            }
-            if LAYOUT_RESTORE_REQUESTED.load(Ordering::Acquire) {
-                ORGANIZER_FAST_STATUS.store(1,Ordering::Relaxed);
-                hiding_stability.allow(false, started.elapsed().as_millis() as u64);
-                RESTORATION_PENDING.store(true, Ordering::Release);
-                if recovery::restore_all(&tbl).is_ok() {
-                    switcher_barrier::acknowledge_restored();
-                    hidden_now.clear();
-                    let prior_unknown = lease.as_ref().is_some_and(|l| l.held() && l.gate.recovery_pending());
-                    RESTORATION_PENDING.store(prior_unknown, Ordering::Release);
-                    LAYOUT_RESTORE_REQUESTED.store(false, Ordering::Release);
-                }
-                continue;
-            }
-            let session = switcher_barrier::session_token();
-            let event_pending = SWITCHER_RESTORE_REQUESTED.swap(false, Ordering::AcqRel);
-            let switching = dock_surface::switcher_requested(event_pending || session.pending(), SWITCHER_VISIBLE.load(Ordering::Acquire),
-                switcher_barrier::task_view_session() && unsafe { foreground_is_shell_surface(GetForegroundWindow()) }, false);
-            let (restore_for_switcher, paused) = switcher.update(switching, started.elapsed().as_millis() as u64);
-            SWITCHER_ACTIVE.store(paused, Ordering::Release);
-            if paused {
-                was_paused = true;
-                ORGANIZER_FAST_STATUS.store(2,Ordering::Relaxed);
-                // The switcher pauses hiding without restarting the stability wait (owner bug 9).
-                if restore_for_switcher {
-                    record_dock_event("switcher-restore-requested");
-                    RESTORATION_PENDING.store(true, Ordering::Release);
-                    // Alt+Tab lists only windows that have a taskbar button. Give them back from
-                    // memory first and release the keyboard barrier at once; the journaled restore
-                    // below re-checks claims and persists (a repeated AddTab is harmless).
-                    let (visible, fast_ms) = recovery::restore_visible_fast(&tbl);
-                    if visible { switcher_barrier::acknowledge_restored(); }
-                    record_dock_event(&format!("restore-visible:{fast_ms}ms:{visible}"));
-                    let full = Instant::now();
-                    if recovery::restore_all(&tbl).is_ok() {
-                        switcher_barrier::acknowledge_restored();
-                        let prior_unknown = lease.as_ref().is_some_and(|l| l.held() && l.gate.recovery_pending());
-                        record_dock_event(&format!("restore-complete:{}ms", full.elapsed().as_millis())); RESTORATION_PENDING.store(prior_unknown, Ordering::Release);
-                    }
-                    else { record_dock_event("restore-failed"); }
-                    hidden_now.clear();
-                }
-                continue;
-            }
-            if !switcher_barrier::finish_session_if(session) {
-                ORGANIZER_FAST_STATUS.store(3,Ordering::Relaxed);
-                continue;
-            }
-            // The switcher closed and its selection settled: regroup in this pass rather
-            // than up to 700 ms later, so restored buttons are visible only briefly.
-            if std::mem::take(&mut was_paused) { record_dock_event("switcher-ended"); break; }
-            let fast_ready = !SWITCHER_ACTIVE.load(Ordering::Acquire)
-                && !SWITCHER_RESTORE_REQUESTED.load(Ordering::Acquire) && !SWITCHER_VISIBLE.load(Ordering::Acquire)
-                && !LAYOUT_RESTORE_REQUESTED.load(Ordering::Acquire) && !switcher_barrier::faulted()
-                && grouping_allowed(may_organize, ORGANIZE.load(Ordering::Relaxed), HEALTHY.load(Ordering::Relaxed), RESTORATION_PENDING.load(Ordering::Acquire));
-            if !fast_ready {
-                let flags=[SWITCHER_ACTIVE.load(Ordering::Acquire),SWITCHER_RESTORE_REQUESTED.load(Ordering::Acquire),SWITCHER_VISIBLE.load(Ordering::Acquire),
-                    LAYOUT_RESTORE_REQUESTED.load(Ordering::Acquire),switcher_barrier::faulted(),!may_organize,!ORGANIZE.load(Ordering::Acquire),!HEALTHY.load(Ordering::Acquire),RESTORATION_PENDING.load(Ordering::Acquire)];
-                ORGANIZER_FAST_STATUS.store(4|(flags.iter().enumerate().fold(0,|mask,(i,b)|mask|if *b {1<<i}else{0})<<8),Ordering::Relaxed);
-                hiding_stability.allow_unless_switching(false, switcher_session_open(), started.elapsed().as_millis() as u64);
-                continue;
-            }
-            if !hiding_stability.active(started.elapsed().as_millis() as u64) { ORGANIZER_FAST_STATUS.store(5,Ordering::Relaxed); continue; }
-            ORGANIZER_FAST_STATUS.store(6,Ordering::Relaxed);
-            let fg = unsafe { GetForegroundWindow().0 as isize };
-            if native_mode { continue; } // nothing is DeleteTab-hidden, so there is nothing to re-hide
-            if let Some(h) = burst.tick(fg, started.elapsed().as_millis() as u64, |h| hidden_now.contains(&h)) {
-                if switcher_barrier::begin_hide() && !SWITCHER_RESTORE_REQUESTED.load(Ordering::Acquire)
-                    && !SWITCHER_ACTIVE.load(Ordering::Acquire) && !LAYOUT_RESTORE_REQUESTED.load(Ordering::Acquire) {
-                    let _ = recovery::hide_window(h, true, &tbl);
-                }
-            }
+        // Never take a window out of Explorer's task list. The shell is free to
+        // enumerate it at any instant, including quick switches and Task View.
+        // Legacy recovery above still returns buttons left by older versions.
+        let enabled = may_organize && ORGANIZE.load(Ordering::Acquire);
+        let guarded = guard_running();
+        if !enabled && !lease.as_ref().is_some_and(|l| l.held()) {
+            RESTORATION_PENDING.store(false, Ordering::Release);
         }
         let cfg = org_config();
-        native_mode = native_groups::engaged(cfg.native_folder_buttons, may_organize, ORGANIZE.load(Ordering::Acquire));
-        let mut native_wanted: HashMap<isize, String> = HashMap::new();
-        let pins = pinned_apps();
-        let wins = enum_app_windows();
-        listing.retain(&wins.iter().map(|(h,_,_)| *h).collect());
+        let native_mode = native_groups::engaged(cfg.native_folder_buttons, enabled, guarded)
+            && !RESTORATION_PENDING.load(Ordering::Acquire);
+        let pins = enabled.then(pinned_apps);
+        let wins = if enabled || RESTORATION_PENDING.load(Ordering::Acquire) { enum_app_windows() } else { vec![] };
         let fg = unsafe { GetForegroundWindow().0 as isize };
-        // the watchdog says the dock is frozen or its strip isn't showing the folders: give every button back
-        let guarded = guard_running();
-        let ready = guarded && SWITCHER_EVENTS_READY.load(Ordering::Acquire) && !switcher_barrier::faulted()
-            && !LAYOUT_RESTORE_REQUESTED.load(Ordering::Acquire) && all_taskbars_covered() && !SWITCHER_ACTIVE.load(Ordering::Acquire)
-            && grouping_allowed(may_organize, ORGANIZE.load(Ordering::Relaxed), HEALTHY.load(Ordering::Relaxed), RESTORATION_PENDING.load(Ordering::Acquire));
-        let on = hiding_stability.allow_unless_switching(ready, switcher_session_open(), started.elapsed().as_millis() as u64);
-        let checks=[may_organize,guarded,SWITCHER_EVENTS_READY.load(Ordering::Acquire),all_taskbars_covered(),
-            !SWITCHER_ACTIVE.load(Ordering::Acquire),HEALTHY.load(Ordering::Acquire),!RESTORATION_PENDING.load(Ordering::Acquire),
-            !LAYOUT_RESTORE_REQUESTED.load(Ordering::Acquire),!switcher_barrier::faulted(),ready,on];
-        ORGANIZER_READINESS.store(checks.iter().enumerate().fold(0,|bits,(i,ok)|bits|if *ok {1<<i}else{0}),Ordering::Release);
-        if !on {
-            RESTORATION_PENDING.store(true, Ordering::Release);
-            match recovery::restore_all(&tbl) {
-                Ok(()) => {
-                    switcher_barrier::acknowledge_restored();
-                    let prior_unknown = lease.as_ref().is_some_and(|l| l.held() && l.gate.recovery_pending());
-                    RESTORATION_PENDING.store(prior_unknown, Ordering::Release);
-                }
-                Err(_) => {
-                    if let Some(l) = lease.as_mut().filter(|l| l.held()) { l.gate.require_recovery(); }
-                }
-            }
-        }
-        let rendered = SURFACES.lock().map(|s| dock_surface::acknowledged_at(&s, uptime_secs(), uptime_millis())).unwrap_or_default();
         let mut snap = vec![];
-        let reapply = last_reapply.elapsed() > Duration::from_secs(4);
-        let mut pending: std::collections::HashSet<String> = Default::default();
-        let mut hidden_exes: std::collections::HashSet<String> = Default::default();
-        let mut cands: Vec<(usize, String, String, String)> = vec![];
-        let paused = SWITCHER_ACTIVE.load(Ordering::Acquire) || switcher_barrier::session_token().pending();
-        let previously_offered: std::collections::HashSet<_> = SNAPSHOT.lock()
-            .map(|s|s.iter().map(|w|w.hwnd).collect()).unwrap_or_default();
-        hidden_now.clear();
+        let mut native_wanted = HashMap::new();
+        let mut cands = vec![];
+        let mut grouped = std::collections::HashSet::new();
+        let mut members: HashMap<String, std::collections::HashSet<String>> = HashMap::new();
         for (h, title, exe) in &wins {
-            let kept = is_kept(exe, &cfg) || is_pinned(exe, &pins);
-            // Only a window the strip has rendered may be hidden, so a render error cannot lose apps.
-            if native_mode && !kept {
-                let folder = categorize(exe, &cfg);
-                let wanted = native_groups::folder_identity(profile().aumid_prefix(), &folder, &dock_exe, &system_root);
-                if native_groups::apply(*h, &folder, &wanted) { native_wanted.insert(*h, folder); }
-            }
-            let hidden = !native_mode && on && !SWITCHER_RESTORE_REQUESTED.load(Ordering::Acquire)
-                && !LAYOUT_RESTORE_REQUESTED.load(Ordering::Acquire) && !switcher_barrier::faulted()
-                && !SWITCHER_VISIBLE.load(Ordering::Acquire) && !SWITCHER_ACTIVE.load(Ordering::Acquire)
-                && ORGANIZE.load(Ordering::Relaxed) && !RESTORATION_PENDING.load(Ordering::Acquire)
-                && !kept && rendered.contains(h) && switcher_barrier::begin_hide()
-                && !SWITCHER_RESTORE_REQUESTED.load(Ordering::Acquire) && !SWITCHER_ACTIVE.load(Ordering::Acquire)
-                && !LAYOUT_RESTORE_REQUESTED.load(Ordering::Acquire) && recovery::hide_window(*h, reapply, &tbl);
-            if hidden { hidden_now.insert(*h); }
-            else if on || native_mode { recovery::restore_window(*h, &tbl); }
-            let presentation = presentation_allowed(may_organize,guarded,ORGANIZE.load(Ordering::Acquire),
-                HEALTHY.load(Ordering::Acquire),RESTORATION_PENDING.load(Ordering::Acquire),
-                SWITCHER_ACTIVE.load(Ordering::Acquire),switcher_barrier::faulted());
-            // Native folder buttons are the folder: the strip never offers the same app a second time.
-            let offered = !kept && !native_mode && if paused && !hidden {
-                // Native switching restores buttons, not the user's grouping.
-                // Keep the existing live partition until a normal pass resumes.
-                previously_offered.contains(h)
-            } else { listing.offer(*h, started.elapsed().as_millis() as u64,
-                presentation, on && rendered.contains(h), hidden) };
-            if !kept && !native_mode {
-                let cat = categorize(exe, &cfg);
-                if offered { cands.push((cfg.order.iter().position(|o| *o == cat).unwrap_or(98), pretty_name(exe), cat, exe.clone())); }
-                if hidden { hidden_exes.insert(exe.clone()); } else { pending.insert(exe.clone()); }
-            }
-            // Brief preflight lets the UI acknowledge replacements before hiding. Failed hides
-            // return to native-only with backoff, rather than retaining permanent duplicate icons.
-            // Pending recovery below always retains access until checked restoration succeeds.
-            if offered {
-                snap.push(WinInfo { hwnd: *h, title: title.clone(), exe: exe.clone(), name: pretty_name(exe),
-                                    category: categorize(exe, &cfg), active: *h == fg });
+            if !enabled || is_kept(exe, &cfg) || pins.as_ref().is_some_and(|p| is_pinned(exe, p)) { continue; }
+            let category = categorize(exe, &cfg);
+            members.entry(category.clone()).or_default().insert(exe.to_lowercase());
+            snap.push(WinInfo { hwnd: *h, title: title.clone(), exe: exe.clone(), name: pretty_name(exe),
+                category, active: *h == fg });
+        }
+        for w in &snap {
+            if native_mode {
+                // A single application already has a native button. Leave its
+                // identity alone, including when it owns multiple windows.
+                if members[&w.category].len() > 1 && ORGANIZE.load(Ordering::Acquire)
+                    && !RESTORATION_PENDING.load(Ordering::Acquire)
+                    && native_groups::apply_group(w.hwnd, &w.category, profile().aumid_prefix()) {
+                    native_wanted.insert(w.hwnd, w.category.clone());
+                    grouped.insert(w.exe.clone());
+                }
+            } else {
+                cands.push((cfg.order.iter().position(|o| *o == w.category).unwrap_or(98),
+                    w.name.clone(), w.category.clone(), w.exe.clone()));
+                grouped.insert(w.exe.clone());
             }
         }
-        if native_mode { native_groups::release_unwanted(&native_wanted); }
-        else if native_groups::grouped_count() > 0 && native_groups::release_all().is_err() { eprintln!("[dock] folder buttons are not fully restored yet"); }
+        if native_mode { snap.clear(); }
+        native_groups::release_unwanted(&native_wanted);
+        ORGANIZER_READINESS.store(u32::from(enabled), Ordering::Release);
         let recovery_view = !ORGANIZE.load(Ordering::Acquire) || RESTORATION_PENDING.load(Ordering::Acquire);
         if recovery_view {
             let previous = SNAPSHOT.lock().map(|s| s.clone()).unwrap_or_default();
@@ -849,17 +705,17 @@ fn organizer_loop() {
                 }
             }
         }
-        let pending: std::collections::HashSet<String> = if recovery_view { Default::default() }
-            else { pending.difference(&hidden_exes).cloned().collect() };
-        if let Ok(mut c) = CANDIDATES.lock() { *c = Some(Candidates { groups, pending, hidden_apps: hidden_exes.len() }); }
+        if let Ok(mut c) = CANDIDATES.lock() {
+            *c = Some(Candidates { groups, pending: Default::default(), hidden_apps: grouped.len() });
+        }
         if !guarded && last_guard_retry.elapsed() > Duration::from_secs(10) {
             spawn_guard();
             last_guard_retry = Instant::now();
         }
-        if reapply { recovery::prune_closed(); last_reapply = Instant::now(); }
         let order = &cfg.order;
         snap.sort_by(|a, b| (order.iter().position(|o| *o == a.category).unwrap_or(98), &a.name).cmp(&(order.iter().position(|o| *o == b.category).unwrap_or(98), &b.name)));
         if let Ok(mut s) = SNAPSHOT.lock() { *s = snap; }
+        std::thread::park_timeout(Duration::from_millis(if enabled { 450 } else { 750 }));
     }
 }
 
@@ -920,12 +776,6 @@ fn native_taskbars() -> Vec<isize> {
     let mut bars: Vec<isize> = vec![];
     unsafe { if EnumWindows(Some(scan), LPARAM(&mut bars as *mut _ as isize)).is_err() { return vec![]; } }
     bars
-}
-
-/// The native switcher (Alt+Tab, Task View) is open or its restore is still pending.
-fn switcher_session_open() -> bool {
-    SWITCHER_ACTIVE.load(Ordering::Acquire) || SWITCHER_RESTORE_REQUESTED.load(Ordering::Acquire)
-        || SWITCHER_VISIBLE.load(Ordering::Acquire) || switcher_barrier::session_token().pending()
 }
 
 #[cfg(windows)]
@@ -1045,7 +895,7 @@ fn watchdog(app: tauri::AppHandle) {
         let mut coverage=Value::Null;
         let visibility = dock_safety::Visibility {
             enabled: ORGANIZE.load(Ordering::Relaxed), guard_ready: guard_running(),
-            main_responsive: watchdog_main_responsive(missed, (last_beat != 0).then_some(heartbeat_age)) && SWITCHER_EVENTS_READY.load(Ordering::Acquire),
+            main_responsive: watchdog_main_responsive(missed, (last_beat != 0).then_some(heartbeat_age)),
             strip_visible: STRIP_SHOWN.load(Ordering::Relaxed) && (strip_is_present(HWND(h as _)) || surface_parked(h)),
             strip_fits: STRIP_FITS.load(Ordering::Relaxed) && !RENDER_OVERFLOW.load(Ordering::Relaxed),
             all_taskbars_covered: all_taskbars_covered_with(HEALTH_CAPTURE.get().is_some().then_some(&mut coverage)), rendered_age: since,
@@ -1059,12 +909,6 @@ fn watchdog(app: tauri::AppHandle) {
         if let Some(kind)=dock_diagnostics::transition(diagnostic_previous,ok) {
             if let Some(capture)=HEALTH_CAPTURE.get() {
                 let at=uptime_millis();
-                let writers:Vec<_>=["organizer_coverage","pair_reconcile","tracker_visibility"].iter().enumerate().map(|(i,name)|{
-                    let value=RESTORE_WRITER_AT[i].load(Ordering::Relaxed);
-                    json!({"origin":name,"observed_at_ms":if value==0{None}else{Some(value-1)},
-                        "age_ms":if value==0{None}else{Some(at.saturating_sub(value-1))}})
-                }).collect();
-                let barrier=switcher_barrier::metrics();
                 let wall=SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis() as u64;
                 let events=DOCK_EVENTS.try_lock().ok().map(|events|events.iter().rev().filter(|e|
                     e["at_ms"].as_u64().is_some_and(|time|time<=wall&&wall-time<=2000)).take(4).cloned().collect::<Vec<_>>());
@@ -1074,8 +918,7 @@ fn watchdog(app: tauri::AppHandle) {
                     "context_observed_at_ms":uptime_millis(),"organizer_mask":ORGANIZER_READINESS.load(Ordering::Relaxed),
                     "organizer_fast":ORGANIZER_FAST_STATUS.load(Ordering::Relaxed),
                     "restore_pending":RESTORATION_PENDING.load(Ordering::Relaxed),
-                    "restore_writer_observations_context_only":writers,"switcher_active":SWITCHER_ACTIVE.load(Ordering::Relaxed),
-                    "switcher_visible":SWITCHER_VISIBLE.load(Ordering::Relaxed),"barrier_hidden":barrier.hidden,"barrier_timeouts":barrier.timeouts,
+                    "switching":"windows-native",
                     "wall_unix_ms":wall,"recent_dock_events_context_only":events,"input_coverage":"Dock events only; absence is not proof of no user input"}));
             }
         }
@@ -1545,6 +1388,7 @@ async fn app_button_click(hwnd: isize) -> bool {
 fn set_organize(on: bool) {
     if !on { RESTORATION_PENDING.store(true, Ordering::Release); }
     ORGANIZE.store(on, Ordering::Release);
+    wake_organizer();
 }
 
 // ----------------------------------------------------------------------------- icons
@@ -2272,7 +2116,8 @@ fn write_org(text: &str) -> Result<(), String> {
     let tmp = p.with_extension("json.tmp");
     std::fs::write(&tmp, text).map_err(|e| format!("Could not save the settings: {e}"))?;
     std::fs::rename(&tmp, &p).map_err(|e| format!("Could not save the settings: {e}"))?;
-    if let Ok(mut g) = ORG_CACHE.lock() { *g = None; }  // the Dock picks the change up on its next pass
+    if let Ok(mut g) = ORG_CACHE.lock() { *g = None; }
+    wake_organizer();
     Ok(())
 }
 
@@ -2748,69 +2593,6 @@ fn alarm_watch(app: AppHandle) {
 /// monitor queries). It used to call the window framework's size/position/monitor functions from here; those
 /// hold the window's internal lock while waiting for the main thread, and when the main thread needed the same
 /// lock (answering a UI Automation request) both waited forever: the 2026-11-11 freezes.
-/// Listen through the complete Windows switcher session, including Ctrl+Alt+Tab after all keys are released.
-/// https://learn.microsoft.com/windows/win32/winauto/event-constants
-#[cfg(windows)]
-fn switcher_events() {
-    use windows::Win32::{Foundation::HWND, UI::{Accessibility::*, WindowsAndMessaging::*}};
-        unsafe extern "system" fn changed(_: HWINEVENTHOOK, event: u32, _: HWND, _: i32, _: i32, _: u32, _: u32) {
-        record_dock_event(if event == EVENT_SYSTEM_SWITCHSTART { "switch-start" } else { "switch-end" });
-        SWITCHER_VISIBLE.store(event == EVENT_SYSTEM_SWITCHSTART, Ordering::Release);
-        if event == EVENT_SYSTEM_SWITCHSTART {
-            SWITCHER_RESTORE_REQUESTED.store(true, Ordering::Release);
-            SWITCHER_ACTIVE.store(true, Ordering::Release);
-        }
-        wake_organizer();
-    }
-    unsafe {
-        let hook = SetWinEventHook(EVENT_SYSTEM_SWITCHSTART, EVENT_SYSTEM_SWITCHEND, None, Some(changed), 0, 0, WINEVENT_OUTOFCONTEXT);
-        if hook.is_invalid() { eprintln!("[dock] Windows switcher observer unavailable; keeping native buttons"); return; }
-        fn request_restore() {
-            RESTORATION_PENDING.store(true,Ordering::Release);
-            SWITCHER_ACTIVE.store(true,Ordering::Release);
-            SWITCHER_RESTORE_REQUESTED.store(true,Ordering::Release);
-            wake_organizer();
-        }
-        fn native_fallback() {
-            SWITCHER_EVENTS_READY.store(false,Ordering::Release);
-            request_restore();
-        }
-        let mut keyboard = match switcher_barrier::install(request_restore,native_fallback) {
-            Ok(guard) => guard,
-            Err(error) => { eprintln!("[dock] {error}"); let _ = UnhookWinEvent(hook); return; }
-        };
-        SWITCHER_EVENTS_READY.store(true, Ordering::Release);
-        // A thread timer wakes this pump once a second, so a timeout fault (a busy PC
-        // missed the 100 ms deadline) can recover here, between hook callbacks.
-        let _ = SetTimer(None, 0, 1000, None);
-        let mut faulted_since: Option<Instant> = None;
-        let mut msg = MSG::default();
-        while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
-            if msg.message == WM_TIMER && msg.hwnd.is_invalid() {
-                if !switcher_barrier::faulted() { faulted_since = None; continue; }
-                let since = *faulted_since.get_or_insert_with(Instant::now);
-                if since.elapsed() >= Duration::from_secs(30) && !SWITCHER_VISIBLE.load(Ordering::Acquire)
-                    && !RESTORATION_PENDING.load(Ordering::Acquire) {
-                    match switcher_barrier::recover_after_timeout(&mut keyboard) {
-                        Ok(true) => {
-                            faulted_since = None;
-                            SWITCHER_EVENTS_READY.store(true, Ordering::Release);
-                            record_dock_event("switcher-recovered");
-                        }
-                        Ok(false) => {}
-                        Err(error) => { eprintln!("[dock] {error}"); faulted_since = Some(Instant::now()); }
-                    }
-                }
-                continue;
-            }
-            let _ = TranslateMessage(&msg); DispatchMessageW(&msg);
-        }
-        SWITCHER_EVENTS_READY.store(false, Ordering::Release);
-        SWITCHER_VISIBLE.store(false, Ordering::Release);
-        let _ = UnhookWinEvent(hook);
-    }
-}
-
 #[cfg(windows)]
 fn taskbar_tracker(app: AppHandle) {
     unsafe { let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_APARTMENTTHREADED); }
@@ -2878,22 +2660,14 @@ fn reconcile_pair(taskbar:isize,g:&dock_layout::TaskbarGeom,
     let groups=CANDIDATES.lock().ok().and_then(|c|c.as_ref().map(|c|c.groups.clone())).unwrap_or_default();
     let key=(groups,dock_cap());
     let signature=dock_layout::paired_candidate_signature(&key.0,key.1);
-    let active=ORGANIZE.load(Ordering::Acquire) && !switcher_barrier::faulted();
-    let paused=SWITCHER_ACTIVE.load(Ordering::Acquire) || SWITCHER_RESTORE_REQUESTED.load(Ordering::Acquire)
-        || RESTORATION_PENDING.load(Ordering::Acquire) || switcher_barrier::session_token().pending();
+    let active=ORGANIZE.load(Ordering::Acquire);
+    let paused=RESTORATION_PENDING.load(Ordering::Acquire);
     let candidate=if !active {None}
         else if old.is_some() && (paused || *source==Some(signature)) {
             old.as_ref().and_then(|p|dock_layout::reflow_pair(p,g,uptime_millis()))
         } else if paused {return old.and_then(|p|dock_layout::reflow_pair(&p,g,uptime_millis()))}
         else {dock_layout::runtime_paired_plan(&key.0,g,key.1,uptime_millis())};
     let generation=|p:&Option<dock_layout::PairedPlan>|p.as_ref().map(|p|p.generation);
-    let changed=generation(&candidate)!=generation(&old);
-    if changed && switcher_barrier::metrics().hidden {
-        LAYOUT_RESTORE_REQUESTED.store(true,Ordering::Release);
-        RESTORE_WRITER_AT[1].store(uptime_millis()+1,Ordering::Relaxed);
-        // Do not place stale spans over newly moved native controls.
-        return old.and_then(|p|dock_layout::reflow_pair(&p,g,uptime_millis()));
-    }
     if let Ok(mut plans)=PAIRED_PLANS.lock() {
         let plans=plans.get_or_insert_with(HashMap::new);
         if let Some(ref plan)=candidate {plans.insert(taskbar,plan.clone());}else{plans.remove(&taskbar);}
@@ -2987,22 +2761,17 @@ fn taskbar_surface_tracker(label: String, taskbar: isize, strip: isize) {
             let mut cursor=windows::Win32::Foundation::POINT::default();
             let has_cursor=GetCursorPos(&mut cursor).is_ok();
             let over_bar=has_cursor && cursor.x>=r.left && cursor.x<r.right && cursor.y>=r.top.max(mi.rcMonitor.top) && cursor.y<mi.rcMonitor.bottom;
-            let at_edge=has_cursor && retracted && cursor.x>=r.left && cursor.x<r.right && mi.rcMonitor.bottom-cursor.y<=3;
-            pace=dock_surface::tracker_pace(moving, visible_height>0 && visible_height<native_height, at_edge,
+            let at_edge=has_cursor && retracted && cursor.x>=r.left && cursor.x<r.right && (1..=3).contains(&(mi.rcMonitor.bottom-cursor.y));
+            pace=dock_surface::tracker_pace(moving, on_screen && visible_height<native_height, at_edge,
                 auto_hide && visible_height>=native_height && !over_bar);
             let fullscreen = foreground_covers_taskbar_monitor(tb);
             let shell_surface = foreground_is_shell_surface(GetForegroundWindow());
             let tracking=dock_lease::held() && (!STRIP_HIDDEN.load(Ordering::Acquire) || RESTORATION_PENDING.load(Ordering::Acquire));
             let stale=geom.measured_at.is_none_or(|at|uptime_millis().saturating_sub(at)>700);
-            // While a switcher has the apps' own buttons back, keep the strip exactly where it
-            // was: measuring now would jump it right, then back when the apps regroup.
-            let switching=switcher_session_open();
             if let Some(m)=measurer.as_ref() {
-                // A failed provider leaves the old timestamp to expire. It
-                // cannot turn guessed bounds into fresh hide authorization.
-                if let Some(measured)=m.take() { if !switching {geom=measured;} }
+                if let Some(measured)=m.take() { geom=measured; }
                 // Measure a settled, fully shown bar only; a sliding bar keeps the last reading.
-                if tracking && visible_height>=native_height && tb_visible && !moving && !switching
+                if tracking && visible_height>=native_height && tb_visible && !moving
                     && last_uia.elapsed() > Duration::from_millis(if stale {110}else{350}) {
                     last_uia=Instant::now();
                     m.request((r.left,r.top,r.right,r.bottom),scale);
@@ -3051,11 +2820,6 @@ fn taskbar_surface_tracker(label: String, taskbar: isize, strip: isize) {
             let now_ms=uptime_millis();
             let parked_until=dock_surface::next_parked_until(report.parked_until,retracted,was_retracted,now_ms);
             was_retracted=retracted;
-            let parked=!show && now_ms<parked_until;
-            if report.required && !show && !parked && switcher_barrier::metrics().hidden {
-                LAYOUT_RESTORE_REQUESTED.store(true,Ordering::Release);
-                RESTORE_WRITER_AT[2].store(uptime_millis()+1,Ordering::Relaxed);
-            }
             if let Ok(mut surfaces)=SURFACES.lock() {
                 if let Some(s)=surfaces.iter_mut().find(|s|s.label==label) {s.shown=show;s.shelf=false;s.room=available;s.geometry=Some(g);s.parked_until=parked_until;}
                 let required:Vec<_>=surfaces.iter().filter(|s|s.required).collect();
@@ -3081,6 +2845,9 @@ fn taskbar_surface_tracker(label: String, taskbar: isize, strip: isize) {
             }else{let _=ShowWindowAsync(hwnd,SW_HIDE);}
         }
         drop(measurer);
+        if let Ok(mut list) = TRACKER_THREADS.lock() {
+            list.retain(|t| t.id() != std::thread::current().id());
+        }
     }
 }
 
@@ -3283,7 +3050,8 @@ fn set_dock_enabled_local(on: bool) {
         if let Some(tray) = handle.tray_by_id(App::Dock.tray_id()) { let _ = tray.set_visible(on); }
     }
     if !on { RESTORATION_PENDING.store(true, Ordering::Release); }
-    ORGANIZE.store(on, Ordering::Release);    // off: the organizer gives every button back
+    ORGANIZE.store(on, Ordering::Release);
+    wake_organizer();
     STRIP_HIDDEN.store(!on, Ordering::Release);
     let _ = std::fs::write(appdata("dock.txt"), if on { "on" } else { "off" });
     if let Ok(g) = DOCK_ITEM.lock() { if let Some(item) = g.as_ref() { let _ = item.set_checked(on); } }
@@ -3487,7 +3255,6 @@ fn main() {
                 let h2 = handle.clone();
                 std::thread::spawn(move || taskbar_tracker(h2));
                 spawn_guard();
-                std::thread::spawn(switcher_events);
                 std::thread::spawn(organizer_loop);
                 let watchdog_app = handle.clone();
                 std::thread::spawn(move || watchdog(watchdog_app));

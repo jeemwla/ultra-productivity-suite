@@ -354,7 +354,7 @@ function scheduleReport(){
   requestAnimationFrame(send);
   setTimeout(send, 250);
 }
-/* Only windows the strip actually shows may lose their native button; the rest stay on the taskbar */
+/* Report what actually rendered for layout and health checks. Windows retains its own task list. */
 function report(){
   if (!invoke) return;
   let diagnostics;

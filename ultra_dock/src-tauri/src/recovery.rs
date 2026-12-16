@@ -218,37 +218,7 @@ mod win {
         CURRENT.get_or_init(|| process_owner(std::process::id()).map(|owner| Mutex::new(State { journal: Journal::new(owner), hidden: HashSet::new() }))).as_ref()
     }
 
-    pub fn hide_window(hwnd: isize, reapply: bool, taskbar: &ITaskbarList) -> bool {
-        let Some(window) = window_owner(hwnd) else { return false; };
-        let Some(mut state) = state().and_then(|s| s.lock().ok()) else { return false; };
-        if !reapply && state.hidden.contains(&window) { return true; }
-        let owner = state.journal.owner;
-        let Some(_lock) = lock_generation(owner) else { return false; };
-        let path = journal_path(owner);
-        let previously_hidden = state.hidden.contains(&window);
-        let success = if state.journal.windows.contains(&window) && path.is_file() {
-            unsafe { taskbar.DeleteTab(HWND(hwnd as _)).is_ok() }
-        } else {
-            state.journal.hide_with(window, |journal| atomic_save(&path, journal), || unsafe { taskbar.DeleteTab(HWND(hwnd as _)).is_ok() })
-        };
-        if success { state.hidden.insert(window); }
-        success || previously_hidden
-    }
-
-    pub fn restore_window(hwnd: isize, taskbar: &ITaskbarList) { let _ = restore_current(Some(hwnd), taskbar); }
     pub fn restore_all(taskbar: &ITaskbarList) -> io::Result<()> { restore_current(None, taskbar) }
-    /// Switcher fast path: put back the native button of every window this process may have
-    /// hidden, straight from memory, with no journal scan or disk write. Alt+Tab only needs the
-    /// buttons visible before it lists windows; the caller then runs `restore_all`, which
-    /// re-checks claims and persists the journal (a repeated AddTab is harmless). True only when
-    /// every live own window was given back. Recycled or foreign handles are skipped, as in
-    /// `restore`. Returns the time spent, for diagnostics.
-    pub fn restore_visible_fast(taskbar: &ITaskbarList) -> (bool, u64) {
-        let started = std::time::Instant::now();
-        let Some(state) = state().and_then(|s| s.lock().ok()) else { return (false, 0); };
-        let all = state.journal.windows.iter().all(|w| restore(w, taskbar));
-        (all, started.elapsed().as_millis() as u64)
-    }
     /// Read-only view of this process's unacknowledged intents, for recovery access in the strip.
     /// This neither acknowledges recovery nor reads profile files. Unknown identity stays pending;
     /// closed/recycled windows are omitted. A busy/poisoned state is unknown, never an empty set.
@@ -484,7 +454,7 @@ mod win {
 }
 
 #[cfg(windows)]
-pub use win::{hide_window, journal_roots, owner_alive, own_pending_windows, process_owner, prune_closed, recover_owner, recover_previous, restore_all, restore_visible_fast, restore_window};
+pub use win::{journal_roots, owner_alive, own_pending_windows, process_owner, recover_owner, recover_previous, restore_all};
 
 #[cfg(test)]
 mod tests {
