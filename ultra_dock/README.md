@@ -2,7 +2,7 @@
 
 Keep your most-used apps one click away, even on a busy afternoon. Ultra Dock groups open apps into folders on the Windows taskbar so you can find the right window without closing the others.
 
-[Download Ultra Dock 3.7.0 for Windows x64](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.0/UltraDock-Setup-3.7.0-x64.exe) · [Installation help](../docs/INSTALL.md) · [Compare all apps](../README.md#download-for-windows-x64)
+[Download Ultra Dock 3.7.1 for Windows x64](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.1/UltraDock-Setup-3.7.1-x64.exe) · [Installation help](../docs/INSTALL.md) · [Compare all apps](../README.md#download-for-windows-x64)
 
 ## Make your first folder
 

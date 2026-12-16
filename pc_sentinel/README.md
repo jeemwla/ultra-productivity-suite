@@ -2,7 +2,7 @@
 
 When your PC slows down, see what changed before you start closing apps. PC Sentinel puts busy processes, temperatures, fan speeds and network performance in one window.
 
-[Download PC Sentinel 3.7.0 for Windows x64](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.0/PCSentinel-Setup-3.7.0-x64.exe) · [Installation help](../docs/INSTALL.md) · [Compare all apps](../README.md#download-for-windows-x64)
+[Download PC Sentinel 3.7.1 for Windows x64](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.1/PCSentinel-Setup-3.7.1-x64.exe) · [Installation help](../docs/INSTALL.md) · [Compare all apps](../README.md#download-for-windows-x64)
 
 ## Find the cause of a slowdown
 
@@ -38,6 +38,8 @@ Calibrate fans is a separate test. On supported hardware it briefly runs the sel
 Choose a solid color, adjust brightness or turn supported lights off directly in Lighting. You don't need OpenRGB or SignalRGB.
 
 In 3.7.1, open **Lighting > Fan lighting**, select one of 18 effects such as **Ripple**, then choose **Animate preview**. The preview runs on screen without changing your hardware. Check the device and LED count before applying an effect to a supported fan header. Lighting does not change fan speeds.
+
+In 3.7.2, choose **Lighting > Fans**. Select **All connections** to link the headers, or choose one to adjust its LED count. Each linked header gets the full pattern even when LED counts differ. **Solid** and animated effects share one editor. Previewing does not change the lights. **Start on fans** asks before sending frames. Stop holds the last frame. The on-screen preview can refresh faster than physical hardware.
 
 | Hardware | What you can do |
 | --- | --- |
