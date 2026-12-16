@@ -86,7 +86,7 @@ struct Cache<T> {
 }
 
 impl<T: Default + Send + 'static> Cache<T> {
-    fn poll(&mut self, interval: Duration, fetch: fn(&mut T) -> Vec<String>) -> Vec<String> {
+    fn collect_ready(&mut self, now: Instant) {
         if let Some(rx) = &self.pending {
             match rx.try_recv() {
                 Ok((state, rows)) => {
@@ -103,11 +103,20 @@ impl<T: Default + Send + 'static> Cache<T> {
                 Err(TryRecvError::Empty) => {}
             }
         }
-        if self.sampled.is_some_and(|t| t.elapsed() >= interval * 3) {
+        // Allow a 10s gaming tick plus jitter without extending the sensor deadline.
+        const MAX_ROW_AGE: Duration = Duration::from_secs(15);
+        if self
+            .sampled
+            .is_some_and(|t| now.duration_since(t) >= MAX_ROW_AGE)
+        {
             self.values.clear();
-            self.state = T::default();
+            // Process deltas use cumulative ticks and identity, not row freshness.
             self.sampled = None;
         }
+    }
+
+    fn poll(&mut self, interval: Duration, fetch: fn(&mut T) -> Vec<String>) -> Vec<String> {
+        self.collect_ready(Instant::now());
         if self.pending.is_none() && self.started.is_none_or(|t| t.elapsed() >= interval) {
             self.started = Some(Instant::now());
             let (tx, rx) = mpsc::channel();
@@ -230,7 +239,10 @@ mod windows {
     use std::{mem::zeroed, ptr::null_mut};
     use windows_sys::Win32::{
         Foundation::{ERROR_SUCCESS, FILETIME},
-        NetworkManagement::IpHelper::{FreeMibTable, GetIfTable2, MIB_IF_TABLE2},
+        NetworkManagement::IpHelper::{
+            FreeMibTable, GetIfTable2, IF_TYPE_SOFTWARE_LOOPBACK, IF_TYPE_TUNNEL, MIB_IF_ROW2,
+            MIB_IF_TABLE2,
+        },
         System::{
             Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS},
             SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX},
@@ -245,24 +257,59 @@ mod windows {
             s.ACLineStatus == 0
         }
     }
+    fn physical_totals(rows: &[MIB_IF_ROW2]) -> (u64, u64) {
+        // HardwareInterface is bit 0. Virtual Ethernet can have the same Type as a NIC.
+        const HARDWARE_INTERFACE: u8 = 1;
+        let mut rx = 0u64;
+        let mut tx = 0u64;
+        for row in rows {
+            if row.InterfaceAndOperStatusFlags._bitfield & HARDWARE_INTERFACE == 0
+                || matches!(row.Type, IF_TYPE_SOFTWARE_LOOPBACK | IF_TYPE_TUNNEL)
+            {
+                continue;
+            }
+            rx = rx.saturating_add(row.InOctets);
+            tx = tx.saturating_add(row.OutOctets);
+        }
+        (rx, tx)
+    }
+
+    #[test]
+    fn only_physical_interfaces_contribute_octets() {
+        let row = |kind, flags, bytes| {
+            let mut r = MIB_IF_ROW2 {
+                Type: kind,
+                InOctets: bytes,
+                OutOctets: bytes * 2,
+                ..Default::default()
+            };
+            r.InterfaceAndOperStatusFlags._bitfield = flags;
+            r
+        };
+        let rows = [
+            row(6, 1, 30), // Ethernet
+            row(6, 4, 30), // virtual Ethernet
+            row(IF_TYPE_SOFTWARE_LOOPBACK, 1, 50),
+            row(IF_TYPE_TUNNEL, 1, 30),
+            row(71, 5, 10), // Wi-Fi
+        ];
+        assert_eq!(physical_totals(&rows), (40, 80));
+        assert_eq!(physical_totals(&rows[1..4]), (0, 0));
+    }
+
     fn network() -> Option<(u64, u64)> {
         unsafe {
             let mut table: *mut MIB_IF_TABLE2 = null_mut();
             if GetIfTable2(&mut table) != ERROR_SUCCESS || table.is_null() {
                 return None;
             }
-            let t = &*table;
-            let mut rx = 0u64;
-            let mut tx = 0u64;
-            for i in 0..t.NumEntries as usize {
-                let r = t.Table.as_ptr().add(i).read();
-                if r.Type != 24 {
-                    rx = rx.saturating_add(r.InOctets);
-                    tx = tx.saturating_add(r.OutOctets);
-                }
-            }
+            // GetIfTable2 allocates NumEntries contiguous rows until FreeMibTable.
+            // Derive the pointer from the allocation, not a borrow of the [1] placeholder.
+            let first = std::ptr::addr_of!((*table).Table).cast::<MIB_IF_ROW2>();
+            let rows = std::slice::from_raw_parts(first, (*table).NumEntries as usize);
+            let totals = physical_totals(rows);
             FreeMibTable(table.cast());
-            Some((rx, tx))
+            Some(totals)
         }
     }
     pub fn sample(rows: &mut Vec<String>, c: &mut Counters, cpu: &mut Option<(u64, u64, u64)>) {

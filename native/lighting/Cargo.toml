@@ -1,5 +1,8 @@
 [package]
 name = "ultra-lighting"
-version = "4.0.0-alpha.2"
+version = "4.0.0-alpha.3"
 edition = "2021"
 publish = false
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.61.3", features = ["Devices_Lights", "Devices_Enumeration", "Foundation_Collections", "UI", "Win32_System_WinRT", "Win32_Foundation"] }

@@ -149,6 +149,84 @@ fn failed_save_and_second_writer_are_rejected() -> Result<(), String> {
 }
 
 #[test]
+fn failed_due_save_retries_without_losing_history_or_edits() -> Result<(), String> {
+    let f = Fixture::new();
+    let mut e = f.open()?;
+    e.add_timer(1, "stale")?;
+    e.add_alarm(8, 0, "wake", 0, "awake")?;
+    e.add_timer(3601, "next")?;
+    // Point writes at a regular file, leaving the last good snapshot intact.
+    let dir = e.dir.clone();
+    e.dir = dir.join(FILE);
+    f.set("2026-03-02T13:00:00Z");
+    e.tick()?;
+    assert!(e.ringing().unwrap().contains("wake"));
+    assert_eq!(e.next_wait(), Some(Duration::from_secs(1)));
+    let rows = e.rows();
+    assert!(e.add_timer(5, "blocked").is_err());
+    assert!(e.remove(1).is_err());
+    assert!(e.dismiss("wrong").is_err());
+    e.tick()?;
+    assert_eq!(e.rows(), rows);
+    assert_eq!(e.history().len(), 1);
+    assert!(e.persistence_warning().is_some());
+    e.dir = dir;
+    e.tick()?;
+    assert!(e.persistence_warning().is_none());
+    let saved: Store = serde_json::from_slice(&fs::read(e.dir.join(FILE)).unwrap()).unwrap();
+    assert!(saved.entries[0].ringing);
+    assert_eq!(saved.entries.len(), 2);
+    assert_eq!(saved.history.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn failed_dismiss_retries_even_with_empty_queue() -> Result<(), String> {
+    let f = Fixture::new();
+    let mut e = f.open()?;
+    e.add_timer(1, "tea")?;
+    f.set("2026-03-02T12:00:01Z");
+    e.tick()?;
+    let dir = e.dir.clone();
+    e.dir = dir.join(FILE);
+    e.dismiss("")?;
+    assert!(e.ringing().is_none());
+    assert!(e.persistence_warning().is_some());
+    assert_eq!(e.next_wait(), Some(SAVE_RETRY));
+    e.dir = dir;
+    e.tick()?;
+    assert!(e.persistence_warning().is_none());
+    assert_eq!(e.next_wait(), None);
+    drop(e);
+    assert!(f.open()?.rows().is_empty());
+    Ok(())
+}
+
+#[test]
+fn failed_snooze_supersedes_unsaved_ring_on_next_write() -> Result<(), String> {
+    let f = Fixture::new();
+    let mut e = f.open()?;
+    e.add_timer(1, "tea")?;
+    let dir = e.dir.clone();
+    e.dir = dir.join(FILE);
+    f.set("2026-03-02T12:00:01Z");
+    e.tick()?;
+    e.snooze()?;
+    assert!(e.ringing().is_none());
+    assert!(e.persistence_warning().is_some());
+    assert_eq!(e.next_wait(), Some(SAVE_RETRY));
+    e.dir = dir;
+    e.add_timer(600, "later")?;
+    assert!(e.persistence_warning().is_none());
+    drop(e);
+    let e = f.open()?;
+    assert!(e.ringing().is_none());
+    assert_eq!(e.rows().len(), 2);
+    assert_eq!(e.next_wait(), Some(Duration::from_secs(540)));
+    Ok(())
+}
+
+#[test]
 fn corrupt_data_is_not_replaced() {
     let f = Fixture::new();
     let path = f.dir.path().join(FILE);

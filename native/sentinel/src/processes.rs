@@ -148,6 +148,27 @@ mod tests {
     }
 
     #[test]
+    fn gaming_tick_accepts_rows_and_expiry_preserves_cpu_baseline() {
+        use crate::{mpsc, Cache, Duration, Instant};
+        let start = Instant::now();
+        let (tx, rx) = mpsc::channel();
+        let mut cache = Cache::<History> {
+            started: Some(start),
+            pending: Some(rx),
+            ..Default::default()
+        };
+        let mut history = History::default();
+        let rows = summarize(&mut history, Some(100), vec![reading(7, 1, 10)]);
+        tx.send((history, rows)).unwrap();
+        cache.collect_ready(start + Duration::from_secs(10));
+        assert!(cache.values[0].contains("CPU --"));
+        cache.collect_ready(start + Duration::from_secs(15));
+        assert!(cache.values.is_empty());
+        let rows = summarize(&mut cache.state, Some(300), vec![reading(7, 1, 60)]);
+        assert!(rows[0].contains("CPU 25.0%"));
+    }
+
+    #[test]
     fn cpu_requires_matching_identity_and_valid_interval() {
         let mut h = History::default();
         let mut row = |total, birth, ticks| {
