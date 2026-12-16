@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Use [Releases](https://github.com/jeemwla/ultra-productivity-suite/releases) to check your installation format. GitHub Latest tracks the Ultra Suite bundle. Individual apps are previews and may require manual updates. Older installers do not receive separate patches.
+Use [Releases](https://github.com/jeemwla/ultra-productivity-suite/releases) to check your installation format. GitHub Latest tracks the Ultra Suite bundle. Standalone apps have a separate release. Check for updates manually if your app does not show an update notice. Older installers do not receive separate patches.
 
 ## Reporting a vulnerability
 
@@ -21,7 +21,7 @@ The maintainer works on this project alone and in spare time, so there is no fix
 
 ## Verifying downloads
 
-Compare the [download hash](../docs/INSTALL.md#verify-and-run) with the release notes. A GitHub build attestation identifies the build workflow, not a Windows publisher signature. The 3.7.0 Alarm and Dock downloads have build attestations; the original Sentinel preview was built separately. To check an attested file with GitHub CLI:
+Compare the [download hash](../docs/INSTALL.md#verify-and-run) with the release notes. A GitHub build attestation identifies the build workflow, not a Windows publisher signature. The 3.7.0 Alarm and Dock downloads have build attestations; the Sentinel installer was built separately. To check an attested file with GitHub CLI:
 
 ```
 gh attestation verify <installer.exe> --repo jeemwla/ultra-productivity-suite

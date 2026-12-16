@@ -1,6 +1,6 @@
 # PC Sentinel
 
-[Download PC Sentinel 3.7.0 for Windows x64 (preview)](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.0/PCSentinel-Setup-3.7.0-x64.exe) · [Install or switch](../docs/INSTALL.md) · [All apps](../README.md)
+[Download PC Sentinel 3.7.0 for Windows x64](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.0/PCSentinel-Setup-3.7.0-x64.exe) · [Install or switch](../docs/INSTALL.md) · [All apps](../README.md)
 
 Start with Overview to see which processes are busy, then check Performance and Cooling. The standalone app does not start Code Red Alarm or change the taskbar. Sensor availability varies by device and driver.
 

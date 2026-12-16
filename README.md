@@ -1,4 +1,4 @@
-# Ultra Suite
+# Ultra Productivity Suite
 
 Three Windows utilities for monitoring your PC, setting alarms and organizing the taskbar. **Install just one app** or get all three in the Ultra Suite bundle.
 
@@ -14,7 +14,7 @@ Three Windows utilities for monitoring your PC, setting alarms and organizing th
 | <img src="ultra_dock/src-tauri/icons/32x32.png" width="32" alt=""> **Ultra Suite** | All three apps and a hub in a single installation. | [Download Ultra Suite 3.7.0](https://github.com/jeemwla/ultra-productivity-suite/releases/download/v3.7.0/UltraSuite-Setup-3.7.0-x64.exe) |
 
 > [!IMPORTANT]
-> Choose one format per PC. If Ultra Suite is already installed, keep it or [back up before switching](docs/INSTALL.md#switching-formats). The installers are unsigned. Check the SHA-256 and known limitations for your download: [individual apps (preview)](https://github.com/jeemwla/ultra-productivity-suite/releases/tag/apps-v3.7.0) or [full bundle (Latest)](https://github.com/jeemwla/ultra-productivity-suite/releases/latest).
+> Choose one format per PC. If Ultra Suite is already installed, keep it or [back up before switching](docs/INSTALL.md#switching-formats). The installers are unsigned. Check the SHA-256 and known limitations for your download: [individual apps](https://github.com/jeemwla/ultra-productivity-suite/releases/tag/apps-v3.7.0) or [full bundle (Latest)](https://github.com/jeemwla/ultra-productivity-suite/releases/latest).
 
 ## First things to try
 

@@ -1,6 +1,6 @@
 # Ultra Dock
 
-[Download Ultra Dock 3.7.0 for Windows x64 (preview)](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.0/UltraDock-Setup-3.7.0-x64.exe) · [Install or switch](../docs/INSTALL.md) · [All apps](../README.md)
+[Download Ultra Dock 3.7.0 for Windows x64](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.0/UltraDock-Setup-3.7.0-x64.exe) · [Install or switch](../docs/INSTALL.md) · [All apps](../README.md)
 
 The standalone app opens Dock settings. It groups windows without running the suite hub, alarm service or hardware monitor. Check [Releases](https://github.com/jeemwla/ultra-productivity-suite/releases) for updates. Test the layout on your monitors before relying on it.
 

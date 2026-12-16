@@ -4,7 +4,7 @@
 
 Required items address the product specification and known correctness gaps. Candidates remain proposed options. A checked source-only item still needs its separate installed or hardware acceptance. Tests and compatibility limits must support any product claim.
 
-The [download table](README.md#download-for-windows-x64) separates standalone previews from the full bundle. Before promoting a new bundle, test clean installation, coexistence of the individual apps, upgrades, real alarm delivery and taskbar recovery on Windows.
+The [download table](README.md#download-for-windows-x64) separates individual app installers from the full bundle. Before promoting a new bundle, test clean installation, coexistence of the individual apps, upgrades, real alarm delivery and taskbar recovery on Windows.
 
 The desktop apps remain local-first. New dependencies must be free. Hardware controls require supported capabilities and explicit opt-in. Unknown sensor readings stay unknown. Taskbar access and alarm protection take precedence over new features.
 

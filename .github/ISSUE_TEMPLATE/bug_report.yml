@@ -33,7 +33,7 @@ body:
     attributes:
       label: Edition
       options:
-        - Standalone app (preview)
+        - Standalone app
         - Ultra Suite bundle
         - Dev (local owner build)
         - Built from source

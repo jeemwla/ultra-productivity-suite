@@ -1,6 +1,6 @@
 # Code Red Alarm
 
-[Download Code Red Alarm 3.7.0 for Windows x64 (preview)](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.0/CodeRedAlarm-Setup-3.7.0-x64.exe) · [Install or switch](../docs/INSTALL.md) · [All apps](../README.md)
+[Download Code Red Alarm 3.7.0 for Windows x64](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.0/CodeRedAlarm-Setup-3.7.0-x64.exe) · [Install or switch](../docs/INSTALL.md) · [All apps](../README.md)
 
 The standalone app runs its scheduler and speaker helper without PC Sentinel or Ultra Dock. Choose your output under **Sound**, check the volume, press **Test**, then try a one-minute alarm while awake. Keep the service running. Sleep, audio routing and foreground behavior depend on Windows and your devices. Use a separate backup for critical reminders.
 
