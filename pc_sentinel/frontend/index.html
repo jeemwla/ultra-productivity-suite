@@ -423,6 +423,18 @@ button,select,input,textarea{font-family:inherit}
 #p-lighting .btn,#p-lighting label,#p-lighting h2{font-weight:600}
 #p-lighting h2{font-size:16px;letter-spacing:0}
 #p-lighting :focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+#fan-studio{display:grid;gap:14px;margin-bottom:22px;padding:18px;border:1px solid var(--line);border-radius:16px;background:var(--surface)}
+.fx-display{background:radial-gradient(ellipse at 50% 80%,#172b3e,#09121e);border-radius:12px}
+#fx-canvas{display:block;width:min(100%,680px);height:auto;margin:auto;cursor:crosshair}
+.fx-panel,.fx-fields label,.fx-sliders label{display:grid;gap:8px;min-width:0}
+.fx-panel{gap:16px}.fx-panel h2,.fx-panel p{margin:0}
+.fx-head,.fx-buttons{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.fx-head{justify-content:space-between}
+#fx-state{color:var(--ink-2);font-size:13px;overflow-wrap:anywhere}
+.fx-fields,.fx-sliders{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,148px),1fr))}
+.fx-fields select,.fx-fields input,.fx-sliders input{width:100%;min-width:0}
+.fx-fields select,.fx-fields input{height:36px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:inherit;padding:4px}
+.fx-sliders label{grid-template-columns:1fr auto}.fx-sliders input{grid-column:1/-1}.fx-sliders output{color:var(--ink-2)}
+.fx-buttons label{margin-right:auto}.fx-buttons button:disabled{opacity:.5}
 #rgb-bar,.rgb-line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 #rgb-bar{padding:0 0 16px}#rgb-status{flex:1 1 180px;color:var(--ink-2);overflow-wrap:anywhere}
 #rgb-controls{border:0;min-width:0;margin:0;padding:0;display:grid;grid-template-columns:minmax(180px,1fr) minmax(320px,1.8fr);gap:22px}
@@ -554,6 +566,30 @@ button,select,input,textarea{font-family:inherit}
       </section>
 
       <section class="page" id="p-lighting">
+        <section id="fan-studio" aria-labelledby="fx-title">
+          <div class="fx-display"><canvas id="fx-canvas" width="680" height="190" aria-label="Three simulated fan rings. Click a point to move the ripple origin."></canvas></div>
+          <div class="fx-panel">
+            <div class="fx-head"><h2 id="fx-title">Fan lighting</h2><span id="fx-state" role="status">Preview only</span></div>
+            <div class="fx-fields">
+              <label>Effect<select id="fx-mode"></select></label>
+              <label>Connection<select id="fx-zone"><option>Preview only</option></select></label>
+              <label>Primary<input type="color" id="fx-first" value="#00d7cf"></label>
+              <label>Accent<input type="color" id="fx-last" value="#995eff"></label>
+            </div>
+            <div class="fx-sliders">
+              <label>Speed <output id="fx-rate-text"></output><input id="fx-rate" type="range" min="1" max="20" value="8"></label>
+              <label>Brightness <output id="fx-light-text"></output><input id="fx-light" type="range" min="1" max="100" value="45"></label>
+              <label>Spread <output id="fx-width-text"></output><input id="fx-width" type="range" min="1" max="10" value="5"></label>
+            </div>
+            <div class="fx-buttons">
+              <label><input type="checkbox" id="fx-reverse"> Reverse</label>
+              <button class="btn" id="fx-play" type="button">Animate preview</button>
+              <button class="btn" id="fx-send" type="button" disabled>Start on fans</button>
+              <button class="btn" id="fx-stop" type="button" disabled>Stop</button>
+            </div>
+            <p class="muted" id="fx-note">Preview works without hardware. Close other RGB apps before starting on fans. Stop holds the last frame.</p>
+          </div>
+        </section>
         <div id="rgb-bar"><span id="rgb-status" role="status">Looking for lights...</span><button class="btn" id="rgb-refresh">Refresh</button></div>
         <fieldset id="rgb-controls" hidden>
           <section><h2>Lights</h2><div id="rgb-targets" aria-label="Choose lights"></div></section>
@@ -864,6 +900,7 @@ function go(p, push = true){
   if (push && location.hash !== "#" + p) history.replaceState(null, "", "#" + p);
   $("main").scrollTo({ top: 0 });
   if (p === "lighting") window.loadLighting();
+  else window.fanStudio?.stop();
   if (p === "performance") document.querySelectorAll(".chart svg").forEach(s => s._init = false);
   if (p === "power") { loadPower(); loadBench(); }
   if (p === "settings") api("/api/power/catalog/refresh").then(r => { const el = $("psu-refresh-status"); if (!el) return; const when = r.last_success_ts ? new Date(r.last_success_ts * 1000).toLocaleDateString() : null;
@@ -1588,6 +1625,7 @@ setInterval(() => { if ((page === "overview" || resource) && !document.hidden &&
 <script src="/ui/fan_monitor.js"></script>
 <script src="/ui/fan_graphs.js"></script>
 <script src="/ui/fan_curves.js"></script>
+<script src="/ui/fan_effects.js"></script>
 <script src="/ui/lighting.js"></script>
 <script>
 go((location.hash || "#overview").slice(1), false); loadApps(); loadPower(); loadPowerContext(); loadPreferences(); checkUpdate(false); loadHistory().finally(connect);

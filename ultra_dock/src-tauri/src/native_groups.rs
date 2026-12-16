@@ -1,12 +1,8 @@
 //! Optional "native folder buttons" mode (organizer.json `native_folder_buttons`, off by default).
 //!
-//! The default mode hides grouped apps with `ITaskbarList::DeleteTab`. On Windows 10 and 11 that also
-//! removes the window from Alt+Tab and Task View, which is why the Dock has to give every button back
-//! while a switcher is open. This mode never calls DeleteTab. It gives every window of one Dock folder
-//! the same window-level AppUserModelID, so the taskbar combines the folder into ONE native button
-//! (folder icon and name, hover thumbnails, click to cycle). The windows stay ordinary top-level
-//! windows, so Alt+Tab and Task View keep listing each of them and the Dock never restores anything
-//! when a switcher opens.
+//! Both modes leave windows in Explorer's switcher. Native grouping gives the members of a
+//! multi-app folder one window-level AppUserModelID. Their own icons, relaunch commands and
+//! names stay untouched. Older journals with full folder identities can still be restored.
 //!
 //! Measured on Windows 11 26200 (scratch probe, 2026-11-20): a property written from another process
 //! regroups the target's taskbar button at once, survives the writer exiting, keeps all windows in
@@ -310,14 +306,16 @@ mod win {
 
     /// Puts `hwnd` into `folder`'s native button. False leaves the window as it was (or as it
     /// partly is, with its original identity still journaled for release).
-    pub fn apply(hwnd: isize, folder: &str, wanted: &Identity) -> bool {
+    pub fn apply_group(hwnd: isize, folder: &str, prefix: &str) -> bool {
         let Some(mut state) = state().and_then(|s| s.lock().ok()) else { return false; };
         let mut pid = 0;
         unsafe { GetWindowThreadProcessId(HWND(hwnd as _), Some(&mut pid)); }
         let Some(owner) = (pid != 0).then(|| crate::recovery::process_owner(pid)).flatten() else { return false; };
         let Some(current) = read(hwnd) else { return false; };
         let recorded = state.journal.entry(hwnd).filter(|e| e.pid == owner.pid && e.started == owner.started).map(|e| e.original.clone());
-        match reconcile(&current, wanted, recorded.as_ref()) {
+        if is_folder_app_id(current.app_id.as_deref()) && recorded.is_none() { return false; }
+        let wanted = Identity { app_id: Some(folder_app_id(prefix, folder)), ..current.clone() };
+        match reconcile(&current, &wanted, recorded.as_ref()) {
             Step::Keep => true,
             Step::Apply { original } => {
                 let entry = Entry { hwnd, pid: owner.pid, started: owner.started, folder: folder.to_string(), original };
@@ -326,7 +324,9 @@ mod win {
                     if atomic_save(&state.path, &next).is_err() { return false; }
                     state.journal = next;
                 }
-                write(hwnd, wanted)
+                if state.journal.entry(hwnd).and_then(same_process) != Some(true) { return false; }
+                let Some(s) = store(hwnd) else { return false; };
+                set_string(&s, APP_ID, wanted.app_id.as_deref()) && unsafe { s.Commit().is_ok() }
             }
         }
     }
@@ -381,7 +381,7 @@ mod win {
 }
 
 #[cfg(windows)]
-pub use win::{apply, grouped_count, read, recover_previous, release_all, release_unwanted, write};
+pub use win::{apply_group, grouped_count, read, recover_previous, release_all, release_unwanted, write};
 
 #[cfg(test)]
 mod tests {

@@ -8,6 +8,7 @@ mod sound {
     }
     pub fn stop() {}
 }
+mod status;
 mod ui;
 use std::{env, path::PathBuf, process::Command, time::Duration};
 
@@ -49,14 +50,6 @@ impl App {
                 _ => Err("Use --app sentinel, alarm or dock".into()),
             },
         }
-    }
-    fn launch(self) -> Result<(), String> {
-        let exe = env::current_exe().map_err(|e| e.to_string())?;
-        Command::new(exe)
-            .args(["--app", self.key()])
-            .spawn()
-            .map(|_| ())
-            .map_err(|e| e.to_string())
     }
     fn data(self) -> Result<PathBuf, String> {
         let root = env::var_os("LOCALAPPDATA").ok_or("Windows profile unavailable")?;
@@ -111,18 +104,76 @@ fn clock(text: &str) -> Result<(u32, u32), String> {
     }
     Ok((h, m))
 }
+// The suite reads status only. Each tool owns its window, state, and timers.
+fn launch(app: App) -> Result<(), String> {
+    // When the previous alarm service owns the real schedule, edit that same
+    // schedule, not a fresh preview database. Never start a legacy service here.
+    if app == App::Alarm && !cfg!(feature = "silent-test") {
+        if let Some(path) = env::var_os("LOCALAPPDATA")
+            .map(PathBuf::from)
+            .map(|root| root.join(r"Ultra Suite\Ultra Suite.exe"))
+        {
+            if path.is_absolute()
+                && path.is_file()
+                && std::net::TcpStream::connect_timeout(
+                    &std::net::SocketAddr::from(([127, 0, 0, 1], 8081)),
+                    Duration::from_millis(60),
+                )
+                .is_ok()
+            {
+                return Command::new(path)
+                    .args(["--open", "alarm"])
+                    .spawn()
+                    .map(|_| ())
+                    .map_err(|e| e.to_string());
+            }
+        }
+    }
+    let path = env::current_exe().map_err(|e| e.to_string())?;
+    let name = match app {
+        App::Sentinel => "PCSentinel4.exe",
+        App::Dock => "UltraDock4.exe",
+        App::Alarm => "CodeRedAlarm4.exe",
+        App::Suite => return Ok(()),
+    };
+    let sibling = path.with_file_name(name);
+    let mut child = if path
+        .file_name()
+        .is_some_and(|n| n.eq_ignore_ascii_case("UltraSuite4.exe"))
+        && sibling.is_file()
+    {
+        Command::new(sibling)
+    } else {
+        let mut cmd = Command::new(path);
+        cmd.args(["--app", app.key()]);
+        cmd
+    };
+    child
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("Could not open {}: {e}", app.name()))
+}
 fn main() {
     let path = env::current_exe().unwrap_or_default();
     let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
-    let args: Vec<String> = env::args().skip(1).collect();
-    if let Err(e) = App::detect(stem, &args).and_then(ui::run) {
-        ui::error(&e)
+    if let Err(e) = App::detect(stem, &env::args().skip(1).collect::<Vec<_>>()).and_then(ui::run) {
+        ui::error(&e);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn suite_and_tools_have_different_window_keys() {
+        for app in [App::Alarm, App::Dock, App::Sentinel] {
+            assert_ne!(app.key(), App::Suite.key());
+            assert_eq!(
+                App::detect("UltraSuite4", &["--app".into(), app.key().into()]),
+                Ok(app)
+            );
+        }
+    }
     #[test]
     fn standalone_cannot_launch_another_mode() {
         for (exe, app) in [

@@ -1,18 +1,20 @@
-# Ultra Suite 4.0.0-alpha.2 for Windows x64
+# Ultra Suite 4.0.0-alpha.3 for Windows x64
 
-**Use [3.7.0](https://github.com/jeemwla/ultra-productivity-suite/releases/tag/v3.7.0) for everyday work.** This is an early native Rust build, not an in-place update. It uses Win32 controls, without a Python runtime, WebView2, or a bundled web server. It does not replace every feature of 3.7.
+**Use the [stable suite](https://github.com/jeemwla/ultra-productivity-suite/releases/latest) for everyday work.** This is a native Rust preview, not an in-place update. It uses Win32 controls without a Python runtime, WebView2 or a bundled web server. It does not replace every feature of 3.7.
 
 ## Try the alpha
 
-**New in alpha.2:** use **Open all three** in the launcher, select **Top processes** in PC Sentinel, or pause and resume a timer in Code Red Alarm. Dock keeps your selection across refreshes when the same window still exists. It reads compatible folder rules from the 3.7 organizer on startup without changing them. A local 4.0 assignment takes precedence.
+**New in alpha.3:** the suite opens to a read-only dashboard. Its three cards show PC usage, alarms and timers, and open windows by group. Select a card to open that app separately. The dashboard checks status in the background. It does not deliver alarms. Leave Code Red Alarm running for reminders. If the 3.7 alarm service is active, the alarm card opens your existing schedule.
 
-If you already have alpha.1, close its apps and back up `%LOCALAPPDATA%\UltraSuite4Alpha`. Uninstall only the **4 Alpha** entry before running the new installer. The alpha installer expects a fresh installation folder. Leave the stable suite installed.
+Open **PC Sentinel** for process readings, sensors and lighting. In **Ultra Dock**, compatible 3.7 folder rules load at startup without changing your saved layout. A local 4.0 assignment takes precedence.
+
+If you have an earlier alpha, close its apps and back up `%LOCALAPPDATA%\UltraSuite4Alpha`. Uninstall only the **4 Alpha** entry before running the new installer. The alpha installer expects a fresh installation folder. Leave the stable suite installed.
 
 Choose one standalone installer or the suite, not both. The unsigned installers use `%LOCALAPPDATA%\Programs` and separate Start menu shortcuts marked **4 Alpha**. They do not register automatic startup or install sensor drivers. Check the release hashes before running them. To remove the preview, uninstall the **4 Alpha** entry in Windows Settings. Data stays in `%LOCALAPPDATA%\UltraSuite4Alpha`. Do not copy 3.7 data into this folder.
 
 | App | What to try | Limits |
 | --- | --- | --- |
-| Ultra Suite | Open any tool, then close the launcher. | Only tools you launch run. There is no updater in this alpha. |
+| Ultra Suite | Check status, then select a card to open the full app. | The dashboard pauses updates when minimized. No built-in updater yet. |
 | PC Sentinel | Check CPU, RAM, local drives and network rates. Minimize to pause sampling. | Readings refresh every 2 seconds, every 5 on battery or every 10 in gaming mode. [Temperatures and fans](sentinel/README.md) require a compatible existing 3.7 helper, which runs independently. No fan control or full performance charts. |
 | Code Red Alarm | Enter a local time like `07:30`, or enter `60` and choose Start timer. Select repeat days, a phrase or math for alarms. | Keep the app open and the PC awake. Uses default Windows audio. No wake scheduling, speaker selection or forced volume. No migration. Keep a backup alarm. |
 | Ultra Dock | Double-click a window to switch to it. Select a window, enter a group name and choose Assign group. | Groups appear inside Dock, not in the Windows taskbar. Windows may prevent access to elevated apps. |
@@ -20,6 +22,8 @@ Choose one standalone installer or the suite, not both. The unsigned installers 
 Alarms are local to the alpha. Closing stops delivery. Reminders over 30 minutes late go into **Missed reminders** instead of ringing. The list retains the most recent 100 records; select a row to mark it as seen. Paused timers keep their remaining time across restarts. Sound stops after a minute; dismissal is separate. A phrase is stored in plain text, so do not use a password. Restart after changing time zones. The 3.7 app can still ring independently.
 
 ## Set a solid color on supported RGB memory
+
+In PC Sentinel, the **Overview** opens first. Use **Processes**, **Sensors** or **Lighting** for details. Lighting controls are never shown in the suite or on the monitoring overview. Native fan effects are limited to compatible Gigabyte B850M EAGLE WIFI6E ICE hardware and require explicit confirmation. RAM support is separate.
 
 1. Use a trusted local [OpenRGB](https://openrgb.org/) installation. Confirm it recognizes each stick separately as DRAM. Select **Direct** mode for the memory and start its SDK server on this PC (port `6742`). Do not expose the server to other machines.
 2. In **PC Sentinel 4 Alpha**, click **Find RGB memory**. Discovery is manual. No server is required for the rest of the monitor.

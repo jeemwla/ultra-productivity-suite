@@ -43,7 +43,7 @@ class ProcessInfo(c.Structure):
 def start(path, desktop, tmp):
     info = Startup(size=c.sizeof(Startup), desktop=desktop)
     result = ProcessInfo()
-    env = {**os.environ, 'LOCALAPPDATA': tmp, 'APPDATA': tmp}
+    env = {**os.environ, 'LOCALAPPDATA': tmp, 'APPDATA': tmp, 'ULTRA_V4_STANDALONE': '1'}
     block = c.create_unicode_buffer('\0'.join(f'{k}={v}' for k, v in sorted(env.items())) + '\0')
     if not c.windll.kernel32.CreateProcessW(path, None, None, None, False, 0x400,
                                            block, tmp, c.byref(info), c.byref(result)):
@@ -58,6 +58,12 @@ def message(hwnd, msg, a=0, b=0):
     if not hwnd or not send(hwnd, msg, a, b, 2, 3000, c.byref(out)):
         raise RuntimeError(f'Window did not respond to {msg}')
     return c.c_ssize_t(out.value).value
+
+
+def get_text(hwnd):
+    buf=c.create_unicode_buffer(600)
+    message(hwnd,13,len(buf),c.addressof(buf))
+    return buf.value
 
 
 def main():
@@ -96,6 +102,18 @@ def main():
                 windows[app] = hwnd
                 message(hwnd, 0)
             alarm = windows['alarm']
+            hub = windows['suite']
+            assert all(child(hub,k) for k in (101,102,103)), 'Missing summary cards'
+            assert not any(child(hub,k) for k in (14,15,40,41,42,201,202,203)), 'Hub must not own tools'
+            sentinel = windows['sentinel']
+            assert all(c.windll.user32.IsWindowVisible(child(sentinel,k)) for k in range(60,66))
+            assert not c.windll.user32.IsWindowVisible(child(sentinel,40)), 'Fan effect leaked into overview'
+            for tab, expected in [(53,40),(52,11),(51,60)]:
+                message(child(sentinel,tab),0xf5)
+                time.sleep(.18)
+                assert c.windll.user32.IsWindowVisible(child(sentinel,expected))
+                assert bool(c.windll.user32.IsWindowVisible(child(sentinel,40))) == (tab==53)
+            print('Status-only hub, separate app windows, six Sentinel cards and isolated lighting passed.')
             # Exercise persistence, timer creation and removal far from a ring.
             field = c.create_unicode_buffer('86400')
             message(child(alarm, 20), 12, 0, c.addressof(field))
@@ -137,7 +155,7 @@ def main():
                         time.sleep(.15)
                     assert message(child(alarm, 11), 0x18b) == 0
                 print('Silent expiry, snooze and dismissal passed; sound module excluded.')
-            assert message(child(windows['sentinel'], 11), 0x18b) > 0, 'No system readings'
+            assert 'Memory' in get_text(child(sentinel,61)), 'No memory reading'
             message(child(windows['sentinel'], 28), 0xf5)
             time.sleep(.95)
             assert 'MiB' in first_row(windows['sentinel']), 'No process readings'

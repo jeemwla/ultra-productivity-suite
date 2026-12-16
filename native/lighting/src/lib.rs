@@ -2,7 +2,11 @@
 //! one controller per module. Do not rescan during a write: SDK v2 has
 //! index addressing, no atomic compare-and-set and no UpdateLEDs ACK.
 //! https://gitlab.com/CalcProgrammer1/OpenRGB/-/blob/master/Documentation/OpenRGBSDK.md
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
+pub mod board;
+pub mod effects;
+#[cfg(windows)]
+pub mod lamp;
 
 use std::{
     io::{self, Read, Write},

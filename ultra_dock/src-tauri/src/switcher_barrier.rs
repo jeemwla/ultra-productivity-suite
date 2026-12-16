@@ -17,6 +17,11 @@
 //!   Call `acknowledge_restored` only AFTER successful checked full
 //!   restoration, including journal persistence. Never acknowledge partial or
 //!   failed recovery. These calls must not race each other on different writers.
+//!   Exception for the switcher only: once every own window's native button is
+//!   back (in memory, before the journal is persisted), the organizer may
+//!   acknowledge, because the barrier guards button visibility; the journal
+//!   restore that follows only removes entries, and a stale entry merely repeats
+//!   a harmless AddTab after a crash.
 //! - Hold the normal switcher pause while `task_view_session()` and the verified
 //!   foreground shell surface are both true, even after Win/Tab are released.
 //!   Capture `session_token()` BEFORE consuming the main restore flag. Include
@@ -29,8 +34,14 @@
 //!   Thus observing a new token either observes publication still pending or
 //!   acquires the preceding callback stores. Callback stores must use Release
 //!   (or SeqCst); the organizer consumes their flags with Acquire/AcqRel.
-//! - A fault is permanent for the process. Native fallback must remain enabled;
-//!   neither late acknowledgements nor another install attempt clears a fault.
+//! - A fault keeps native fallback enabled; late acknowledgements and another
+//!   install attempt never clear it. The one exception is a missed hook deadline
+//!   (a busy PC): `recover_after_timeout` on the hook thread replaces the hook and
+//!   clears it, only after checked full restoration covered every ticket, nothing
+//!   is marked hidden and no session is open, at most `MAX_RECOVERIES` times.
+//!   Installation, overflow and unhook faults stay permanent for the process.
+//! - Every published session completes, including on fault paths (after the
+//!   fault callback has set its flags), so a fault cannot pin the pause forever.
 //! - Alt modifier keydown alone publishes an early session and signals restoration
 //!   without a ticket or wait. Only VK_MENU/VK_LMENU/VK_RMENU qualify, never other
 //!   keys merely carrying LLKHF_ALTDOWN. Tab still uses the checked barrier when
@@ -103,6 +114,9 @@ struct State {
     barriers: AtomicU64,
     timeouts: AtomicU64,
     fault: AtomicBool,
+    /// Set by every fault except a hook deadline timeout. A permanent fault never clears.
+    permanent: AtomicBool,
+    recoveries: AtomicU64,
     win_keys: AtomicU8,
     session: AtomicU64,
 }
@@ -129,13 +143,41 @@ impl State {
             barriers: AtomicU64::new(0),
             timeouts: AtomicU64::new(0),
             fault: AtomicBool::new(false),
+            permanent: AtomicBool::new(false),
+            recoveries: AtomicU64::new(0),
             win_keys: AtomicU8::new(0),
             session: AtomicU64::new(0),
         }
     }
 
     fn latch_fault(&self) -> bool {
+        self.permanent.store(true, SeqCst);
         !self.fault.swap(true, SeqCst)
+    }
+
+    /// A missed 100 ms deadline (a busy PC) is the only recoverable fault.
+    fn latch_timeout(&self) -> bool {
+        !self.fault.swap(true, SeqCst)
+    }
+
+    /// Every condition for leaving a timeout fault, without changing anything.
+    fn may_recover(&self) -> bool {
+        let control = self.control.load(SeqCst);
+        self.fault.load(SeqCst) && !self.permanent.load(SeqCst)
+            && self.recoveries.load(SeqCst) < MAX_RECOVERIES
+            && control & HIDDEN == 0 && self.acknowledged.load(SeqCst) >= control >> 1
+            && self.session.load(SeqCst) & SESSION_FLAGS == 0
+    }
+
+    /// Clears a timeout fault only after checked full restoration covered every ticket,
+    /// nothing is marked hidden and no switcher session is open. Bounded per process.
+    fn try_clear_timeout_fault(&self) -> bool {
+        if !self.may_recover() { return false; }
+        self.recoveries.fetch_add(1, SeqCst);
+        self.fault.store(false, SeqCst);
+        // A permanent fault that raced this clear wins.
+        if self.permanent.load(SeqCst) { self.fault.store(true, SeqCst); return false; }
+        true
     }
 
     fn mark_hidden(&self) {
@@ -164,6 +206,9 @@ impl State {
             return None;
         }
         if !down { return None; }
+        // Alt-down starts restoration early: restoring every hidden button can take longer
+        // than the 100 ms Tab barrier on a busy PC (measured 165 ms), so the lead is required.
+        // The organizer regroups as soon as the switcher session ends.
         let trigger = if alt_modifier_key(vk) {
             Trigger::AltTab
         } else if vk != VK_TAB_CODE {
@@ -252,7 +297,7 @@ impl State {
             return Wait::Fault { notify: false };
         }
         if elapsed >= WAIT_LIMIT {
-            let notify = self.latch_fault();
+            let notify = self.latch_timeout();
             if notify { self.timeouts.fetch_add(1, SeqCst); }
             return Wait::Fault { notify };
         }
@@ -265,6 +310,8 @@ impl State {
 }
 
 static STATE: State = State::new();
+/// Timeout recoveries allowed per process; after that the Dock stays native until restarted.
+pub const MAX_RECOVERIES: u64 = 5;
 static LIVE: AtomicBool = AtomicBool::new(false);
 static INSTALL_ATTEMPTED: AtomicBool = AtomicBool::new(false);
 struct Callbacks { signal_restore: fn(), fault: fn() }
@@ -301,6 +348,28 @@ pub fn faulted() -> bool {
     !LIVE.load(SeqCst) || STATE.fault.load(SeqCst)
 }
 
+/// Timeout recoveries so far in this process.
+pub fn recoveries() -> u64 { STATE.recoveries.load(SeqCst) }
+
+/// Hook thread only, between messages (no hook callback can run meanwhile).
+/// After a timeout fault, once the organizer has acknowledged checked full
+/// restoration and no session is open, installs a fresh hook (Windows may have
+/// silently removed the slow one), removes the old one and clears the fault.
+/// Ok(false): not eligible yet. Err: the new hook failed; the fault stays.
+#[cfg(windows)]
+pub fn recover_after_timeout(hook: &mut Hook) -> Result<bool, String> {
+    use windows::Win32::Foundation::HINSTANCE;
+    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows::Win32::UI::WindowsAndMessaging::{SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL};
+    if !LIVE.load(SeqCst) || !STATE.may_recover() { return Ok(false); }
+    let module = unsafe { GetModuleHandleW(None) }.map_err(|e| format!("switcher barrier module lookup failed: {e}"))?;
+    let fresh = unsafe { SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard), Some(HINSTANCE(module.0)), 0) }
+        .map_err(|e| format!("switcher barrier reinstall failed: {e}"))?;
+    let old = std::mem::replace(&mut hook.handle, fresh);
+    unsafe { let _ = UnhookWindowsHookEx(old); }
+    Ok(STATE.try_clear_timeout_fault())
+}
+
 /// Organizer only. Reserve conservative intent before attempting a native hide.
 /// False denies the hide but retains intent, including when nothing was hidden.
 /// After true, recheck the caller's atomic restore/pause/fallback flags before
@@ -315,7 +384,7 @@ pub fn begin_hide() -> bool {
 }
 
 /// Organizer only, after checked full restoration. Covers every current ticket.
-/// This never clears a latched fault or permits automatic resumption after timeout.
+/// This never clears a fault by itself; only `recover_after_timeout` can, after it.
 pub fn acknowledge_restored() {
     STATE.acknowledge_restored();
 }
@@ -435,6 +504,8 @@ unsafe extern "system" fn keyboard(
             let entered = Instant::now();
             if STATE.fault.load(SeqCst) {
                 if let Some(callbacks) = CALLBACKS.get() { (callbacks.fault)(); }
+                // The fault callback set the restore flags; publication is complete.
+                STATE.complete_signal(session);
                 return CallNextHookEx(None, code, message, data);
             }
             match STATE.request_for_key(key.vkCode) {
@@ -455,8 +526,9 @@ unsafe extern "system" fn keyboard(
                         }
                     }
                 }
-                Request::Fault { notify: true } => {
+                Request::Fault { .. } => {
                     if let Some(callbacks) = CALLBACKS.get() { (callbacks.fault)(); }
+                    STATE.complete_signal(session);
                 }
                 Request::None => {
                     // Alt-down signals early without waiting. An already native
@@ -467,7 +539,6 @@ unsafe extern "system" fn keyboard(
                         STATE.complete_signal(session);
                     }
                 }
-                Request::Fault { notify: false } => {}
             }
         }
     }
@@ -906,5 +977,45 @@ mod tests {
         assert_eq!(state.request(), Request::Fault { notify: true });
         assert!(state.fault.load(SeqCst));
         assert_eq!(state.control.load(SeqCst), u64::MAX);
+    }
+
+    #[test]
+    fn a_missed_deadline_recovers_only_after_checked_restoration_and_a_closed_session() {
+        let state = State::new();
+        assert!(state.begin_hide());
+        let t = ticket(&state);
+        assert_eq!(state.poll(t, WAIT_LIMIT), Wait::Fault { notify: true });
+        assert!(!state.try_clear_timeout_fault(), "not before restoration is acknowledged");
+        let session = state.observe_key(VK_TAB_CODE, true, true).unwrap();
+        state.acknowledge_restored();
+        assert!(!state.try_clear_timeout_fault(), "not while a switcher session is open");
+        state.complete_signal(session);
+        assert!(state.finish_session_if(state.session_token()));
+        assert!(state.try_clear_timeout_fault());
+        assert!(!state.fault.load(SeqCst));
+        assert!(state.begin_hide(), "hiding resumes after recovery");
+    }
+
+    #[test]
+    fn permanent_faults_never_recover_and_recoveries_are_bounded() {
+        let state = State::new();
+        state.latch_fault();
+        assert!(!state.try_clear_timeout_fault(), "install, overflow and unhook faults are permanent");
+        let state = State::new();
+        for round in 0..=MAX_RECOVERIES {
+            assert!(state.latch_timeout());
+            assert_eq!(state.try_clear_timeout_fault(), round < MAX_RECOVERIES, "round {round}");
+        }
+        assert!(state.fault.load(SeqCst));
+    }
+
+    #[test]
+    fn a_denied_hide_mark_blocks_recovery_until_restored() {
+        let state = State::new();
+        state.latch_timeout();
+        assert!(!state.begin_hide(), "faulted: hide denied but intent recorded");
+        assert!(!state.try_clear_timeout_fault());
+        state.acknowledge_restored();
+        assert!(state.try_clear_timeout_fault());
     }
 }

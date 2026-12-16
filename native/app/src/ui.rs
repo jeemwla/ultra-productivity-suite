@@ -16,8 +16,8 @@ use windows_sys::Win32::{
 const ACTION: u32 = WM_APP + 1;
 const WINDOWS_CHANGED: u32 = WM_APP + 2;
 const IO_DONE: u32 = WM_APP + 3;
-const TICK: u32 = 1;
-const EXIT: u32 = 2;
+const TICK: u32 = 501;
+const EXIT: u32 = 502;
 const STATUS: i32 = 10;
 const LIST: i32 = 11;
 const INPUT: i32 = 12;
@@ -38,6 +38,18 @@ const HISTORY: i32 = 26;
 const ACK: i32 = 27;
 const PROCESSES: i32 = 28;
 const DAYS: i32 = 30;
+const FAN: i32 = 40;
+const FAN_MODE: i32 = 41;
+const FAN_STOP: i32 = 42;
+mod dashboard;
+mod fans;
+mod layout;
+const SUMMARY: i32 = 51;
+const SENSORS: i32 = 52;
+const LIGHTS: i32 = 53;
+const METRIC: i32 = 60;
+const FAN_COUNT: i32 = 43;
+mod style;
 fn w(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
 }
@@ -51,15 +63,62 @@ pub fn error(s: &str) {
         );
     }
 }
+// Native dialogs and caption dragging run nested message pumps. Preserve posted
+// completions they dispatch; in particular Dock coalesces until we refresh it.
+thread_local! {
+    static DEFERRED: std::cell::RefCell<Vec<(HWND,i32)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
 unsafe extern "system" fn procedure(h: HWND, m: u32, a: WPARAM, b: LPARAM) -> LRESULT {
+    if let Some(result) = style::handle(h, m, a, b) {
+        return result;
+    }
     let id = match m {
-        WM_COMMAND if (a >> 16) == BN_CLICKED as usize => a & 0xffff,
+        WM_TIMER if a == 1 => {
+            // OS move/size and confirmation loops can consume a due timer.
+            // Preserve its deadline action for the outer, state-owning loop.
+            DEFERRED.with_borrow_mut(|q| {
+                if !q.contains(&(h, TICK as i32)) {
+                    q.push((h, TICK as i32));
+                }
+            });
+            return 0;
+        }
+        ACTION | IO_DONE | WINDOWS_CHANGED | fans::FINISHED => {
+            let action = if m == ACTION { a as i32 } else { m as i32 };
+            DEFERRED.with_borrow_mut(|queue| {
+                if !queue.contains(&(h, action)) {
+                    queue.push((h, action));
+                }
+            });
+            return 0;
+        }
+        WM_GETMINMAXINFO if GetAncestor(h, GA_ROOT) == h => {
+            layout::minimum(b);
+            return 0;
+        }
+        WM_COMMAND if (a >> 16) == BN_CLICKED as usize => {
+            let id = (a & 0xffff) as i32;
+            if style::is_toggle(id) {
+                style::toggle(GetDlgItem(h, id));
+            }
+            id as usize
+        }
         WM_COMMAND if (a >> 16) == LBN_DBLCLK as usize && (a & 0xffff) == LIST as usize => {
             LIST as usize
         }
-        WM_SIZE | WM_TIMECHANGE | WM_POWERBROADCAST => TICK as usize,
+        WM_SIZE if GetAncestor(h, GA_ROOT) == h => {
+            let minimized = a == SIZE_MINIMIZED as usize;
+            if !minimized {
+                layout::arrange(h);
+            }
+            if !layout::state_changed(minimized) {
+                return 0;
+            }
+            TICK as usize
+        }
+        WM_TIMECHANGE | WM_POWERBROADCAST if GetAncestor(h, GA_ROOT) == h => TICK as usize,
         WM_CLOSE => EXIT as usize,
-        WM_DESTROY => {
+        WM_DESTROY if GetAncestor(h, GA_ROOT) == h => {
             PostQuitMessage(0);
             return 0;
         }
@@ -75,6 +134,7 @@ unsafe extern "system" fn procedure(h: HWND, m: u32, a: WPARAM, b: LPARAM) -> LR
 
 struct Window {
     h: HWND,
+    root: HWND,
     dpi: i32,
     font: HFONT,
     heading: HFONT,
@@ -98,19 +158,24 @@ impl Window {
                 return Err("Cannot reserve this app session".into());
             }
             if GetLastError() == ERROR_ALREADY_EXISTS {
-                let first = FindWindowW(class.as_ptr(), null());
-                if !first.is_null() {
-                    ShowWindow(first, SW_RESTORE);
-                    SetForegroundWindow(first);
+                // The first process can still be registering its window class.
+                for _ in 0..100 {
+                    let first = FindWindowW(class.as_ptr(), null());
+                    if !first.is_null() {
+                        ShowWindowAsync(first, SW_RESTORE);
+                        SetForegroundWindow(first);
+                        std::process::exit(0);
+                    }
+                    std::thread::sleep(Duration::from_millis(30));
                 }
-                std::process::exit(0);
+                return Err("The first instance is not ready. Try again shortly.".into());
             }
             // The single-instance handle stays open for the lifetime of the app.
             let cls = WNDCLASSW {
                 lpfnWndProc: Some(procedure),
                 hInstance: module,
                 hCursor: LoadCursorW(null_mut(), IDC_ARROW),
-                hIcon: LoadIconW(module, 1usize as _),
+                hIcon: LoadIconW(module, (nav_id(app) - NAV + 1) as usize as _),
                 hbrBackground: (COLOR_BTNFACE + 1) as _,
                 lpszClassName: class.as_ptr(),
                 ..Default::default()
@@ -118,7 +183,35 @@ impl Window {
             if RegisterClassW(&cls) == 0 {
                 return Err("Cannot register the app window".into());
             }
-            let dpi = GetDpiForSystem() as i32;
+            let height = shell::HEIGHT;
+            let style = WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN;
+            let mut frame = RECT::default();
+            AdjustWindowRect(&mut frame, style, 0);
+            let mut point = POINT::default();
+            GetCursorPos(&mut point);
+            let mut info = MONITORINFO {
+                cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+                ..Default::default()
+            };
+            if GetMonitorInfoW(MonitorFromPoint(point, MONITOR_DEFAULTTOPRIMARY), &mut info) == 0 {
+                return Err("Cannot determine desktop work area".into());
+            }
+            let work = info.rcWork;
+            let width = work.right - work.left;
+            let depth = work.bottom - work.top;
+            let border = frame.right - frame.left;
+            let title = frame.bottom - frame.top;
+            let content_width = if app == App::Suite { 820 } else { 800 };
+            let dpi = fit_dpi(
+                GetDpiForSystem() as i32,
+                (width - border) * 720 / content_width,
+                depth - title,
+                height,
+            );
+            style::configure(dpi, app);
+            layout::configure(app, dpi, border, title);
+            let cx = ((content_width + 130) * dpi / 96 + border).min(width);
+            let cy = ((height + 76) * dpi / 96 + title).min(depth);
             let font = |size: i32, weight| {
                 CreateFontW(
                     -size * dpi / 96,
@@ -137,28 +230,20 @@ impl Window {
                     w("Segoe UI").as_ptr(),
                 )
             };
-            let height = match app {
-                App::Suite => 376,
-                App::Alarm => 562,
-                _ => 514,
-            };
-            let mut area = RECT {
-                left: 0,
-                top: 0,
-                right: 720 * dpi / 96,
-                bottom: height * dpi / 96,
-            };
-            let style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-            AdjustWindowRect(&mut area, style, 0);
             let h = CreateWindowExW(
                 0,
                 class.as_ptr(),
-                w(&format!("{}  |  {}", app.name(), env!("CARGO_PKG_VERSION"))).as_ptr(),
+                w(if app == App::Suite {
+                    "Ultra Productivity Suite"
+                } else {
+                    app.name()
+                })
+                .as_ptr(),
                 style,
-                CW_USEDEFAULT,
-                CW_USEDEFAULT,
-                area.right - area.left,
-                area.bottom - area.top,
+                work.left + (width - cx) / 2,
+                work.top + (depth - cy) / 2,
+                cx,
+                cy,
                 null_mut(),
                 null_mut(),
                 module,
@@ -167,24 +252,34 @@ impl Window {
             if h.is_null() {
                 return Err("Windows could not open the app".into());
             }
+            style::caption(h);
             Ok(Self {
                 h,
+                root: h,
                 dpi,
-                font: font(16, 400),
-                heading: font(26, 600),
+                font: font(15, 400),
+                heading: font(27, 600),
             })
         }
     }
     fn child(&self, id: i32) -> HWND {
         unsafe { GetDlgItem(self.h, id) }
     }
+    fn tool_icon(&self, id: i32, _resource: usize, x: i32, y: i32) {
+        self.control(id, "STATIC", "", 13, [x, y, 44, 44]);
+    }
     fn control(&self, id: i32, class: &str, title: &str, style: u32, rect: [i32; 4]) {
         unsafe {
             let [x, y, width, height] = rect.map(|n| self.px(n));
-            let edge = if class == "EDIT" || class == "LISTBOX" {
-                WS_EX_CLIENTEDGE
+
+            let edge = 0;
+            let owner = class == "BUTTON" && style == 0;
+            let style = if owner {
+                BS_OWNERDRAW as u32
+            } else if class == "LISTBOX" {
+                style | (LBS_OWNERDRAWFIXED | LBS_HASSTRINGS) as u32
             } else {
-                0
+                style
             };
             let tab = if class == "STATIC" { 0 } else { WS_TABSTOP };
             let h = CreateWindowExW(
@@ -207,6 +302,15 @@ impl Window {
                 if id == 9 { self.heading } else { self.font } as _,
                 1,
             );
+            if owner {
+                style::watch(h);
+            }
+            if class == "EDIT" || class == "LISTBOX" {
+                style::field(h, class == "EDIT");
+            }
+            if class == "EDIT" {
+                SendMessageW(h, EM_SETMARGINS, 3, (self.px(8) * 65537) as _);
+            }
         }
     }
     fn label(&self, id: i32, s: &str, r: [i32; 4]) {
@@ -216,10 +320,10 @@ impl Window {
         self.control(id, "BUTTON", s, 0, r)
     }
     fn check(&self, id: i32, s: &str, r: [i32; 4]) {
-        self.control(id, "BUTTON", s, BS_AUTOCHECKBOX as u32, r)
+        self.button(id, s, r)
     }
     fn checked(&self, id: i32) -> bool {
-        unsafe { SendMessageW(self.child(id), BM_GETCHECK, 0, 0) == 1 }
+        unsafe { style::checked(self.child(id)) }
     }
     fn edit(&self, id: i32, hint: &str, r: [i32; 4]) {
         self.control(id, "EDIT", "", ES_AUTOHSCROLL as u32, r);
@@ -246,16 +350,11 @@ impl Window {
             id,
             "LISTBOX",
             "",
-            WS_VSCROLL | WS_HSCROLL | (LBS_NOTIFY | LBS_NOINTEGRALHEIGHT) as u32,
+            WS_VSCROLL | (LBS_NOTIFY | LBS_NOINTEGRALHEIGHT) as u32,
             r,
         );
         unsafe {
-            SendMessageW(
-                self.child(id),
-                LB_SETHORIZONTALEXTENT,
-                self.px(1300) as _,
-                0,
-            );
+            SendMessageW(self.child(id), LB_SETITEMHEIGHT, 0, self.px(29) as _);
         }
     }
     fn selected(&self, id: i32) -> Result<usize, String> {
@@ -269,9 +368,12 @@ impl Window {
             let scroll = SendMessageW(list, LB_GETTOPINDEX, 0, 0);
             SendMessageW(list, WM_SETREDRAW, 0, 0);
             SendMessageW(list, LB_RESETCONTENT, 0, 0);
+            let mut extent = 0;
             for row in &rows {
+                extent = extent.max(row.chars().count() as i32 * 9 + 48);
                 SendMessageW(list, LB_ADDSTRING, 0, w(row).as_ptr() as _);
             }
+            SendMessageW(list, LB_SETHORIZONTALEXTENT, self.px(extent) as _, 0);
             if keep {
                 if let Some(i) = index {
                     SendMessageW(list, LB_SETCURSEL, i, 0);
@@ -309,12 +411,12 @@ impl Window {
         }
     }
     fn minimized(&self) -> bool {
-        unsafe { IsIconic(self.h) != 0 }
+        unsafe { IsIconic(self.root) != 0 }
     }
     fn front(&self) {
         unsafe {
-            ShowWindow(self.h, SW_RESTORE);
-            SetForegroundWindow(self.h);
+            ShowWindow(self.root, SW_RESTORE);
+            SetForegroundWindow(self.root);
         }
     }
 }
@@ -322,60 +424,16 @@ impl Drop for Window {
     fn drop(&mut self) {
         unsafe {
             DestroyWindow(self.h);
-            DeleteObject(self.font);
-            DeleteObject(self.heading);
+            if self.h == self.root {
+                DeleteObject(self.font);
+                DeleteObject(self.heading);
+            }
         }
     }
 }
 
 mod pages;
 use pages::Page;
-pub fn run(app: App) -> Result<(), String> {
-    let window = Window::new(app)?;
-    window.label(9, app.name(), [22, 12, 440, 42]);
-    window.label(
-        8,
-        if cfg!(feature = "silent-test") {
-            "SILENT TEST BUILD"
-        } else {
-            env!("CARGO_PKG_VERSION")
-        },
-        [511, 24, 196, 26],
-    );
-    let mut page = Page::build(app, &window)?;
-    unsafe {
-        ShowWindow(window.h, SW_SHOWNORMAL);
-    }
-    let mut msg = MSG::default();
-    loop {
-        unsafe {
-            match GetMessageW(&mut msg, null_mut(), 0, 0) {
-                -1 => return Err("Message loop failed".into()),
-                0 => break,
-                _ => {}
-            }
-            let action = match msg.message {
-                ACTION => msg.wParam as i32,
-                WM_TIMER if msg.hwnd == window.h && msg.wParam == 1 => TICK as i32,
-                WINDOWS_CHANGED | IO_DONE => msg.message as i32,
-                _ => {
-                    if IsDialogMessageW(window.h, &msg) == 0 {
-                        TranslateMessage(&msg);
-                        DispatchMessageW(&msg);
-                    }
-                    continue;
-                }
-            };
-            if action == EXIT as i32 {
-                if page.can_close(&window) {
-                    break;
-                }
-                continue;
-            }
-            if let Err(e) = page.handle(&window, action) {
-                window.status(&e);
-            }
-        }
-    }
-    Ok(())
-}
+mod shell;
+pub use shell::run;
+use shell::{fit_dpi, nav_id, NAV};

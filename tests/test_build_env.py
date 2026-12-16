@@ -1,6 +1,6 @@
 """Behavior tests for tools/check_build_env.py (exact build-tool pins and the build input record).
 
-Git fixtures live in a disposable folder under D:\\claude. Nothing is installed and no build runs.
+Git fixtures live in a disposable folder under the temporary directory. Nothing is installed and no build runs.
 Run from the repo root:  python -W ignore -m unittest tests.test_build_env -v
 """
 import importlib.metadata
@@ -17,7 +17,7 @@ from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOOL = os.path.join(ROOT, "tools", "check_build_env.py")
-SCRATCH_PARENT = r"D:\claude"
+SCRATCH_PARENT = tempfile.gettempdir()
 
 _spec = importlib.util.spec_from_file_location("check_build_env", TOOL)
 env = importlib.util.module_from_spec(_spec)
@@ -84,7 +84,7 @@ class Pins(unittest.TestCase):
 TOOLS = all(shutil.which(t) for t in ("git", "node", "npm.cmd" if os.name == "nt" else "npm", "rustc", "cargo"))
 
 
-@unittest.skipUnless(os.path.isdir(SCRATCH_PARENT), "needs the D:\\claude scratch folder")
+@unittest.skipUnless(os.path.isdir(SCRATCH_PARENT), "needs the the temporary directory scratch folder")
 @unittest.skipUnless(TOOLS, "needs git, node, npm, rustc and cargo on PATH")
 class Record(unittest.TestCase):
     def setUp(self):

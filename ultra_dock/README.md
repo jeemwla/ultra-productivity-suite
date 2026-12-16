@@ -26,6 +26,8 @@ Use Move out to separate an app again. If you change your mind about the whole l
 
 Ultra Dock uses the available space on each taskbar. If there isn't room for a usable group, the regular Windows buttons stay available. The groups hide for full-screen apps and follow taskbar auto-hide. You can still reach Settings from the notification area.
 
-Regular buttons can reappear briefly when you use Alt or the Windows key to switch windows. If you want a fresh start, open Advanced to restore the default categories, order and Keep list.
+Starting in 3.7.1, Windows handles Alt+Tab and Task View directly. Dock folders sit alongside your normal taskbar buttons. To combine multiple apps on the taskbar instead, turn on Native folder buttons in Layout. Windows controls whether those buttons combine. Apps on your Keep list and pinned apps stay separate.
+
+If you want a fresh start, open Advanced to restore the default categories, order and Keep list.
 
 The standalone app organizes your taskbar without running an alarm or hardware monitor. For updates, check [the latest downloads](https://github.com/jeemwla/ultra-productivity-suite/releases/latest). Want all three apps and an update notice in one hub? [Compare the suite](../README.md#all-three-in-one-place).

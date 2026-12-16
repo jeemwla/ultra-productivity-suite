@@ -24,6 +24,8 @@ CHANNELS = (0x58, 0x59, 0x62)
 MASKS = (1, 2, 8)
 SIZE = 64
 LOCK = threading.Lock()
+_next_frame = 0.0
+_frame_cache = None
 
 
 class LightingError(Exception):
@@ -262,6 +264,73 @@ def save_state(config):
     with tempfile.NamedTemporaryFile(mode='w', dir=destination.parent, delete=False, encoding='utf8') as out:
         json.dump(config, out)
     os.replace(out.name, destination)
+
+
+def _frame_packets(index, rgb, order):
+    data = bytearray(len(rgb))
+    for channel, position in enumerate(order):
+        data[position::3] = rgb[channel::3]
+    for offset in range(0, len(data), 57):
+        block = data[offset:offset+57]
+        header = struct.pack('<BBHB', 0xcc, CHANNELS[index], offset, len(block))
+        yield (header + block).ljust(SIZE, bytes(1))
+
+
+def apply_frame(device_id: str, zone_id: int, pixels: str):
+    """Send one volatile RRGGBB strip; -1 mirrors its prefix to each header."""
+    global _next_frame, _frame_cache
+    if (type(device_id) is not str or not device_id.startswith('native:') or len(device_id) != 31
+            or type(zone_id) is not int or zone_id not in (-1, 0, 1, 2)
+            or type(pixels) is not str or not 6 <= len(pixels) <= 6 * 256 or len(pixels) % 6):
+        raise LightingError('Invalid lighting frame')
+    try:
+        rgb = bytes.fromhex(pixels)
+    except ValueError:
+        raise LightingError('Invalid lighting frame') from None
+    if len(rgb) * 2 != len(pixels):  # fromhex also accepts whitespace
+        raise LightingError('Invalid lighting frame')
+
+    with LOCK:
+        now = time.monotonic()
+        if now < _next_frame:
+            raise LightingError('Frame rate exceeded')
+        _next_frame = now + .1
+        # One non-sliding, one-second entry. Restore only after successful close.
+        cached, _frame_cache = _frame_cache, None
+        if not board_matches():
+            raise LightingError('Unsupported selection')
+        driver = Hid()
+        if cached and now < cached[0]:
+            expires, path, fingerprint, order = cached
+        else:
+            cached = None
+            expires, path = now + 1, find_controller(driver)
+        device = describe(path)
+        if device_id != device['id']:
+            raise LightingError('Device changed')
+        zones = device['zones'] if zone_id == -1 else [device['zones'][zone_id]]
+        if len(rgb) != 3 * max(zone['count'] for zone in zones):
+            raise LightingError('Frame length does not match configured LEDs')
+
+        # Never cache a handle. Recheck the entire identity report on the
+        # exclusive handle used for output, even when skipping discovery/0x61.
+        with driver.open(path, True) as handle:
+            if driver.caps(handle) != (0xcc, 0xff89, SIZE):
+                raise LightingError('Device changed')
+            first = bytes(driver.query(handle, 0x60))
+            if cached:
+                if first != fingerprint:
+                    raise LightingError('Device changed')
+            else:
+                order = orders(first, driver.query(handle, 0x61))
+                driver.write(handle, bytes((0xcc, 0x32, sum(MASKS))).ljust(SIZE, bytes(1)))
+                time.sleep(.05)
+            _next_frame = time.monotonic() + .1
+            for zone in zones:
+                index = zone['id']
+                for report in _frame_packets(index, rgb[:3 * zone['count']], order[index]):
+                    driver.write(handle, report)
+        _frame_cache = expires, path, first, order
 
 
 def apply(device_id, zone_id, color, count=None):

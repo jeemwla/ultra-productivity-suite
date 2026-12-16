@@ -45,6 +45,19 @@ test('rapid folder close cannot be undone by a stale animation frame',()=>{
  context.setOpen(null);assert.equal(tray.inert,true);assert.equal(button.attrs['aria-label'],'Expand Tools');
  frames.forEach(cb=>cb());assert.equal(tray.style.width,'0px');assert.equal(vm.runInContext('open',context),null);
 });
+test('a poll during a folder slide waits for the slide, then renders once',async()=>{
+ const source=html.slice(html.indexOf('async function poll(){'),html.indexOf('/* ---------------- Update dot'));
+ const timers=[];
+ const context=vm.createContext({JSON,Date,renderCalls:0,reports:0,
+  invoke:async()=>({organize:true,windows:[{hwnd:42,category:'Tools',active:true,title:'Changed'}]}),
+  render:()=>context.renderCalls++,report:()=>context.reports++,clearTimeout:()=>{},setTimeout:(cb,ms)=>timers.push([cb,ms])});
+ vm.runInContext("let state={},sig='',stripPointerDown=false;function setOpen(){}\nsetOpen.settleUntil=Date.now()+300;\n"+source,context);
+ await context.poll();
+ assert.equal(context.renderCalls,0,'no rebuild mid-slide');
+ assert.equal(timers.length,1);assert.ok(timers[0][1]>0&&timers[0][1]<=300);
+ timers[0][0]();assert.equal(context.renderCalls,1);
+ vm.runInContext('setOpen.settleUntil=0',context);await context.poll();assert.equal(context.renderCalls,1,'same data: no second render');
+});
 
 
 test('a menu cannot resize or lift the persistent taskbar strip',()=>{
@@ -75,7 +88,10 @@ test('paired strips report the partition generation and diagnostics only once pe
 });
 
 test('a render while the strip is covered or hidden is still acknowledged once',()=>{
- const source=html.slice(html.indexOf('function scheduleReport(){'),html.indexOf('/* Only windows the strip actually shows'));
+ const start=html.indexOf('function scheduleReport(){');
+ const end=html.indexOf('function report(){',start);
+ assert.ok(start>=0 && end>start,'scheduleReport must be followed by report');
+ const source=html.slice(start,end);
  const run=(hidden,frameRuns)=>{
   const timers=[],frames=[],context=vm.createContext({document:{hidden},reports:0,
    requestAnimationFrame:cb=>frames.push(cb),setTimeout:cb=>timers.push(cb)});
