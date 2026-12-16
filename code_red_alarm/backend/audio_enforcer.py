@@ -7,8 +7,8 @@ Host Audio Bridge for the Code Red Alarm (runs on the PC itself, not in Docker).
   device_config.json next to this file, so it works on any PC with any speakers.
 - Plays the siren on the chosen device (sounddevice/PortAudio; falls back to the
   default device via winsound on Windows).
-- On Windows, locks that device at 100% volume and unmuted while ringing (pycaw),
-  then restores the previous volume when the alarm stops.
+- Optional Windows volume lock restores the previous volume after ringing.
+- Progressive gain is local to the alarm audio; the ramp never adjusts the Windows mixer.
 - Runs the user's OneScript VPN hook for the Hardware Sentinel.
 - Listens on 127.0.0.1 only and requires X-Bridge-Token (from the suite's .env).
 
@@ -191,19 +191,34 @@ def _endpoint_volumes(name: str):
 
 
 # ----------------------------------------------------------------------------- siren
-def siren_pcm(sr: int, seconds: float = 2.0) -> bytes:
-    """Two-tone 960/1440 Hz siren, stereo int16, loopable."""
-    frames = bytearray()
-    for i in range(int(sr * seconds)):
-        t = i / sr
-        f = 960.0 if int(t * 4) % 2 == 0 else 1440.0
-        v = 0.85 * math.sin(2 * math.pi * f * t) + 0.15 * math.sin(6 * math.pi * f * t)
-        s = int(max(-1.0, min(1.0, v)) * 30000)
-        frames += struct.pack("<hh", s, s)
+def ring_level(elapsed: float, duration: float, preview=False) -> int:
+    """Ten levels, nine transitions in 60% of the ring. The last 40% stays at 10."""
+    if preview or duration < 10:
+        return 1
+    return min(10, 1 + int(max(0.0, elapsed) * 15 / duration))
+
+
+def tone_pcm(sr: int, level: int) -> bytes:
+    """One second of stereo 16-bit samples. Generate only the current level."""
+    if not 1 <= level <= 10:
+        raise ValueError('Invalid sound level')
+    notes = ((523.25, 659.25) if level <= 4 else
+             (659.25, 880, 659.25, 880) if level == 5 else (960, 1440, 960, 1440))
+    period = 1 / len(notes)
+    frames = bytearray(sr * 4)
+    for i in range(sr):
+        note = i * len(notes) // sr
+        t = i / sr - period * note
+        phase = math.tau * notes[note] * t
+        # Short attack and release prevent clicks at note and loop boundaries.
+        envelope = min(1.0, t / .012, (period - t) / .018)
+        if level <= 5:
+            wave = (.9 * math.sin(phase) + .1 * math.sin(phase * 2)) * math.exp(-t * 3)
+        else:
+            wave = .85 * math.sin(phase) - .15 * math.sin(phase * 3)
+        sample = round(wave * envelope * 3000 * level)
+        struct.pack_into('<hh', frames, i * 4, sample, sample)
     return bytes(frames)
-
-
-_PCM_CACHE = {}
 
 
 class _StartSignal(threading.Event):
@@ -225,7 +240,8 @@ class Siren:
         self.playing = False
         self._ready = _StartSignal()
 
-    def start(self, alarm_id: str, duration: int, code_red: bool, confirm_sec: float = START_CONFIRM_SEC) -> bool:
+    def start(self, alarm_id: str, duration: int, code_red: bool, confirm_sec: float = START_CONFIRM_SEC,
+              *, preview: bool = False) -> bool:
         """True once sound is really playing (or the output is still opening after confirm_sec). False when it is
         already ringing, or when every output failed, so the alarm engine logs a failure and retries."""
         with self.lock:
@@ -234,6 +250,7 @@ class Siren:
             self.stop_event.clear()
             self.is_ringing, self.code_red, self.alarm_id = True, code_red, alarm_id
             self.duration = max(1, int(duration or DEFAULT_DURATION))
+            self.preview = preview
             self.started_at = time.time()
             self.last_error = None
             self.device_used = None
@@ -260,17 +277,48 @@ class Siren:
     def _play_sd(self, dev_idx, deadline):
         info = sd.query_devices(dev_idx) if dev_idx is not None else sd.query_devices(kind="output")
         sr = int(info.get("default_samplerate") or 48000)
-        pcm = _PCM_CACHE.get(sr) or _PCM_CACHE.setdefault(sr, siren_pcm(sr))
         chunk = (sr // 10) * 4  # 100 ms of stereo int16
+        level, pos, pcm = 0, 0, b''
         with sd.RawOutputStream(samplerate=sr, channels=2, dtype="int16", device=dev_idx) as stream:
             self.device_used = info["name"]
-            self._sound_started()
-            pos = 0
             while not self.stop_event.is_set() and time.time() < deadline:
+                current = ring_level(time.time() - self.started_at, self.duration, self.preview)
+                if current != level:
+                    pcm = tone_pcm(sr, current)
+                    level, pos = current, 0
+                if self.stop_event.is_set() or time.time() >= deadline:
+                    break
                 end = pos + chunk
                 part = pcm[pos:end] if end <= len(pcm) else pcm[pos:] + pcm[:end - len(pcm)]
                 pos = end % len(pcm)
                 stream.write(part)
+                if not self.playing:
+                    self._sound_started()
+
+    def _play_fallback(self, deadline):
+        import tempfile
+        import wave
+        self.device_used = 'System default output'
+        level = 0
+        with tempfile.TemporaryDirectory(prefix='code-red-') as folder:
+            try:
+                while not self.stop_event.is_set() and time.time() < deadline:
+                    current = ring_level(time.time() - self.started_at, self.duration, self.preview)
+                    if current != level:
+                        wav = os.path.join(folder, f'{current}.wav')
+                        with wave.open(wav, 'wb') as w:
+                            w.setnchannels(2); w.setsampwidth(2); w.setframerate(44100)
+                            w.writeframes(tone_pcm(44100, current))
+                        if self.stop_event.is_set() or time.time() >= deadline:
+                            break
+                        winsound.PlaySound(wav, winsound.SND_FILENAME | winsound.SND_ASYNC |
+                                           winsound.SND_LOOP | winsound.SND_NODEFAULT)
+                        self._sound_started()
+                        level = current
+                    self.stop_event.wait(.05)
+            finally:
+                if level:
+                    winsound.PlaySound(None, 0)
 
     def _run(self):
         ready = self._ready
@@ -330,18 +378,7 @@ class Siren:
                     self.last_error = f"Could not play on '{name}': {exc}. Used default output instead."
                     print(f"[bridge] {self.last_error}")
             if not played and IS_WINDOWS and not self.stop_event.is_set():
-                wav = os.path.join(HERE, "code_red_siren.wav")
-                if not os.path.exists(wav):
-                    import wave
-                    with wave.open(wav, "w") as w:
-                        w.setnchannels(2); w.setsampwidth(2); w.setframerate(44100)
-                        w.writeframes(siren_pcm(44100))
-                self.device_used = "System default output"
-                winsound.PlaySound(wav, winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_LOOP)
-                self._sound_started()
-                while not self.stop_event.is_set() and time.time() < deadline:
-                    time.sleep(0.2)
-                winsound.PlaySound(None, winsound.SND_PURGE)
+                self._play_fallback(deadline)
         finally:
             self.stop_event.set()
             if enforcer:
@@ -455,7 +492,7 @@ class Handler(BaseHTTPRequestHandler):
         data = self._body()
         if self.path == "/trigger":
             started = siren.start(data.get("alarm_id", "manual"), int(data.get("duration_sec", DEFAULT_DURATION)),
-                                  bool(data.get("code_red", False)))
+                                  bool(data.get("code_red", False)), preview=data.get("preview") is True)
             self._send({"ok": True, "started": started, **siren.status()})
         elif self.path == "/stop":
             self._send({"ok": True, "stopped": siren.stop(data.get("alarm_id"))})

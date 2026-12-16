@@ -2,11 +2,23 @@
 
 Ever clicked Stop and gone straight back to sleep? Make tomorrow's alarm ask you to type a phrase or solve a sum. For a tea break, a simple timer will do. You choose how hard each reminder is to dismiss and which speaker it uses.
 
-[Download Code Red Alarm 3.7.0 for Windows x64](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.0/CodeRedAlarm-Setup-3.7.0-x64.exe) · [Installation help](../docs/INSTALL.md) · [Compare all apps](../README.md#download-for-windows-x64)
+[Download Code Red Alarm 3.7.1 for Windows x64](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.1/CodeRedAlarm-Setup-3.7.1-x64.exe) · [Installation help](../docs/INSTALL.md) · [Compare all apps](../README.md#download-for-windows-x64)
 
 ## Hear it where you want
 
 Under Sound, choose your desk speakers, headphones, monitor audio or the Windows default. Test plays a short sample so you can check the output before you count on it. Try a one-minute alarm while you're awake.
+
+### Gradual wake in 3.7.2
+
+**Rings for** sets the length of the sound, not the countdown before it starts. A new alarm or timer defaults to a one-minute ring. Existing alarms keep their saved duration.
+
+The chime starts at 10% of the alarm signal. It stays gentle through 40%, picks up at 50% and switches to an urgent two-tone alarm at 60%. The final 40% of the ring stays at full strength. Test sounds stay gentle. These percentages control the sound from the app, not the Windows volume slider.
+
+| Rings for | Each 10% increase | Urgent at | Full strength from | Time at full strength |
+| --- | --- | --- | --- | --- |
+| 1 minute | 4 seconds | 20 seconds | 36 seconds | 24 seconds |
+| 5 minutes | 20 seconds | 1 min 40 sec | 3 minutes | 2 minutes |
+| 10 minutes | 40 seconds | 3 min 20 sec | 6 minutes | 4 minutes |
 
 Forced full volume is off by default. If you enable it, the app unmutes the chosen output and holds it at 100% while ringing, then restores the previous level. Leave it off when wearing headphones. Ringing in an open browser window is optional too.
 
