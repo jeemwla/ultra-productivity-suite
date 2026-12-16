@@ -38,7 +38,7 @@ const HISTORY: i32 = 26;
 const ACK: i32 = 27;
 const PROCESSES: i32 = 28;
 const DAYS: i32 = 30;
-const SS_ETCHEDHORZ: u32 = 0x10;
+mod style;
 fn w(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
 }
@@ -58,6 +58,9 @@ thread_local! {
     static DEFERRED: std::cell::RefCell<Vec<(HWND,i32)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 unsafe extern "system" fn procedure(h: HWND, m: u32, a: WPARAM, b: LPARAM) -> LRESULT {
+    if let Some(result) = style::handle(h, m, a, b) {
+        return result;
+    }
     let id = match m {
         ACTION | IO_DONE | WINDOWS_CHANGED => {
             let action = if m == ACTION { a as i32 } else { m as i32 };
@@ -145,7 +148,7 @@ impl Window {
                 return Err("Cannot register the app window".into());
             }
             let height = match app {
-                App::Suite => BAR + 562,
+                App::Suite => shell::HEIGHT,
                 App::Alarm => 562,
                 _ => 514,
             };
@@ -166,13 +169,19 @@ impl Window {
             let depth = work.bottom - work.top;
             let border = frame.right - frame.left;
             let title = frame.bottom - frame.top;
+            let content_width = if app == App::Suite {
+                720 + shell::RAIL
+            } else {
+                720
+            };
             let dpi = fit_dpi(
                 GetDpiForSystem() as i32,
-                width - border,
+                (width - border) * 720 / content_width,
                 depth - title,
                 height,
             );
-            let cx = 720 * dpi / 96 + border;
+            style::configure(dpi, app);
+            let cx = content_width * dpi / 96 + border;
             let cy = height * dpi / 96 + title;
             let font = |size: i32, weight| {
                 CreateFontW(
@@ -218,8 +227,8 @@ impl Window {
                 h,
                 root: h,
                 dpi,
-                font: font(16, 400),
-                heading: font(26, 600),
+                font: font(15, 400),
+                heading: font(27, 600),
             })
         }
     }
@@ -228,7 +237,7 @@ impl Window {
     }
     fn tool_icon(&self, id: i32, resource: usize, x: i32, y: i32) {
         const SS_ICON: u32 = 3;
-        self.control(id, "STATIC", "", SS_ICON as u32, [x, y, 44, 44]);
+        self.control(id, "STATIC", "", SS_ICON, [x, y, 44, 44]);
         unsafe {
             let size = self.px(44);
             let icon = LoadImageW(
@@ -246,11 +255,18 @@ impl Window {
     }
     fn control(&self, id: i32, class: &str, title: &str, style: u32, rect: [i32; 4]) {
         unsafe {
-            let [x, y, width, height] = rect.map(|n| self.px(n));
-            let edge = if class == "EDIT" || class == "LISTBOX" {
-                WS_EX_CLIENTEDGE
+            let [x, mut y, width, height] = rect.map(|n| self.px(n));
+            if self.h != self.root && GetDlgCtrlID(self.h) != 200 {
+                y += self.px(24);
+            }
+            let edge = if class == "EDIT" { WS_EX_CLIENTEDGE } else { 0 };
+            let owner = class == "BUTTON" && style == 0;
+            let style = if owner {
+                BS_OWNERDRAW as u32
+            } else if class == "LISTBOX" {
+                style | (LBS_OWNERDRAWFIXED | LBS_HASSTRINGS) as u32
             } else {
-                0
+                style
             };
             let tab = if class == "STATIC" { 0 } else { WS_TABSTOP };
             let h = CreateWindowExW(
@@ -273,6 +289,12 @@ impl Window {
                 if id == 9 { self.heading } else { self.font } as _,
                 1,
             );
+            if owner {
+                style::watch(h);
+            }
+            if class == "EDIT" {
+                SendMessageW(h, EM_SETMARGINS, 3, (self.px(8) * 65537) as _);
+            }
         }
     }
     fn label(&self, id: i32, s: &str, r: [i32; 4]) {
@@ -316,12 +338,7 @@ impl Window {
             r,
         );
         unsafe {
-            SendMessageW(
-                self.child(id),
-                LB_SETHORIZONTALEXTENT,
-                self.px(1300) as _,
-                0,
-            );
+            SendMessageW(self.child(id), LB_SETITEMHEIGHT, 0, self.px(29) as _);
         }
     }
     fn selected(&self, id: i32) -> Result<usize, String> {
@@ -335,9 +352,12 @@ impl Window {
             let scroll = SendMessageW(list, LB_GETTOPINDEX, 0, 0);
             SendMessageW(list, WM_SETREDRAW, 0, 0);
             SendMessageW(list, LB_RESETCONTENT, 0, 0);
+            let mut extent = 0;
             for row in &rows {
+                extent = extent.max(row.chars().count() as i32 * 9 + 48);
                 SendMessageW(list, LB_ADDSTRING, 0, w(row).as_ptr() as _);
             }
+            SendMessageW(list, LB_SETHORIZONTALEXTENT, self.px(extent) as _, 0);
             if keep {
                 if let Some(i) = index {
                     SendMessageW(list, LB_SETCURSEL, i, 0);
@@ -400,4 +420,4 @@ mod pages;
 use pages::Page;
 mod shell;
 pub use shell::run;
-use shell::{fit_dpi, nav_id, BAR, NAV};
+use shell::{fit_dpi, nav_id, NAV};

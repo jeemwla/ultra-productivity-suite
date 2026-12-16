@@ -2,10 +2,11 @@ use super::*;
 use std::rc::Rc;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::SetFocus;
 
-pub(super) const BAR: i32 = 68;
+pub(super) const RAIL: i32 = 204;
+pub(super) const HEIGHT: i32 = 620;
 pub(super) const NAV: i32 = 100;
 const TABS: [App; 4] = [App::Suite, App::Sentinel, App::Alarm, App::Dock];
-const LABELS: [&str; 4] = ["Overview", "PC Sentinel", "Alarm", "Dock"];
+const LABELS: [&str; 4] = ["Overview", "PC Sentinel", "Code Red Alarm", "Ultra Dock"];
 
 pub(super) fn nav_id(app: App) -> i32 {
     NAV + TABS.iter().position(|&a| a == app).unwrap() as i32
@@ -22,17 +23,9 @@ pub(super) fn fit_dpi(dpi: i32, width: i32, depth: i32, height: i32) -> i32 {
 
 impl Window {
     fn navigation(&self) {
-        self.label(9, "Ultra Suite", [22, 13, 155, 40]);
         for (i, label) in LABELS.iter().enumerate() {
-            self.control(
-                NAV + i as i32,
-                "BUTTON",
-                label,
-                (BS_PUSHLIKE | BS_RADIOBUTTON) as u32 | WS_GROUP,
-                [185 + 130 * i as i32, 13, 123, 40],
-            );
+            self.button(NAV + i as i32, label, [12, 125 + 54 * i as i32, 180, 46]);
         }
-        self.control(7, "STATIC", "", SS_ETCHEDHORZ as u32, [22, 65, 676, 2]);
     }
     // Each tab owns its own child ID namespace and SetTimer queue. The root
     // outlives the pages and owns both fonts. Only top-level windows post quit.
@@ -45,10 +38,10 @@ impl Window {
                 class.as_ptr(),
                 w(app.name()).as_ptr(),
                 WS_CHILD | WS_CLIPCHILDREN | WS_GROUP,
+                self.px(RAIL),
                 0,
-                self.px(BAR),
                 self.px(720),
-                self.px(562),
+                self.px(HEIGHT),
                 self.h,
                 (100 + nav_id(app)) as _,
                 GetModuleHandleW(null()),
@@ -107,24 +100,19 @@ impl Shell {
         } else {
             self.root.clone()
         };
-        view.label(
-            9,
-            if app == App::Suite {
-                "Overview"
-            } else {
-                app.name()
-            },
-            [22, 10, 465, 42],
-        );
-        view.label(
-            8,
-            if cfg!(feature = "silent-test") {
-                "SILENT TEST BUILD"
-            } else {
-                env!("CARGO_PKG_VERSION")
-            },
-            [511, 22, 196, 26],
-        );
+        if app != App::Suite {
+            view.tool_icon(86, (nav_id(app) - NAV + 1) as usize, 22, 6);
+            view.label(9, app.name(), [80, 10, 406, 42]);
+            view.label(
+                8,
+                if cfg!(feature = "silent-test") {
+                    "SILENT TEST BUILD"
+                } else {
+                    env!("CARGO_PKG_VERSION")
+                },
+                [549, 21, 150, 25],
+            );
+        }
         let page = Page::build(app, &view)?;
         self.tools.push(Tool { app, page, view });
         Ok(())
@@ -141,14 +129,7 @@ impl Shell {
         let changed = app != self.active;
         self.active = app;
         unsafe {
-            for a in TABS {
-                SendMessageW(
-                    self.root.child(nav_id(a)),
-                    BM_SETCHECK,
-                    usize::from(a == app),
-                    0,
-                );
-            }
+            style::select(self.root.h, nav_id(app));
             SetFocus(self.root.child(nav_id(app)));
             for t in &self.tools {
                 if t.app != app {
@@ -287,8 +268,8 @@ mod tests {
     #[test]
     fn layout_fits_small_and_scaled_desktops() {
         for (width, depth) in [(760, 540), (1220, 670), (1920, 1040)] {
-            let dpi = fit_dpi(144, width, depth, BAR + 562);
-            assert!(720 * dpi / 96 <= width && (BAR + 562) * dpi / 96 <= depth);
+            let dpi = fit_dpi(144, width * 720 / (720 + RAIL), depth, HEIGHT);
+            assert!((720 + RAIL) * dpi / 96 <= width && HEIGHT * dpi / 96 <= depth);
         }
     }
 }

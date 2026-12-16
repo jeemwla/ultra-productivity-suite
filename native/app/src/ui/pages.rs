@@ -29,50 +29,19 @@ impl Page {
     pub(super) fn build(app: App, w: &Window) -> Result<Self> {
         let page = match app {
             App::Suite => {
-                w.label(
-                    4,
-                    "Choose a tool. Your work stays in place when you switch tabs.",
-                    [22, 59, 675, 32],
-                );
-                for (i, (name, detail, hint)) in [
-                    (
-                        "PC Sentinel",
-                        "Check system load and memory usage.",
-                        "Monitoring pauses when you leave this tab.",
-                    ),
-                    (
-                        "Code Red Alarm",
-                        "Schedule a reminder or start a countdown.",
-                        "Alarms stay active while the suite is open.",
-                    ),
-                    (
-                        "Ultra Dock",
-                        "Find open windows and group them by app.",
-                        "Double-click a row to switch windows.",
-                    ),
-                ]
-                .into_iter()
-                .enumerate()
+                w.control(9, "STATIC", "Your workspace", 13, [24, 24, 672, 138]);
+                w.label(4, "YOUR TOOLS", [26, 188, 300, 24]);
+                for (i, name) in ["PC Sentinel", "Code Red Alarm", "Ultra Dock"]
+                    .iter()
+                    .enumerate()
                 {
-                    let y = 109 + i as i32 * 102;
-                    w.tool_icon(80 + i as i32, 2 + i, 22, y + 6);
-                    w.button(NAV + 1 + i as i32, name, [81, y, 160, 57]);
-                    w.label(50 + i as i32, detail, [261, y + 3, 432, 25]);
-                    w.label(60 + i as i32, hint, [261, y + 30, 432, 27]);
-                    w.control(
-                        70 + i as i32,
-                        "STATIC",
-                        "",
-                        SS_ETCHEDHORZ as u32,
-                        [22, y + 79, 676, 2],
+                    w.button(
+                        NAV + 1 + i as i32,
+                        name,
+                        [24, 220 + 103 * i as i32, 672, 90],
                     );
                 }
-                w.label(
-                    5,
-                    "Minimize to keep alarms running. This preview cannot wake a sleeping PC.",
-                    [22, 422, 675, 48],
-                );
-                w.label(STATUS,"Separate preview data. Keep 3.7 for existing alarms, sensors and taskbar integration.",[22,487,675,62]);
+                w.label(STATUS,"Minimize to keep alarms active. Existing 3.7 schedules stay in the original app.",[27,552,666,56]);
                 Self::Suite
             }
             App::Sentinel => {
