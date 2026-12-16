@@ -6,7 +6,7 @@
 
 **New in alpha.4:** PC Sentinel previews one synchronized pattern across three fan rings. Choose an effect and colors, set speed, direction and brightness, then confirm separately to send lighting to supported hardware. The one-minute alarm starts with a quiet chime, changes to an urgent tone at 20 seconds and reaches full signal at 36 seconds. It never changes the Windows volume slider.
 
-**New in alpha.3:** the suite opens to a read-only dashboard. Its three cards show PC usage, alarms and timers, and open windows by group. Select a card to open that app separately. The dashboard checks status in the background. It does not deliver alarms. Leave Code Red Alarm running for reminders. If the 3.7 alarm service is active, the alarm card opens your existing schedule.
+**Dashboard:** The suite opens to a read-only dashboard. Its three cards show PC usage, alarms and timers, and open windows by group. Select a card to open that app separately. The dashboard checks status in the background. It does not deliver alarms. Leave Code Red Alarm running for reminders. If the 3.7 alarm service is active, the alarm card opens your existing schedule.
 
 Open **PC Sentinel** for process readings, sensors and lighting. In **Ultra Dock**, compatible 3.7 folder rules load at startup without changing your saved layout. A local 4.0 assignment takes precedence.
 

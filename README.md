@@ -51,7 +51,7 @@ If you send feedback, it includes your message, category, app and Windows versio
 
 ## Testing the next version
 
-[Download the 4.0 alpha.3 preview](https://github.com/jeemwla/ultra-productivity-suite/releases/tag/v4.0.0-alpha.3) to try the native Rust apps. The dashboard shows PC usage, alarms and timers, and Dock groups. Select a card to open its app. Lighting is inside PC Sentinel.
+[Download the 4.0 alpha.4 preview](https://github.com/jeemwla/ultra-productivity-suite/releases/tag/v4.0.0-alpha.4) to try the native Rust apps. The dashboard shows PC usage, alarms and timers, and Dock groups. Select a card to open its app. Lighting is inside PC Sentinel.
 
 Keep 3.7 for important alarms and taskbar folders. The preview uses separate data. Its Dock groups windows inside the app and its alarm requires an awake PC. [Read the preview guide](native/README.md) before installing.
 
