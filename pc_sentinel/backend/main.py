@@ -240,6 +240,7 @@ class FanFrame(BaseModel):
     device: str
     zone: int
     pixels: str
+    sync_rings: bool = False
 
 
 @app.post("/api/lighting/frame")
@@ -251,7 +252,8 @@ async def set_fan_frame(payload: FanFrame):
             or len(payload.pixels) % 6 or any(ch not in "0123456789abcdefABCDEF" for ch in payload.pixels)):
         return {"ok": False, "error": "Invalid fan lighting frame."}
     try:
-        await asyncio.to_thread(lighting.apply_frame, payload.device, payload.zone, payload.pixels)
+        await asyncio.to_thread(lighting.apply_frame, payload.device, payload.zone, payload.pixels,
+                                sync_rings=payload.sync_rings)
         return {"ok": True}
     except Exception:
         return {"ok": False, "error": "Lighting paused. Close other RGB apps, check the LED count and refresh."}
@@ -260,7 +262,7 @@ async def set_fan_frame(payload: FanFrame):
 @app.get("/api/lighting")
 async def get_lighting():
     try:
-        return {"devices": await asyncio.to_thread(lighting.list_devices)}
+        return {"devices": await asyncio.to_thread(lighting.list_devices), "sync_rings": True}
     except Exception:
         return {"devices": [], "error": "Could not access the motherboard lighting controller."}
 

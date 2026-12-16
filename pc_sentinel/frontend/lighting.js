@@ -1,4 +1,4 @@
-// Each color gesture is a single operation. No frame loop, polling or hardware writes on load.
+// The selected device owns one editor. Only an explicit action can start hardware output.
 (() => {
   const $ = key => document.getElementById('rgb-'+key);
   const palette = {Red:'#ff3535', Orange:'#ff873d', Gold:'#ffcf52', Green:'#40e078', Teal:'#00c4be', Blue:'#458aff', Violet:'#995eff', Pink:'#ff63b3', White:'#ffffff'};
@@ -14,7 +14,7 @@
     svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width',large?'.65':'1.4');
     svg.innerHTML=paths[kind];return svg;
   }
-  let groups=[], active, busy=false, off=false, selected='#00c4be';
+  let groups=[], active, busy=false, off=false, selected='#00c4be',syncRings=false;
   const buttons=[];
   function lock(flag){busy=$('controls').disabled=$('refresh').disabled=flag;}
   function targets(){return active.items.filter((_,i)=>$('zone').value==='all'||String(i)===$('zone').value);}
@@ -24,8 +24,8 @@
       const fan=(device.type===0 && /argb|d_led|addr_led|addressable|digital led/i.test(zone.name)) ||
         (/^fan(?:s|\b|\d)/i.test(zone.name) && ![1,5].includes(device.type));
       const kind=fan?'fans':device.type===1?'memory':device.type===5?'keyboard':'other';
-      const id=fan?kind:device.id;
-      const name=fan?'All fans':device.label||(kind==='keyboard'?'Keyboard':device.name);
+      const id=fan?'fans:'+device.id:device.id;
+      const name=fan?'Fans':device.label||(kind==='keyboard'?'Keyboard':device.name);
       if(!map.has(id)) map.set(id,{id,name,kind,items:[]});
       map.get(id).items.push({device,zone});
     }
@@ -85,11 +85,25 @@
   function showSelection(){
     const rows=targets(), first=rows[0];
     const one = active.items.length>1 && rows.length===1;
-    $('name').textContent=one ? first.zone.name : active.name;
-    $('together').hidden=!one;
+    $('name').textContent=active.name;
     $('size').hidden=rows.length!==1||first.zone.min===first.zone.max;
     $('count').min=Math.max(1,first.zone.min);$('count').max=first.zone.max;$('count').value=first.zone.count||'';
     $('model').textContent=[...new Set(rows.map(x=>x.device.name))].join(', ');
+    if(active.kind==='fans'){
+      const {device,zone}=first;
+      const valid=device.type===0 && /^native:[0-9a-f]{24}$/.test(device.id) && device.controllable!==false &&
+        rows.every(({zone:z})=>Number.isInteger(z.id)&&z.id>=0&&z.id<3&&z.name==='ARGB_V2_'+(z.id+1)&&
+          Number.isInteger(z.count)&&z.count>=1&&z.count<=256) &&
+        (rows.length===1||(rows.length===3&&new Set(rows.map(x=>x.zone.id)).size===3));
+      const counts=rows.map(x=>x.zone.count),mixed=new Set(counts).size>1;
+      const target={name:rows.length===1?zone.name+' · '+zone.count+' LEDs':'Linked · '+rows.length+' headers',
+        device:valid&&(!mixed||syncRings)?device.id:null,zone:rows.length===1?zone.id:-1,
+        count:valid?Math.max(...counts):48};
+      if(mixed&&!syncRings)target.note='Update the lighting service to link different LED counts, or choose one connection.';
+      $('off').hidden=!valid;$('expert').hidden=!valid||$('size').hidden;
+      $('result').textContent='';off=false;$('off').textContent='Turn off';
+      window.fanStudio.select(target,color=>send(false,color));return;
+    }
     const common=first.zone.color && rows.every(x=>x.zone.color===first.zone.color && x.device.mode==='Direct');
     off=common&&first.zone.color==='#000000';
     if(common&&!off){
@@ -103,42 +117,53 @@
     $('result').textContent=common?'Last color sent by this app.':'Ready. No changes made.';
   }
   function choose(group){
+    window.fanStudio.stop();
     active=group;$('name').textContent=group.name;$('expert').open=false;
     $('picture').replaceChildren(icon(group.kind,true));
     [...$('targets').children].forEach((b,i)=>b.setAttribute('aria-pressed',String(groups[i]===group)));
+    const fan=group.kind==='fans';
+    $('zone').hidden=group.items.length<2;
+    document.getElementById('fan-studio').hidden=!fan;
+    $('result').textContent='';$('expert').hidden=true;
+    if(group.preview){
+      $('device-note').textContent='Try a lighting pattern without connecting a controller.';
+      for(const id of ['actions','off','unavailable'])$(id).hidden=true;
+      window.fanStudio.select({name:'Simulated fans',count:48,note:'No supported fan controller found. Preview only.'});return;
+    }
     const device=group.items[0].device;
     const supported=device.controllable!==false;
-    $('actions').hidden=!supported;$('off').hidden=!supported;$('together').hidden=true;
-    $('device-note').textContent=[device.name,device.model,group.kind==='fans'?'Three lighting connections':device.type===0?'LED_C · 12 V RGB header':''].filter(Boolean).join(' · ');
+    $('actions').hidden=!supported||fan;$('off').hidden=!supported;
+    $('expert').hidden=!supported||fan;
+    $('device-note').textContent=[device.name,device.model,!fan&&device.type===0?'LED_C · 12 V RGB header':''].filter(Boolean).join(' · ');
     $('unavailable').hidden=supported;
-    if(!supported){$('unavailable').textContent=device.reason||'Lighting control unavailable for this model.';return;}
-    const options=group.items.map(({zone,device},i)=>new Option(`${device.name} · ${zone.name} (${i+1})`,i));
-    if(options.length>1) options.unshift(new Option('All together','all'));
+    if(!supported){$('zone').hidden=true;document.getElementById('fan-studio').hidden=true;$('unavailable').textContent=device.reason||'Lighting control unavailable for this model.';return;}
+    const options=group.items.map(({zone},i)=>new Option(zone.name,i));
+    if(options.length>1) options.unshift(new Option('All connections','all'));
     $('zone').replaceChildren(...options);showSelection();
   }
   async function load(){
     if(busy)return;lock(true);$('controls').hidden=true;$('status').textContent='Looking for lights…';
     try{
-      await window.fanStudio?.stop();
-      window.fanStudio?.devices([]);
-      const data=await api('/api/lighting');groups=groupDevices(data.devices||[]);
-      window.fanStudio?.devices(data.devices||[]);
-      if(!groups.length){$('status').textContent=data.error||'No compatible lights found. Check connections, then select Refresh.';$('help').open=true;return;}
+      await window.fanStudio.stop();
+      const data=await api('/api/lighting').catch(()=>({error:'Controller unavailable. Try Refresh.'}));
+      syncRings=data.sync_rings===true;groups=groupDevices(data.devices||[]);
+      const connected=groups.length;
+      if(!groups.some(g=>g.kind==='fans'))groups.unshift({id:'preview',kind:'fans',name:'Fans',items:[],preview:true});
       $('targets').replaceChildren(...groups.map(g=>{
-        const button=document.createElement('button'),device=g.items[0].device;
+        const button=document.createElement('button'),device=g.items[0]?.device;
         const title=document.createElement('span'),detail=document.createElement('small');
-        button.type='button';title.textContent=g.name;detail.textContent=g.kind==='fans'?'ARGB 1, 2 and 3':device.name;
-        if(device.controllable===false)detail.textContent+=' · Detected only';
+        button.type='button';title.textContent=g.name;detail.textContent=g.preview?'Preview only':g.kind==='fans'?g.items.length+' ARGB connections':device.name;
+        if(device?.controllable===false)detail.textContent+=' · Detected only';
         title.append(detail);button.append(icon(g.kind),title);button.onclick=()=>choose(g);return button;
       }));
       choose(groups.find(g=>g.id===active?.id)||groups[0]);$('controls').hidden=false;
-      $('status').textContent=`${groups.length} lighting groups · ${groups.filter(g=>g.items[0].device.controllable!==false).length} with color controls`;
+      $('status').textContent=data.error||`${connected} lighting ${connected===1?'group':'groups'} detected`;
     }catch{ $('status').textContent='Unable to find lights. Select Refresh to try again.';$('help').open=true; }
     finally{lock(false);}
   }
-  async function send(resize=false){
-    if(busy||!active||active.items[0].device.controllable===false)return;
-    const rows=targets(),color=renderPreview();
+  async function send(resize=false,override=null){
+    if(busy||!active||active.preview||active.items[0].device.controllable===false)return;
+    const rows=targets(),color=override||renderPreview();
     if(resize && (rows.length!==1 || !$('count').value || !$('count').reportValidity()))return;
     const enabled=rows.filter(x=>resize||x.zone.count>0);
     if(!enabled.length){$('result').textContent='No lights configured. Open Advanced settings to set the length.';return;}
@@ -151,8 +176,8 @@
       const result=await api('/api/lighting',{method:'POST',body:JSON.stringify(body)});
       if(!result.ok){$('result').textContent=result.error||'Could not change your lights. Try Refresh.';return;}
       for(const row of enabled)row.zone.color=color;
-      if(resize){zone.count=body.count;window.fanStudio?.devices([device]);}
-      $('result').textContent=`Color sent to ${active.name}.`;
+      if(resize){zone.count=body.count;showSelection();}
+      $('result').textContent=`Color sent to ${rows.length===1?zone.name:active.name}.`;
     }catch{ $('result').textContent='Could not change the lights. Refresh to try again.'; }
     finally{lock(false);}
   }
@@ -164,7 +189,6 @@
   custom.innerHTML='<input id="rgb-color" type="color" aria-label="Custom color">';$('swatches').append(custom);
   $('color').onchange=()=>{selected=$('color').value;off=false;send();};
   $('level').oninput=()=>{off=false;renderPreview();};$('level').onchange=()=>send();
-  $('off').onclick=()=>{off=!off;send();};$('zone').onchange=showSelection;
-  $('together').onclick=()=>choose(active);
-  $('resize').onclick=()=>send(true);$('refresh').onclick=window.loadLighting=load;
+  $('off').onclick=()=>{if(active.kind==='fans')return send(false,'#000000');off=!off;send();};$('zone').onchange=showSelection;
+  $('resize').onclick=()=>send(true,active.kind==='fans'?window.fanStudio.solid():null);$('refresh').onclick=window.loadLighting=load;
 })();
