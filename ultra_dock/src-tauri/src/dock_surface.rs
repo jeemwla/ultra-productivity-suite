@@ -94,14 +94,39 @@ pub struct Surface {
     pub expected_generation: u64,
     pub rendered_generation: u64,
     pub required: bool,
+    /// Uptime ms until which a hidden strip still counts as covering its taskbar:
+    /// the auto-hidden bar is slid off screen (no native button is visible at all),
+    /// or it just slid up and the strip is being placed. Refreshed by the tracker
+    /// every pass, so a stalled tracker expires it and coverage fails closed.
+    pub parked_until: u64,
 }
 impl Surface {
     pub fn new(taskbar: isize, hwnd: isize, label: String) -> Self {
-        Self { required: !label.ends_with("-left"), expected_generation: 0, rendered_generation: 0, taskbar, hwnd, label, width: 60, height: 48, rendered: HashSet::new(), rendered_at: None, shown: false, shelf: false, room: 0, geometry: None }
+        Self { required: !label.ends_with("-left"), expected_generation: 0, rendered_generation: 0, taskbar, hwnd, label, width: 60, height: 48, rendered: HashSet::new(), rendered_at: None, shown: false, shelf: false, room: 0, geometry: None, parked_until: 0 }
     }
     pub fn fresh(&self, now: u64) -> bool {
         self.rendered_at.is_some_and(|at| now.saturating_sub(at) < 5)
     }
+    /// Hidden only because its auto-hidden taskbar is retracted (or still rising).
+    pub fn parked(&self, now_ms: u64) -> bool { !self.shown && now_ms < self.parked_until }
+    /// The strip is on screen, or nobody can see this taskbar's buttons right now.
+    pub fn display_ok(&self, now_ms: u64) -> bool { self.shown || self.parked(now_ms) }
+}
+
+/// How long one tracker observation of a retracted bar stays valid.
+pub const PARK_TTL_MS: u64 = 400;
+/// Time a bar that just slid up has to get its strip placed before it counts as uncovered.
+pub const RAISE_GRACE_MS: u64 = 900;
+/// An auto-hidden taskbar slid off screen: the window exists and is visible to Windows,
+/// but less than half of it is on its monitor. Such a bar shows no buttons to anyone.
+pub fn taskbar_retracted(window_visible: bool, native_height: i32, width: i32, on_screen_height: i32) -> bool {
+    window_visible && native_height > 0 && width > native_height && on_screen_height < native_height / 2
+}
+/// Next `parked_until` for one tracker pass.
+pub fn next_parked_until(previous: u64, retracted: bool, was_retracted: bool, now_ms: u64) -> u64 {
+    if retracted { now_ms.saturating_add(PARK_TTL_MS) }
+    else if was_retracted { now_ms.saturating_add(RAISE_GRACE_MS) }
+    else { previous }
 }
 
 /// Verify the complete native-taskbar topology before global acknowledgement.
@@ -129,20 +154,29 @@ pub fn topology_matches(surfaces: &[Surface], expected: &[(isize, u64, bool)]) -
 /// A known taskbar with no required surface, any stale required sibling, or a
 /// mixed/mismatched generation fails closed. Optional surfaces contribute nothing.
 pub fn acknowledged(surfaces: &[Surface], now: u64) -> Vec<isize> {
+    acknowledged_at(surfaces, now, 0)
+}
+/// As `acknowledged`, but a taskbar whose strips are all parked (retracted auto-hide bar)
+/// shows nothing to anyone, so it does not narrow what visible taskbars acknowledge.
+/// When every taskbar is parked, the union of what they rendered stays hidden; the
+/// first bar that slides up must render its own set within the raise grace.
+pub fn acknowledged_at(surfaces: &[Surface], now: u64, now_ms: u64) -> Vec<isize> {
     let mut groups = std::collections::BTreeMap::<isize, Vec<&Surface>>::new();
     for s in surfaces { groups.entry(s.taskbar).or_default().push(s); }
     let mut intersection: Option<HashSet<isize>> = None;
+    let mut parked_union: HashSet<isize> = HashSet::new();
     for siblings in groups.values() {
         let required: Vec<_> = siblings.iter().copied().filter(|s|s.required).collect();
         let Some(first) = required.first() else {return vec![]};
         let generation = first.expected_generation;
-        if required.iter().any(|s| !s.shown || !s.fresh(now)
+        if required.iter().any(|s| !s.display_ok(now_ms) || !s.fresh(now)
             || s.rendered_at.is_some_and(|at|at > now)
             || s.expected_generation != generation || s.rendered_generation != generation) { return vec![]; }
         let union: HashSet<_> = required.iter().flat_map(|s|s.rendered.iter().copied()).collect();
+        if required.iter().all(|s|s.parked(now_ms)) { parked_union.extend(union); continue; }
         match &mut intersection {None=>intersection=Some(union),Some(result)=>result.retain(|h|union.contains(h))}
     }
-    let mut result:Vec<_> = intersection.unwrap_or_default().into_iter().collect();
+    let mut result:Vec<_> = intersection.unwrap_or(parked_union).into_iter().collect();
     result.sort_unstable();result
 }
 
@@ -563,6 +597,33 @@ mod paired_ack_tests {
     #[test] fn legacy_zero_generation_and_required_defaults_work(){
         let mut s=Surface::new(1,11,"taskbar".into());assert!(s.required);assert_eq!(s.expected_generation,0);assert_eq!(s.rendered_generation,0);
         s.shown=true;s.rendered_at=Some(10);s.rendered.insert(9);assert_eq!(acknowledged(&[s],11),vec![9]);
+    }
+    #[test] fn retracted_auto_hide_bar_keeps_acknowledgement_until_it_expires(){
+        let a=surface(1,"taskbar",&[1,2]);let mut b=surface(2,"taskbar-2",&[1]);
+        b.shown=false;
+        assert!(acknowledged_at(&[a.clone(),b.clone()],11,5_000).is_empty(),"a hidden strip on a visible bar fails closed");
+        b.parked_until=next_parked_until(0,true,false,5_000);
+        assert_eq!(acknowledged_at(&[a.clone(),b.clone()],11,5_100),vec![1,2],"a retracted bar does not narrow the visible one");
+        assert!(acknowledged_at(&[a.clone(),b.clone()],11,5_000+PARK_TTL_MS).is_empty(),"a stalled tracker expires the park");
+        b.parked_until=next_parked_until(b.parked_until,false,true,6_000);
+        assert_eq!(acknowledged_at(&[a.clone(),b.clone()],11,6_000+RAISE_GRACE_MS-1),vec![1,2]);
+        b.shown=true;
+        assert_eq!(acknowledged_at(&[a.clone(),b.clone()],11,6_000+RAISE_GRACE_MS+5),vec![1],"once shown, it intersects again");
+        b.shown=false;
+        assert!(acknowledged_at(&[a,b],11,6_000+RAISE_GRACE_MS).is_empty(),"a raised bar must show its strip within the grace");
+    }
+    #[test] fn every_bar_retracted_keeps_the_union_of_what_was_rendered(){
+        let mut a=surface(1,"taskbar",&[1,2]);let mut b=surface(2,"taskbar-2",&[]);
+        a.shown=false;b.shown=false;a.parked_until=1_000;b.parked_until=1_000;
+        assert_eq!(acknowledged_at(&[a.clone(),b.clone()],11,900),vec![1,2]);
+        b.rendered_generation=3;assert!(acknowledged_at(&[a,b],11,900).is_empty(),"stale generation still fails closed");
+    }
+    #[test] fn retraction_needs_a_real_mostly_off_screen_bar(){
+        assert!(taskbar_retracted(true,60,1440,2));
+        assert!(!taskbar_retracted(true,48,2560,48));
+        assert!(!taskbar_retracted(false,60,1440,2),"an invisible bar (Explorer restarting) is not parked");
+        assert!(!taskbar_retracted(true,0,1440,0));
+        assert_eq!(next_parked_until(77,false,false,9_000),77);
     }
 }
 

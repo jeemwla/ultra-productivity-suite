@@ -104,6 +104,7 @@ fn write_dock_diagnostics(app: &AppHandle) -> Result<(),String> {
         let native=Value::Null;
         json!({
         "label":s.label,"hwnd":s.hwnd,"taskbar":s.taskbar,"shown":s.shown,"room_css":s.room,
+        "parked":s.parked(uptime_millis()),
         "requested_width_css":s.width,"rendered":s.rendered,"rendered_at":s.rendered_at,
         "expected_generation":s.expected_generation,"rendered_generation":s.rendered_generation,"required":s.required,
         "native":native,"geometry":s.geometry,"layout":paired_for(s.taskbar).map(|p|plan_json(if s.label.ends_with("-left") {&p.left} else {&p.right})).unwrap_or_else(||strip_plan(&snapshot,s.room,s.geometry.as_ref().and_then(|g|g.button_width_css)))
@@ -141,7 +142,7 @@ fn write_dock_diagnostics(app: &AppHandle) -> Result<(),String> {
         "coverage_failure":COVERAGE_FAILURE.lock().ok().and_then(|e|e.clone()),
         "health_capture":HEALTH_CAPTURE.get().map(dock_diagnostics::Capture::snapshot),
         "strip_raises":STRIP_RAISES.load(Ordering::Relaxed),
-        "switcher_barrier":{"requested":barrier.requested,"acknowledged":barrier.acknowledged,"barriers":barrier.barriers,"timeouts":barrier.timeouts,"hidden":barrier.hidden,"installed":barrier.installed,"faulted":barrier.faulted},
+        "switcher_barrier":{"requested":barrier.requested,"acknowledged":barrier.acknowledged,"barriers":barrier.barriers,"timeouts":barrier.timeouts,"hidden":barrier.hidden,"installed":barrier.installed,"faulted":barrier.faulted,"recoveries":switcher_barrier::recoveries()},
         "webviews":app.webview_windows().values().map(|w|json!({"label":w.label(),"visible":w.is_visible().ok(),"focused":w.is_focused().ok(),
             "position":w.outer_position().ok().map(|p|vec![p.x,p.y]),"size":w.inner_size().ok().map(|s|vec![s.width,s.height])})).collect::<Vec<_>>(),"events":events});
     std::fs::write(appdata("dock_diagnostics.json"),serde_json::to_vec_pretty(&value).map_err(|e|e.to_string())?).map_err(|e|e.to_string())
@@ -749,7 +750,7 @@ fn organizer_loop() {
                 }
             }
         }
-        let rendered = SURFACES.lock().map(|s| dock_surface::acknowledged(&s, uptime_secs())).unwrap_or_default();
+        let rendered = SURFACES.lock().map(|s| dock_surface::acknowledged_at(&s, uptime_secs(), uptime_millis())).unwrap_or_default();
         let mut snap = vec![];
         let reapply = last_reapply.elapsed() > Duration::from_secs(4);
         let mut pending: std::collections::HashSet<String> = Default::default();
@@ -931,15 +932,19 @@ fn all_taskbars_covered_with(mut capture: Option<&mut Value>) -> bool {
         if let Ok(mut failure)=COVERAGE_FAILURE.lock() {*failure=Some(json!({"at":uptime_millis(),"reason":"topology"}));} return false;
     }
     if let Some(facts)=capture.as_deref_mut(){facts["topology_ok"]=json!(true);}
+    let now_ms=uptime_millis();
     surfaces.iter().filter(|s|s.required).all(|s| {
         let geometry_age;
-        let checks=[s.shown,s.fresh(uptime_secs()),s.rendered_generation==s.expected_generation,
+        // A retracted auto-hide bar shows no native buttons, so its hidden strip covers it.
+        // Its render acknowledgement and generation must still be current.
+        let parked=s.parked(now_ms);
+        let checks=[s.shown||parked,s.fresh(uptime_secs()),s.rendered_generation==s.expected_generation,
             {geometry_age=s.geometry.as_ref().and_then(|g|g.measured_at).map(|at|uptime_millis().saturating_sub(at));
-                geometry_age.is_some_and(|age|age<=dock_layout::PAIRED_GEOMETRY_MAX_AGE_MS)},
-            strip_is_present(HWND(s.hwnd as _)),surface_inside_taskbar(s),
-            unsafe {MonitorFromWindow(HWND(s.hwnd as _),MONITOR_DEFAULTTONEAREST)==MonitorFromWindow(HWND(s.taskbar as _),MONITOR_DEFAULTTONEAREST)}];
+                parked || geometry_age.is_some_and(|age|age<=dock_layout::PAIRED_GEOMETRY_MAX_AGE_MS)},
+            parked || strip_is_present(HWND(s.hwnd as _)),parked || surface_inside_taskbar(s),
+            parked || unsafe {MonitorFromWindow(HWND(s.hwnd as _),MONITOR_DEFAULTTONEAREST)==MonitorFromWindow(HWND(s.taskbar as _),MONITOR_DEFAULTTONEAREST)}];
         if let Some(facts)=capture.as_deref_mut() {
-            let detail=json!({"label":s.label,"taskbar":s.taskbar,"hwnd":s.hwnd,
+            let detail=json!({"label":s.label,"taskbar":s.taskbar,"hwnd":s.hwnd,"parked":parked,
                 "checks":{"shown":checks[0],"fresh":checks[1],"generation_matches":checks[2],
                     "geometry_fresh":checks[3],"present":checks[4],"inside_taskbar":checks[5],"same_monitor":checks[6]},
                 "geometry_age_ms":geometry_age,"rendered_at_s":s.rendered_at,
@@ -952,9 +957,15 @@ fn all_taskbars_covered_with(mut capture: Option<&mut Value>) -> bool {
         }
         if checks.iter().all(|ok|*ok) {true} else {
             if let Ok(mut failure)=COVERAGE_FAILURE.lock() {*failure=Some(json!({"at":uptime_millis(),"label":s.label,"checks":checks,
-                "geometry":s.geometry,"rendered_at":s.rendered_at,"expected":s.expected_generation,"rendered":s.rendered_generation}));} false
+                "parked":parked,"geometry":s.geometry,"rendered_at":s.rendered_at,"expected":s.expected_generation,"rendered":s.rendered_generation}));} false
         }
     })
+}
+/// The watchdog's own strip window is hidden only because its auto-hide bar is retracted.
+#[cfg(windows)]
+fn surface_parked(hwnd: isize) -> bool {
+    let now_ms=uptime_millis();
+    SURFACES.lock().ok().is_some_and(|v|v.iter().any(|s|s.hwnd==hwnd && s.parked(now_ms)))
 }
 #[cfg(windows)]
 fn surface_inside_taskbar(surface: &dock_surface::Surface) -> bool {
@@ -1012,7 +1023,7 @@ fn watchdog(app: tauri::AppHandle) {
         let visibility = dock_safety::Visibility {
             enabled: ORGANIZE.load(Ordering::Relaxed), guard_ready: guard_running(),
             main_responsive: watchdog_main_responsive(missed, (last_beat != 0).then_some(heartbeat_age)) && SWITCHER_EVENTS_READY.load(Ordering::Acquire),
-            strip_visible: STRIP_SHOWN.load(Ordering::Relaxed) && strip_is_present(HWND(h as _)),
+            strip_visible: STRIP_SHOWN.load(Ordering::Relaxed) && (strip_is_present(HWND(h as _)) || surface_parked(h)),
             strip_fits: STRIP_FITS.load(Ordering::Relaxed) && !RENDER_OVERFLOW.load(Ordering::Relaxed),
             all_taskbars_covered: all_taskbars_covered_with(HEALTH_CAPTURE.get().is_some().then_some(&mut coverage)), rendered_age: since,
         };
@@ -2738,13 +2749,36 @@ fn switcher_events() {
             SWITCHER_EVENTS_READY.store(false,Ordering::Release);
             request_restore();
         }
-        let _keyboard = match switcher_barrier::install(request_restore,native_fallback) {
+        let mut keyboard = match switcher_barrier::install(request_restore,native_fallback) {
             Ok(guard) => guard,
             Err(error) => { eprintln!("[dock] {error}"); let _ = UnhookWinEvent(hook); return; }
         };
         SWITCHER_EVENTS_READY.store(true, Ordering::Release);
+        // A thread timer wakes this pump once a second, so a timeout fault (a busy PC
+        // missed the 100 ms deadline) can recover here, between hook callbacks.
+        let _ = SetTimer(None, 0, 1000, None);
+        let mut faulted_since: Option<Instant> = None;
         let mut msg = MSG::default();
-        while GetMessageW(&mut msg, None, 0, 0).0 > 0 { let _ = TranslateMessage(&msg); DispatchMessageW(&msg); }
+        while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
+            if msg.message == WM_TIMER && msg.hwnd.is_invalid() {
+                if !switcher_barrier::faulted() { faulted_since = None; continue; }
+                let since = *faulted_since.get_or_insert_with(Instant::now);
+                if since.elapsed() >= Duration::from_secs(30) && !SWITCHER_VISIBLE.load(Ordering::Acquire)
+                    && !RESTORATION_PENDING.load(Ordering::Acquire) {
+                    match switcher_barrier::recover_after_timeout(&mut keyboard) {
+                        Ok(true) => {
+                            faulted_since = None;
+                            SWITCHER_EVENTS_READY.store(true, Ordering::Release);
+                            record_dock_event("switcher-recovered");
+                        }
+                        Ok(false) => {}
+                        Err(error) => { eprintln!("[dock] {error}"); faulted_since = Some(Instant::now()); }
+                    }
+                }
+                continue;
+            }
+            let _ = TranslateMessage(&msg); DispatchMessageW(&msg);
+        }
         SWITCHER_EVENTS_READY.store(false, Ordering::Release);
         SWITCHER_VISIBLE.store(false, Ordering::Release);
         let _ = UnhookWinEvent(hook);
@@ -2886,6 +2920,7 @@ fn taskbar_surface_tracker(label: String, taskbar: isize, strip: isize) {
         let mut source=None;
         let mut last_uia = Instant::now() - Duration::from_secs(10);
         let mut last = (i32::MIN, i32::MIN, 0u32, 0u32, false, false);
+        let mut was_retracted=false;
         let shell_clock = Instant::now();
         let mut shell_refresh = dock_surface::ShellRefresh::default();
         loop {
@@ -2903,6 +2938,7 @@ fn taskbar_surface_tracker(label: String, taskbar: isize, strip: isize) {
             let visible_height=(r.bottom.min(mi.rcMonitor.bottom)-r.top.max(mi.rcMonitor.top)).max(0);
             let tb_visible=IsWindowVisible(tb).as_bool() && native_height>0 && visible_height>=native_height/2
                 && r.right-r.left>native_height;
+            let retracted=dock_surface::taskbar_retracted(IsWindowVisible(tb).as_bool(),native_height,r.right-r.left,visible_height);
             let fullscreen = foreground_covers_taskbar_monitor(tb);
             let shell_surface = foreground_is_shell_surface(GetForegroundWindow());
             let tracking=dock_lease::held() && (!STRIP_HIDDEN.load(Ordering::Acquire) || RESTORATION_PENDING.load(Ordering::Acquire));
@@ -2954,14 +2990,18 @@ fn taskbar_surface_tracker(label: String, taskbar: isize, strip: isize) {
                         "requested_width_css":report.width,"available_css":available,"shell_surface":shell_surface}));
                 }
             }
-            if report.required && !show && switcher_barrier::metrics().hidden {
+            let now_ms=uptime_millis();
+            let parked_until=dock_surface::next_parked_until(report.parked_until,retracted,was_retracted,now_ms);
+            was_retracted=retracted;
+            let parked=!show && now_ms<parked_until;
+            if report.required && !show && !parked && switcher_barrier::metrics().hidden {
                 LAYOUT_RESTORE_REQUESTED.store(true,Ordering::Release);
                 RESTORE_WRITER_AT[2].store(uptime_millis()+1,Ordering::Relaxed);
             }
             if let Ok(mut surfaces)=SURFACES.lock() {
-                if let Some(s)=surfaces.iter_mut().find(|s|s.label==label) {s.shown=show;s.shelf=false;s.room=available;s.geometry=Some(g);}
+                if let Some(s)=surfaces.iter_mut().find(|s|s.label==label) {s.shown=show;s.shelf=false;s.room=available;s.geometry=Some(g);s.parked_until=parked_until;}
                 let required:Vec<_>=surfaces.iter().filter(|s|s.required).collect();
-                let visible=!required.is_empty() && required.iter().all(|s|s.shown);
+                let visible=!required.is_empty() && required.iter().all(|s|s.display_ok(now_ms));
                 AVAIL_CSS.store(required.iter().map(|s|s.room).min().unwrap_or(0),Ordering::Relaxed);
                 STRIP_FITS.store(visible,Ordering::Relaxed);STRIP_SHOWN.store(visible,Ordering::Relaxed);
                 TB_VISIBLE.store(tb_visible,Ordering::Relaxed);
