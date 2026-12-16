@@ -6,10 +6,10 @@ Find out why your PC slowed down, hear your alarm on the right speaker, or bring
 
 | Choose an app | What it helps you do | Installer |
 | --- | --- | --- |
-| <img src="core/static/icons/sentinel.png" width="32" alt=""> [PC Sentinel](pc_sentinel/README.md) | Spot the apps using the most resources and see whether heat, memory or your connection could explain a slowdown. | [Download PC Sentinel 3.7.1](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.1/PCSentinel-Setup-3.7.1-x64.exe) |
-| <img src="core/static/icons/alarm.png" width="32" alt=""> [Code Red Alarm](code_red_alarm/README.md) | Wake up to your chosen speaker, set repeat reminders and run several timers at once. | [Download Code Red Alarm 3.7.1](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.1/CodeRedAlarm-Setup-3.7.1-x64.exe) |
-| <img src="core/static/icons/dock.png" width="32" alt=""> [Ultra Dock](ultra_dock/README.md) | Group open apps into taskbar folders while keeping your everyday favorites one click away. | [Download Ultra Dock 3.7.1](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.1/UltraDock-Setup-3.7.1-x64.exe) |
-| <img src="ultra_dock/src-tauri/icons/32x32.png" width="32" alt=""> [Ultra Productivity Suite](#all-three-in-one-place) | Open all three tools from one hub, see your next alarm and check on your PC at a glance. | [Download Ultra Suite 3.7.1](https://github.com/jeemwla/ultra-productivity-suite/releases/download/v3.7.1/UltraSuite-Setup-3.7.1-x64.exe) |
+| <img src="core/static/icons/sentinel.png" width="32" alt=""> [PC Sentinel](pc_sentinel/README.md) | Spot the apps using the most resources and see whether heat, memory or your connection could explain a slowdown. | [Download PC Sentinel 3.7.2](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.2/PCSentinel-Setup-3.7.2-x64.exe) |
+| <img src="core/static/icons/alarm.png" width="32" alt=""> [Code Red Alarm](code_red_alarm/README.md) | Wake up to your chosen speaker, set repeat reminders and run several timers at once. | [Download Code Red Alarm 3.7.2](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.2/CodeRedAlarm-Setup-3.7.2-x64.exe) |
+| <img src="core/static/icons/dock.png" width="32" alt=""> [Ultra Dock](ultra_dock/README.md) | Group open apps into taskbar folders while keeping your everyday favorites one click away. | [Download Ultra Dock 3.7.2](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.2/UltraDock-Setup-3.7.2-x64.exe) |
+| <img src="ultra_dock/src-tauri/icons/32x32.png" width="32" alt=""> [Ultra Productivity Suite](#all-three-in-one-place) | Open all three tools from one hub, see your next alarm and check on your PC at a glance. | [Download Ultra Suite 3.7.2](https://github.com/jeemwla/ultra-productivity-suite/releases/download/v3.7.2/UltraSuite-Setup-3.7.2-x64.exe) |
 
 Already have Ultra Suite? Use the full suite installer to update. Choose either the bundle or individual apps on a PC. [Back up before switching](docs/INSTALL.md#switching-formats).
 
@@ -21,11 +21,13 @@ Prefer PowerShell? The [install menu](docs/POWERSHELL.md) checks the download fo
 
 A game starts stuttering just as the fans get loud. Open Overview to see which apps are busy, then compare the last two minutes of CPU, graphics and memory use with temperatures and fan speeds. If a video call keeps freezing instead, run a speed test to see how much your connection slows down under load.
 
-Check drive wear and laptop battery health, set alerts for high readings, adjust display refresh rates and match the lighting on supported hardware. [See what PC Sentinel can show on your PC](pc_sentinel/README.md)
+Check drive wear and laptop battery health, set alerts for high readings, adjust display refresh rates and preview synchronized fan lighting before applying it to supported hardware. [See what PC Sentinel can show on your PC](pc_sentinel/README.md)
 
 ### Code Red Alarm: Make your alarm harder to dismiss by accident
 
-Leave your headphones plugged in and send tomorrow's alarm to your speakers. Set it for weekdays, pick a phrase you have to type to stop it, or solve a quick math problem to help you wake up. For a less demanding reminder, leave the challenges off.
+Wake up to a gentle chime. A one-minute ring starts at 10%, changes to an urgent tone after 20 seconds and reaches full strength after 36 seconds. Choose a longer ring to stretch the same pattern.
+
+Leave your headphones plugged in and send tomorrow's alarm to your speakers. To make it harder to dismiss by accident, choose a phrase to type or a short math problem to solve.
 
 Run separate timers for a focus session, laundry and dinner. Give each one a name so you know what needs attention. [Choose a speaker, set an alarm or start a timer](code_red_alarm/README.md)
 
@@ -33,7 +35,7 @@ Run separate timers for a focus session, laundry and dinner. Give each one a nam
 
 Group meeting apps in a Calls folder and editing tools in another. If an app has several windows, pick the one you want by title.
 
-Starting in 3.7.1, folders appear alongside regular taskbar buttons by default. Windows handles Alt+Tab and Task View. If you prefer fewer buttons, try **Native folder buttons** in Layout. [Organize your first folder](ultra_dock/README.md)
+Folders appear alongside regular taskbar buttons by default. Windows handles Alt+Tab and Task View. If you prefer fewer buttons, try **Native folder buttons** in Layout. [Organize your first folder](ultra_dock/README.md)
 
 ### All three in one place
 
