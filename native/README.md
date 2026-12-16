@@ -1,8 +1,10 @@
-# Ultra Suite 4.0.0-alpha.3 for Windows x64
+# Ultra Suite 4.0.0-alpha.4 for Windows x64
 
 **Use the [stable suite](https://github.com/jeemwla/ultra-productivity-suite/releases/latest) for everyday work.** This is a native Rust preview, not an in-place update. It uses Win32 controls without a Python runtime, WebView2 or a bundled web server. It does not replace every feature of 3.7.
 
 ## Try the alpha
+
+**New in alpha.4:** PC Sentinel previews one synchronized pattern across three fan rings. Choose an effect and colors, set speed, direction and brightness, then confirm separately to send lighting to supported hardware. The one-minute alarm starts with a quiet chime, changes to an urgent tone at 20 seconds and reaches full signal at 36 seconds. It never changes the Windows volume slider.
 
 **New in alpha.3:** the suite opens to a read-only dashboard. Its three cards show PC usage, alarms and timers, and open windows by group. Select a card to open that app separately. The dashboard checks status in the background. It does not deliver alarms. Leave Code Red Alarm running for reminders. If the 3.7 alarm service is active, the alarm card opens your existing schedule.
 

@@ -53,6 +53,7 @@ pub fn run(host: App) -> Result<(), String> {
             let id = match msg.message {
                 ACTION => msg.wParam as i32,
                 WM_TIMER if msg.wParam == 1 => TICK as i32,
+                WM_TIMER if msg.hwnd == root.h && msg.wParam == fans::TIMER => PREVIEW,
                 WINDOWS_CHANGED | IO_DONE | fans::FINISHED => msg.message as i32,
                 _ => {
                     if IsDialogMessageW(root.h, &msg) == 0 {

@@ -28,7 +28,7 @@ fn index(i: usize) -> u32 {
     [ACCENT, MINT, CORAL, VIOLET][i.min(3)]
 }
 pub fn is_toggle(id: i32) -> bool {
-    matches!(id, CHECK | MATH) || (DAYS..DAYS + 7).contains(&id)
+    matches!(id, CHECK | MATH | REVERSE) || (DAYS..DAYS + 7).contains(&id)
 }
 const PROPERTY: &[u16] = &[85, 108, 116, 114, 97, 67, 104, 101, 99, 107, 0];
 pub unsafe fn checked(h: HWND) -> bool {
@@ -546,6 +546,9 @@ unsafe fn draw(d: &DRAWITEMSTRUCT) {
         FillRect(dc, &r, GetSysColorBrush(bg));
         FrameRect(dc, &r, GetSysColorBrush(fg));
         text(dc, &title, r, 16, 600, color(GetSysColor(fg)), DT_CENTER);
+    } else if d.CtlType == ODT_STATIC && id == PREVIEW {
+        rounded(dc, r, 14, RAIL, EDGE);
+        fans::paint(dc, r, RAIL);
     } else if d.CtlType == ODT_STATIC && id == 86 {
         icon(
             dc,
@@ -644,7 +647,9 @@ unsafe fn draw(d: &DRAWITEMSTRUCT) {
     } else {
         let app = layout::kind(GetParent(h));
         let ac = accent(app);
-        let primary = id == PRIMARY || id == THIRD && app == App::Alarm && !disabled;
+        let primary = id == FAN
+            || id == PRIMARY && app != App::Sentinel
+            || id == THIRD && app == App::Alarm && !disabled;
         let on = is_toggle(id) && checked(h);
         let bg = if disabled {
             0x1b2335

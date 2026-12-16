@@ -113,6 +113,20 @@ def main():
                 time.sleep(.18)
                 assert c.windll.user32.IsWindowVisible(child(sentinel,expected))
                 assert bool(c.windll.user32.IsWindowVisible(child(sentinel,40))) == (tab==53)
+                if silent and tab == 53:
+                    assert c.windll.user32.IsWindowVisible(child(sentinel,70))
+                    assert 'Preview only' in get_text(child(sentinel,10))
+                    message(child(sentinel,40),0xf5)
+                    time.sleep(.1)
+                    assert get_text(child(sentinel,40)) == 'Confirm start'
+                    color = c.create_unicode_buffer('FFEEDD')
+                    message(child(sentinel,71),12,0,c.addressof(color))
+                    time.sleep(.1)
+                    assert get_text(child(sentinel,40)) == 'Start fans'
+                    assert get_text(child(sentinel,12)) == '39A8FF', 'Fan color changed memory'
+                    message(child(sentinel,41),0xf5)
+                    time.sleep(.1)
+                    assert 'Orbit' in get_text(child(sentinel,41))
             print('Status-only hub, separate app windows, six Sentinel cards and isolated lighting passed.')
             # Exercise persistence, timer creation and removal far from a ring.
             field = c.create_unicode_buffer('86400')
