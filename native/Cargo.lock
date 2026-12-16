@@ -364,6 +364,7 @@ dependencies = [
 name = "ultra-v4"
 version = "4.0.0-alpha.3"
 dependencies = [
+ "serde_json",
  "ultra-alarm",
  "ultra-dock",
  "ultra-lighting",

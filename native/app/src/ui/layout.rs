@@ -19,23 +19,8 @@ pub fn px(n: i32) -> i32 {
 pub fn logical(n: i32) -> i32 {
     (n * 96 + SCALE.get() / 2) / SCALE.get()
 }
-pub fn rail(width: i32) -> i32 {
-    if width >= 940 {
-        204
-    } else {
-        68
-    }
-}
-pub unsafe fn kind(w: HWND) -> App {
-    if GetAncestor(w, GA_ROOT) == w {
-        return HOST.get();
-    }
-    match GetDlgCtrlID(w) {
-        201 => App::Sentinel,
-        202 => App::Alarm,
-        203 => App::Dock,
-        _ => App::Suite,
-    }
+pub unsafe fn kind(_: HWND) -> App {
+    HOST.get()
 }
 pub unsafe fn minimum(l: LPARAM) {
     if l == 0 {
@@ -93,22 +78,7 @@ pub unsafe fn arrange(root: HWND) {
     if width <= 0 || height <= 0 {
         return;
     }
-    if HOST.get() == App::Suite {
-        let left = rail(width);
-        for i in 0..4 {
-            place(root, NAV + i, 10, 121 + i * 56, left - 20, 46);
-        }
-        for i in 0..4 {
-            let page = GetDlgItem(root, 200 + i);
-            if page.is_null() {
-                continue;
-            }
-            place(root, 200 + i, left, 0, width - left, height);
-            controls(page, width - left, height);
-        }
-    } else {
-        controls(root, width, height);
-    }
+    controls(root, width, height);
     InvalidateRect(root, null(), 1);
 }
 unsafe fn controls(h: HWND, width: i32, height: i32) {
@@ -124,49 +94,54 @@ unsafe fn controls(h: HWND, width: i32, height: i32) {
     let set = |id, x, y, cx, cy| place(h, id, off + x, base + y, cx, cy);
     let right = w - 26;
     if app == App::Suite {
-        let wide = w >= 910;
-        let hero = if wide { 194 } else { 154 };
-        set(9, 26, 26, w - 52, hero);
-        set(4, 28, hero + 49, 360, 24);
-        let y = hero + 84;
-        let end = if wide {
-            let cw = (w - 84) / 3;
-            let ch = (height - y - 100).clamp(200, 292);
-            for i in 0..3 {
-                set(101 + i, 26 + i * (cw + 16), y, cw, ch);
-            }
-            y + ch
-        } else {
-            let ch = ((height - y - 96) / 3).clamp(88, 132);
-            for i in 0..3 {
-                set(101 + i, 26, y + i * (ch + 12), w - 52, ch);
-            }
-            y + 3 * ch + 24
-        };
-        set(STATUS, 28, end + 15, w - 56, 48);
+        let hero = if height > 720 { 148 } else { 114 };
+        set(9, 26, 22, w - 52, hero);
+        set(4, 28, hero + 38, 460, 24);
+        let y = hero + 74;
+        let ch = ((height - y - 86) / 3).clamp(106, 155);
+        for i in 0..3 {
+            set(101 + i, 26, y + i * (ch + 12), w - 52, ch);
+        }
+        set(STATUS, 28, y + 3 * ch + 34, w - 56, 38);
     } else {
         set(86, 26, 25, 44, 44);
         set(9, 82, 30, w - 302, 40);
         set(8, right - 158, 40, 158, 26);
         match app {
             App::Sentinel => {
-                set(PROCESSES, 26, 87, 160, 34);
-                set(4, 199, 93, w - 420, 28);
-                set(CHECK, right - 185, 87, 185, 34);
-                let y = height - 286;
-                set(LIST, 26, 137, w - 52, y - 153);
+                let step = (w - 252) / 4;
+                for (i, id) in [SUMMARY, PROCESSES, SENSORS, LIGHTS].iter().enumerate() {
+                    set(*id, 26 + i as i32 * step, 88, step - 8, 39);
+                }
+                set(CHECK, right - 192, 88, 192, 39);
+                set(4, 27, 145, w - 54, 25);
+                let cw = (w - 80) / 3;
+                let ch = ((height - 256) / 2).clamp(145, 242);
+                for i in 0..6 {
+                    set(
+                        METRIC + i,
+                        26 + (i % 3) * (cw + 14),
+                        181 + (i / 3) * (ch + 14),
+                        cw,
+                        ch,
+                    );
+                }
+                set(LIST, 26, 178, w - 52, height - 255);
+                let y = 180;
                 set(5, 26, y, w - 52, 28);
-                set(MODULES, 26, y + 36, w - 52, 74);
-                set(PRIMARY, 26, y + 124, 179, 40);
-                set(6, 219, y + 134, 76, 25);
-                set(INPUT, 295, y + 125, 115, 38);
-                set(SECONDARY, 423, y + 124, right - 423, 40);
-                set(FAN, 26, y + 178, 142, 39);
-                set(FAN_MODE, 180, y + 178, w - 515, 39);
-                set(55, right - 293, y + 188, 110, 28);
-                set(FAN_COUNT, right - 181, y + 178, 67, 39);
-                set(FAN_STOP, right - 102, y + 178, 102, 39);
-                set(STATUS, 26, y + 229, w - 52, 51);
+                set(MODULES, 26, y + 36, w - 52, height - 475);
+                let y = height - 242;
+                set(PRIMARY, 26, y, 179, 40);
+                set(6, 219, y + 10, 76, 25);
+                set(INPUT, 295, y + 1, 115, 38);
+                set(SECONDARY, 423, y, right - 423, 40);
+                set(56, 26, y + 60, w - 52, 28);
+                set(FAN, 26, y + 96, 142, 39);
+                set(FAN_MODE, 180, y + 96, w - 515, 39);
+                set(55, right - 293, y + 106, 110, 28);
+                set(FAN_COUNT, right - 181, y + 96, 67, 39);
+                set(FAN_STOP, right - 102, y + 96, 102, 39);
+                set(STATUS, 26, height - 60, w - 52, 52);
             }
             App::Alarm => {
                 set(4, 26, 80, w - 52, 28);
@@ -208,10 +183,4 @@ unsafe fn controls(h: HWND, width: i32, height: i32) {
         }
     }
     InvalidateRect(h, null(), 1);
-}
-#[test]
-fn compact_rail_reserves_a_full_tool_panel() {
-    for w in 788..2500 {
-        assert!(w - rail(w) >= 720);
-    }
 }

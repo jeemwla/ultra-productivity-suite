@@ -28,7 +28,7 @@ fn index(i: usize) -> u32 {
     [ACCENT, MINT, CORAL, VIOLET][i.min(3)]
 }
 pub fn is_toggle(id: i32) -> bool {
-    matches!(id, PROCESSES | CHECK | MATH) || (DAYS..DAYS + 7).contains(&id)
+    matches!(id, CHECK | MATH) || (DAYS..DAYS + 7).contains(&id)
 }
 const PROPERTY: &[u16] = &[85, 108, 116, 114, 97, 67, 104, 101, 99, 107, 0];
 pub unsafe fn checked(h: HWND) -> bool {
@@ -182,14 +182,14 @@ fn dark_text_contrast() {
 }
 thread_local! {
     static DPI:Cell<i32>=const{Cell::new(96)};
-    static HUB:Cell<bool>=const{Cell::new(false)};
+
     static ACTIVE:Cell<i32>=const{Cell::new(NAV)};
     static HOT:Cell<HWND>=const{Cell::new(null_mut())};
     static CONTRAST:Cell<bool>=const{Cell::new(false)};
 }
 pub fn configure(dpi: i32, app: App) {
     DPI.set(dpi);
-    HUB.set(app == App::Suite);
+    let _ = app;
     unsafe {
         contrast();
     }
@@ -300,47 +300,7 @@ unsafe fn icon(dc: HDC, id: usize, x: i32, y: i32, size: i32) {
 unsafe fn backdrop(h: HWND, dc: HDC) {
     let mut r = RECT::default();
     GetClientRect(h, &mut r);
-    let rail = HUB.get() && GetAncestor(h, GA_ROOT) == h;
-    fill(dc, r, if rail { RAIL } else { CANVAS });
-    if !rail {
-        return;
-    }
-    let compact = layout::logical(r.right) < 940;
-    icon(dc, 1, if compact { 13 } else { 20 }, 25, 42);
-    if compact {
-        return;
-    }
-    text(dc, "Ultra Suite", bounds(70, 24, 201, 66), 21, 650, INK, 0);
-    text(
-        dc,
-        "WORKSPACE",
-        bounds(24, 85, 194, 109),
-        12,
-        600,
-        0x92a6c9,
-        0,
-    );
-    let y = layout::logical(r.bottom) - 100;
-    fill(dc, bounds(20, y, 184, y + 1), EDGE);
-    rounded(dc, bounds(23, y + 27, 32, y + 36), 5, MINT, MINT);
-    text(
-        dc,
-        "Running locally",
-        bounds(42, y + 15, 199, y + 47),
-        14,
-        600,
-        INK,
-        0,
-    );
-    text(
-        dc,
-        env!("CARGO_PKG_VERSION"),
-        bounds(23, y + 48, 196, y + 75),
-        13,
-        400,
-        MUTED,
-        0,
-    );
+    fill(dc, r, CANVAS);
 }
 unsafe fn banner(dc: HDC, r: RECT, progress: f64) {
     let clip = CreateRoundRectRgn(0, 0, r.right + 1, r.bottom + 1, px(32), px(32));
@@ -395,34 +355,83 @@ unsafe fn banner(dc: HDC, r: RECT, progress: f64) {
         Polyline(dc, pts.as_ptr(), pts.len() as i32);
     }
     SelectObject(dc, pen);
+    let y = (layout::logical(r.bottom) - 84) / 2;
+    icon(dc, 1, 24, y + 11, 58);
     text(
         dc,
-        "Your workspace",
-        bounds(26, 18, 353, 68),
-        32,
+        "Ultra Productivity Suite",
+        bounds(93, y, 462, y + 49),
+        28,
         650,
-        0xffffff,
+        INK,
         0,
     );
     text(
         dc,
-        "What would you like to do?",
-        bounds(28, 66, 364, 94),
-        17,
+        "Live overview   /   This PC",
+        bounds(95, y + 45, 425, y + 76),
+        16,
         450,
-        0xe8ebff,
-        0,
-    );
-    text(
-        dc,
-        "Use Ctrl + 1 to 4 to switch tabs.",
-        bounds(28, 92, 370, 120),
-        14,
-        400,
-        0xc4ccef,
+        0xd8e5ff,
         0,
     );
 }
+fn lines(title: &str) -> Vec<&str> {
+    title.lines().collect()
+}
+unsafe fn metric(dc: HDC, r: RECT, id: i32, title: &str) {
+    let data = lines(title);
+    let field = |i: usize| data.get(i).copied().unwrap_or("");
+    let w = layout::logical(r.right);
+    let h = layout::logical(r.bottom);
+    let a = [MINT, ACCENT, VIOLET, 0x73cafa, 0xffbd83, 0x91eabb][(id - METRIC) as usize];
+    let ink = if field(1) == "Unavailable" {
+        MUTED
+    } else {
+        INK
+    };
+    rounded(dc, r, 15, blend(PANEL, a, 4), blend(PANEL, a, 21));
+    let y = (h - 128) / 2;
+    text(dc, field(0), bounds(17, y, w - 10, y + 27), 15, 600, a, 0);
+    let size = if field(1).len() > 10 {
+        23
+    } else if w < 240 {
+        28
+    } else {
+        34
+    };
+    text(
+        dc,
+        field(1),
+        bounds(16, y + 28, w - 8, y + 74),
+        size,
+        650,
+        ink,
+        0,
+    );
+    text(
+        dc,
+        field(2),
+        bounds(17, y + 79, w - 10, y + 104),
+        14,
+        400,
+        MUTED,
+        0,
+    );
+    if let Ok(p @ 0..=100) = field(3).parse::<i32>() {
+        rounded(dc, bounds(17, y + 115, w - 17, y + 121), 3, EDGE, EDGE);
+        if p > 0 {
+            rounded(
+                dc,
+                bounds(17, y + 115, 17 + (w - 34) * p / 100, y + 121),
+                3,
+                a,
+                a,
+            );
+        }
+    }
+}
+
 unsafe fn draw(d: &DRAWITEMSTRUCT) {
     let id = d.CtlID as i32;
     let h = d.hwndItem;
@@ -517,12 +526,12 @@ unsafe fn draw(d: &DRAWITEMSTRUCT) {
     let mut buf = [0u16; 256];
     let n = GetWindowTextW(h, buf.as_mut_ptr(), 256);
     let title = String::from_utf16_lossy(&buf[..n as usize]);
-    let nav = HUB.get() && GetParent(h) == GetAncestor(h, GA_ROOT) && (100..104).contains(&id);
+    let nav = matches!(id, SUMMARY | PROCESSES | SENSORS | LIGHTS);
     let hover = GetWindowLongPtrW(h, GWLP_USERDATA).clamp(0, 100) as u32;
     let pressed = d.itemState & ODS_SELECTED != 0;
     let disabled = d.itemState & ODS_DISABLED != 0;
     let selected = nav && ACTIVE.get() == id;
-    fill(dc, r, if nav { RAIL } else { CANVAS });
+    fill(dc, r, CANVAS);
     if CONTRAST.get() {
         let bg = if selected || pressed {
             COLOR_HIGHLIGHT
@@ -537,6 +546,16 @@ unsafe fn draw(d: &DRAWITEMSTRUCT) {
         FillRect(dc, &r, GetSysColorBrush(bg));
         FrameRect(dc, &r, GetSysColorBrush(fg));
         text(dc, &title, r, 16, 600, color(GetSysColor(fg)), DT_CENTER);
+    } else if d.CtlType == ODT_STATIC && id == 86 {
+        icon(
+            dc,
+            (nav_id(layout::kind(GetParent(h))) - NAV + 1) as usize,
+            0,
+            0,
+            44,
+        );
+    } else if d.CtlType == ODT_STATIC && (METRIC..METRIC + 6).contains(&id) {
+        metric(dc, r, id, &title);
     } else if d.CtlType == ODT_STATIC {
         banner(
             dc,
@@ -544,33 +563,21 @@ unsafe fn draw(d: &DRAWITEMSTRUCT) {
             GetWindowLongPtrW(h, GWLP_USERDATA).clamp(0, 100) as f64 / 100.,
         );
     } else if nav {
-        let ac = index((id - NAV) as usize);
-        let bg = if pressed {
-            blend(RAIL, ac, 38)
-        } else if selected {
-            blend(RAIL, ac, 22)
+        let bg = if selected {
+            MINT
         } else {
-            blend(RAIL, 0x263654, hover)
+            blend(PANEL, 0x263f58, hover)
         };
-        rounded(
+        rounded(dc, r, 9, bg, if selected { MINT } else { EDGE });
+        text(
             dc,
+            &title,
             r,
-            10,
-            bg,
-            if selected { blend(RAIL, ac, 44) } else { bg },
+            15,
+            600,
+            if selected { RAIL } else { INK },
+            DT_CENTER,
         );
-        icon(dc, (id - 99) as usize, 12, 11, 24);
-        if r.right > px(100) {
-            text(
-                dc,
-                &title,
-                bounds(46, 0, 181, 46),
-                15,
-                if selected { 650 } else { 500 },
-                if selected { ac } else { 0xcfdcf4 },
-                0,
-            );
-        }
     } else if (101..=103).contains(&id) {
         let i = (id - 101) as usize;
         let ac = index(i + 1);
@@ -585,62 +592,55 @@ unsafe fn draw(d: &DRAWITEMSTRUCT) {
         );
         let width = layout::logical(r.right);
         let high = layout::logical(r.bottom);
-        let grid = width < 460;
-        let y = if grid { 18 } else { (high - 56) / 2 };
-        let x = if grid { 19 } else { 94 };
-        rounded(dc, bounds(17, y, 73, y + 56), 14, tint, tint);
-        icon(dc, i + 2, 23, y + 6, 44);
-        let top = if grid { 85 } else { high / 2 - 34 };
+        let mid = high / 2;
+        let stats = lines(&title);
+        rounded(dc, bounds(20, mid - 28, 76, mid + 28), 14, tint, tint);
+        icon(dc, i + 2, 26, mid - 22, 44);
         text(
             dc,
-            &title,
-            bounds(x, top, width - 51, top + 34),
-            20,
-            650,
+            stats.first().copied().unwrap_or(""),
+            bounds(94, mid - 28, 274, mid + 4),
+            19,
+            600,
             INK,
             0,
         );
-        let detail = [
-            "View hardware, processes and lighting.",
-            "Schedule reminders and timers.",
-            "Group windows and switch apps.",
-        ][i];
-        let mut body = bounds(x, top + 37, width - 20, high - 8);
-        if grid {
-            let f = SendMessageW(h, WM_GETFONT, 0, 0);
-            let previous = SelectObject(dc, f as _);
-            SetTextColor(dc, color(MUTED));
-            DrawTextW(
-                dc,
-                w(detail).as_ptr(),
-                -1,
-                &mut body,
-                DT_WORDBREAK | DT_NOPREFIX,
-            );
-            SelectObject(dc, previous);
-        } else {
+        text(
+            dc,
+            "Open app  ↗",
+            bounds(94, mid + 5, 275, mid + 30),
+            14,
+            550,
+            ac,
+            0,
+        );
+        fill(dc, bounds(269, 18, 270, high - 18), blend(PANEL, ac, 22));
+        let n = stats.len().saturating_sub(1).clamp(1, 4) as i32;
+        let step = if n == 4 { 23 } else { 26 };
+        let start = mid - n * step / 2;
+        if stats.len() < 2 {
             text(
                 dc,
-                detail,
-                bounds(x, top + 35, width - 70, top + 64),
-                15,
-                400,
+                "Checking…",
+                bounds(295, 0, width - 30, high),
+                16,
+                450,
                 MUTED,
                 0,
             );
         }
-        let x = width - 58 + (pct / 22) as i32;
-        let y = if grid { 28 } else { (high - 34) / 2 };
-        rounded(dc, bounds(x, y, x + 34, y + 34), 16, tint, tint);
-        text(
-            dc,
-            "→",
-            bounds(x, y - 2, x + 34, y + 32),
-            21,
-            600,
-            ac,
-            DT_CENTER,
-        );
+        for (line, v) in stats.iter().skip(1).take(4).enumerate() {
+            let y = start + step * line as i32;
+            text(
+                dc,
+                v,
+                bounds(294, y, width - 16, y + step),
+                if line == 0 { 17 } else { 15 },
+                if line == 0 { 600 } else { 450 },
+                if line == 0 { ac } else { INK },
+                0,
+            );
+        }
     } else {
         let app = layout::kind(GetParent(h));
         let ac = accent(app);
@@ -706,26 +706,10 @@ unsafe fn draw(d: &DRAWITEMSTRUCT) {
     DeleteObject(bitmap);
     DeleteDC(dc);
 }
-pub unsafe fn select(h: HWND, id: i32) {
+pub unsafe fn section(h: HWND, id: i32) {
     let old = ACTIVE.replace(id);
-    let hero = GetDlgItem(GetDlgItem(h, 200), 9);
-    if !hero.is_null() {
-        KillTimer(hero, TIMER);
-        if id == NAV {
-            let mut enabled: i32 = 0;
-            SystemParametersInfoW(
-                SPI_GETCLIENTAREAANIMATION,
-                0,
-                (&mut enabled as *mut i32).cast(),
-                0,
-            );
-            let animate = enabled != 0 && !CONTRAST.get();
-            SetWindowLongPtrW(hero, GWLP_USERDATA, if animate { 0 } else { 100 });
-            if animate {
-                SetTimer(hero, TIMER, 20, Some(ribbon));
-            }
-            InvalidateRect(hero, null(), 0);
-        }
+    if old == id {
+        return;
     }
     for i in [old, id] {
         let child = GetDlgItem(h, i);
@@ -733,6 +717,22 @@ pub unsafe fn select(h: HWND, id: i32) {
             InvalidateRect(child, null(), 0);
         }
     }
+}
+pub unsafe fn start_banner(h: HWND) {
+    let hero = GetDlgItem(h, 9);
+    let mut enabled: i32 = 0;
+    SystemParametersInfoW(
+        SPI_GETCLIENTAREAANIMATION,
+        0,
+        (&mut enabled as *mut i32).cast(),
+        0,
+    );
+    let animate = enabled != 0 && !CONTRAST.get();
+    SetWindowLongPtrW(hero, GWLP_USERDATA, if animate { 0 } else { 100 });
+    if animate {
+        SetTimer(hero, TIMER, 20, Some(ribbon));
+    }
+    InvalidateRect(hero, null(), 0);
 }
 unsafe extern "system" fn ribbon(h: HWND, _: u32, id: usize, _: u32) {
     let progress = (GetWindowLongPtrW(h, GWLP_USERDATA) + 5).min(100);

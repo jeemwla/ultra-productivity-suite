@@ -9,6 +9,7 @@ description = "Ultra Productivity Suite native Windows preview"
 silent-test = []
 
 [dependencies]
+serde_json = "1"
 ultra-alarm = { path = "../alarm" }
 ultra-dock = { path = "../dock" }
 ultra-sentinel = { path = "../sentinel" }

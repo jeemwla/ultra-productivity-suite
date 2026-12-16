@@ -41,8 +41,13 @@ const DAYS: i32 = 30;
 const FAN: i32 = 40;
 const FAN_MODE: i32 = 41;
 const FAN_STOP: i32 = 42;
+mod dashboard;
 mod fans;
 mod layout;
+const SUMMARY: i32 = 51;
+const SENSORS: i32 = 52;
+const LIGHTS: i32 = 53;
+const METRIC: i32 = 60;
 const FAN_COUNT: i32 = 43;
 mod style;
 fn w(s: &str) -> Vec<u16> {
@@ -138,7 +143,7 @@ impl Window {
     fn px(&self, n: i32) -> i32 {
         (n * self.dpi + 48) / 96
     }
-    fn new(app: App, initial: App) -> Result<Self, String> {
+    fn new(app: App) -> Result<Self, String> {
         unsafe {
             SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_SYSTEM_AWARE);
             let prefix = if cfg!(feature = "silent-test") {
@@ -157,9 +162,6 @@ impl Window {
                 for _ in 0..100 {
                     let first = FindWindowW(class.as_ptr(), null());
                     if !first.is_null() {
-                        if app == App::Suite {
-                            PostMessageW(first, WM_COMMAND, nav_id(initial) as usize, 0);
-                        }
                         ShowWindowAsync(first, SW_RESTORE);
                         SetForegroundWindow(first);
                         std::process::exit(0);
@@ -199,11 +201,7 @@ impl Window {
             let depth = work.bottom - work.top;
             let border = frame.right - frame.left;
             let title = frame.bottom - frame.top;
-            let content_width = if app == App::Suite {
-                720 + shell::RAIL
-            } else {
-                720
-            };
+            let content_width = if app == App::Suite { 820 } else { 800 };
             let dpi = fit_dpi(
                 GetDpiForSystem() as i32,
                 (width - border) * 720 / content_width,
@@ -267,30 +265,13 @@ impl Window {
     fn child(&self, id: i32) -> HWND {
         unsafe { GetDlgItem(self.h, id) }
     }
-    fn tool_icon(&self, id: i32, resource: usize, x: i32, y: i32) {
-        const SS_ICON: u32 = 3;
-        self.control(id, "STATIC", "", SS_ICON, [x, y, 44, 44]);
-        unsafe {
-            let size = self.px(44);
-            let icon = LoadImageW(
-                GetModuleHandleW(null()),
-                resource as _,
-                IMAGE_ICON,
-                size,
-                size,
-                LR_SHARED,
-            );
-            if !icon.is_null() {
-                SendMessageW(self.child(id), STM_SETICON, icon as usize, 0);
-            }
-        }
+    fn tool_icon(&self, id: i32, _resource: usize, x: i32, y: i32) {
+        self.control(id, "STATIC", "", 13, [x, y, 44, 44]);
     }
     fn control(&self, id: i32, class: &str, title: &str, style: u32, rect: [i32; 4]) {
         unsafe {
-            let [x, mut y, width, height] = rect.map(|n| self.px(n));
-            if self.h != self.root && GetDlgCtrlID(self.h) != 200 {
-                y += self.px(24);
-            }
+            let [x, y, width, height] = rect.map(|n| self.px(n));
+
             let edge = 0;
             let owner = class == "BUTTON" && style == 0;
             let style = if owner {

@@ -8,6 +8,7 @@ mod sound {
     }
     pub fn stop() {}
 }
+mod status;
 mod ui;
 use std::{env, path::PathBuf, process::Command, time::Duration};
 
@@ -103,41 +104,60 @@ fn clock(text: &str) -> Result<(u32, u32), String> {
     }
     Ok((h, m))
 }
-#[derive(Debug, PartialEq)]
-enum Route {
-    Shell,
-    Standalone,
-    Forward,
-}
-fn route(stem: &str, sibling: bool, isolated: bool) -> Route {
-    // Only fixed product names can forward. The target never forwards --app again.
-    if App::detect(stem, &[]) == Ok(App::Suite) {
-        Route::Shell
-    } else if sibling && !isolated {
-        Route::Forward
-    } else {
-        Route::Standalone
+// The suite reads status only. Each tool owns its window, state, and timers.
+fn launch(app: App) -> Result<(), String> {
+    // When the previous alarm service owns the real schedule, edit that same
+    // schedule, not a fresh preview database. Never start a legacy service here.
+    if app == App::Alarm && !cfg!(feature = "silent-test") {
+        if let Some(path) = env::var_os("LOCALAPPDATA")
+            .map(PathBuf::from)
+            .map(|root| root.join(r"Ultra Suite\Ultra Suite.exe"))
+        {
+            if path.is_absolute()
+                && path.is_file()
+                && std::net::TcpStream::connect_timeout(
+                    &std::net::SocketAddr::from(([127, 0, 0, 1], 8081)),
+                    Duration::from_millis(60),
+                )
+                .is_ok()
+            {
+                return Command::new(path)
+                    .args(["--open", "alarm"])
+                    .spawn()
+                    .map(|_| ())
+                    .map_err(|e| e.to_string());
+            }
+        }
     }
+    let path = env::current_exe().map_err(|e| e.to_string())?;
+    let name = match app {
+        App::Sentinel => "PCSentinel4.exe",
+        App::Dock => "UltraDock4.exe",
+        App::Alarm => "CodeRedAlarm4.exe",
+        App::Suite => return Ok(()),
+    };
+    let sibling = path.with_file_name(name);
+    let mut child = if path
+        .file_name()
+        .is_some_and(|n| n.eq_ignore_ascii_case("UltraSuite4.exe"))
+        && sibling.is_file()
+    {
+        Command::new(sibling)
+    } else {
+        let mut cmd = Command::new(path);
+        cmd.args(["--app", app.key()]);
+        cmd
+    };
+    child
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("Could not open {}: {e}", app.name()))
 }
 fn main() {
     let path = env::current_exe().unwrap_or_default();
     let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
-    let args: Vec<String> = env::args().skip(1).collect();
-    let suite = path.with_file_name("UltraSuite4.exe");
-    let isolated =
-        cfg!(feature = "silent-test") || env::var("ULTRA_V4_STANDALONE").as_deref() == Ok("1");
-    if let Err(e) =
-        App::detect(stem, &args).and_then(|app| match route(stem, suite.is_file(), isolated) {
-            Route::Shell => ui::run(App::Suite, app, isolated),
-            Route::Standalone => ui::run(app, app, isolated),
-            Route::Forward => Command::new(suite)
-                .args(["--app", app.key()])
-                .spawn()
-                .map(|_| ())
-                .map_err(|e| format!("Cannot start Ultra Suite: {e}")),
-        })
-    {
-        ui::error(&e)
+    if let Err(e) = App::detect(stem, &env::args().skip(1).collect::<Vec<_>>()).and_then(ui::run) {
+        ui::error(&e);
     }
 }
 
@@ -145,18 +165,14 @@ fn main() {
 mod tests {
     use super::*;
     #[test]
-    fn sibling_shortcuts_forward_once_unless_isolated() {
-        for name in ["pcsentinel4", "CodeRedAlarm4", "UltraDock4"] {
-            assert_eq!(route(name, true, false), Route::Forward);
-            assert_eq!(route(name, false, false), Route::Standalone);
-            assert_eq!(route(name, true, true), Route::Standalone);
-            let app = App::detect(name, &[]).unwrap();
+    fn suite_and_tools_have_different_window_keys() {
+        for app in [App::Alarm, App::Dock, App::Sentinel] {
+            assert_ne!(app.key(), App::Suite.key());
             assert_eq!(
                 App::detect("UltraSuite4", &["--app".into(), app.key().into()]),
                 Ok(app)
             );
         }
-        assert_eq!(route("UltraSuite4", true, false), Route::Shell);
     }
     #[test]
     fn standalone_cannot_launch_another_mode() {

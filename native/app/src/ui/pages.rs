@@ -9,7 +9,7 @@ enum Job {
     Sent(Result),
 }
 pub(super) enum Page {
-    Suite,
+    Suite(Box<dashboard::Hub>),
     Sentinel(Box<Dashboard>),
     Alarm {
         engine: Box<Engine>,
@@ -21,23 +21,24 @@ pub(super) enum Page {
 }
 pub(super) struct Dashboard {
     fans: fans::Fans,
+    section: i32,
     monitor: Monitor,
     warmup: u8,
     devices: Vec<Device>,
     job: Option<Receiver<Job>>,
 }
 impl Page {
-    pub(super) fn pause_lighting(&mut self, w: &Window) {
-        if let Self::Sentinel(d) = self {
-            d.fans.stop();
-            w.set(FAN, "Start fans");
-        }
-    }
     pub(super) fn build(app: App, w: &Window) -> Result<Self> {
         let page = match app {
             App::Suite => {
-                w.control(9, "STATIC", "Your workspace", 13, [24, 24, 672, 138]);
-                w.label(4, "YOUR TOOLS", [26, 188, 300, 24]);
+                w.control(
+                    9,
+                    "STATIC",
+                    "Ultra Productivity Suite",
+                    13,
+                    [24, 24, 672, 138],
+                );
+                w.label(4, "LIVE OVERVIEW", [26, 188, 300, 24]);
                 for (i, name) in ["PC Sentinel", "Code Red Alarm", "Ultra Dock"]
                     .iter()
                     .enumerate()
@@ -48,17 +49,32 @@ impl Page {
                         [24, 220 + 103 * i as i32, 672, 90],
                     );
                 }
-                w.label(STATUS,"Minimize to keep alarms active. Existing 3.7 schedules stay in the original app.",[27,552,666,56]);
-                Self::Suite
+                w.label(STATUS,"Select a card to open its app. This overview never runs alarms or changes settings.",[27,552,666,56]);
+                Self::Suite(Box::new(dashboard::Hub::new()))
             }
             App::Sentinel => {
-                w.check(PROCESSES, "Top processes", [22, 59, 158, 30]);
+                for (id, title) in [
+                    (SUMMARY, "Overview"),
+                    (PROCESSES, "Processes"),
+                    (SENSORS, "Sensors"),
+                    (LIGHTS, "Lighting"),
+                ] {
+                    w.button(id, title, [0, 0, 0, 0]);
+                }
+                for i in 0..6 {
+                    w.control(METRIC + i, "STATIC", "Reading", 13, [0, 0, 0, 0]);
+                }
+                w.label(
+                    56,
+                    "Fan lighting    /    Native control · Gigabyte ARGB headers",
+                    [0, 0, 0, 0],
+                );
                 w.label(4, "Monitoring pauses when hidden.", [190, 62, 300, 28]);
                 w.check(CHECK, "Gaming mode (10 s)", [493, 59, 205, 30]);
                 w.list(LIST, [22, 97, 676, 156]);
                 w.label(
                     5,
-                    "Lighting   /   Native fan effects and optional RGB memory",
+                    "RGB memory   /   Optional OpenRGB connection",
                     [22, 268, 675, 27],
                 );
                 w.list(MODULES, [22, 300, 676, 76]);
@@ -76,6 +92,7 @@ impl Page {
                 w.label(STATUS,"Fans use native control on supported Gigabyte boards. Memory uses an optional OpenRGB connection.",[22,443,675,60]);
                 Self::Sentinel(Box::new(Dashboard {
                     fans: Default::default(),
+                    section: SUMMARY,
                     monitor: Monitor::new(),
                     warmup: 0,
                     devices: Vec::new(),
@@ -154,7 +171,7 @@ impl Page {
     }
     pub(super) fn handle(&mut self, w: &Window, id: i32) -> Result {
         match self {
-            Self::Suite => Ok(()),
+            Self::Suite(hub) => hub.handle(w, id),
             Self::Sentinel(d) => d.handle(w, id),
             Self::Dock(dock) => {
                 match id {
@@ -321,10 +338,53 @@ impl Page {
 }
 impl Dashboard {
     fn handle(&mut self, w: &Window, id: i32) -> Result {
+        if matches!(id, SUMMARY | PROCESSES | SENSORS | LIGHTS) || id == TICK as i32 {
+            if id != TICK as i32 {
+                if self.section == LIGHTS && id != LIGHTS {
+                    self.fans.stop();
+                    w.set(FAN, "Start fans");
+                }
+                self.section = id;
+            }
+            let active = self.section;
+            unsafe {
+                style::section(w.h, active);
+                for k in [
+                    5, 6, 55, 56, MODULES, PRIMARY, SECONDARY, INPUT, FAN, FAN_MODE, FAN_COUNT,
+                    FAN_STOP,
+                ] {
+                    visible(w.child(k), active == LIGHTS);
+                }
+                for k in METRIC..METRIC + 6 {
+                    visible(w.child(k), active == SUMMARY);
+                }
+                visible(w.child(LIST), matches!(active, PROCESSES | SENSORS));
+                visible(w.child(CHECK), active != LIGHTS);
+            }
+            w.set(
+                4,
+                match active {
+                    PROCESSES => "Top processes by memory  /  CPU use across all processors",
+                    SENSORS => "All available readings  /  Live data from this computer",
+                    LIGHTS => "Lighting controls  /  No changes until you confirm",
+                    _ => "SYSTEM AT A GLANCE",
+                },
+            );
+            if active == LIGHTS {
+                w.timer(None);
+                w.status(
+                    "Fan lighting works without OpenRGB. Memory support depends on your module.",
+                );
+                return Ok(());
+            }
+            w.status(
+                "Live readings pause while minimized. Gaming mode refreshes every 10 seconds.",
+            );
+        }
         if matches!(id, FAN | FAN_MODE | FAN_STOP) || id == fans::FINISHED as i32 {
             return self.fans.command(w, id);
         }
-        if id == TICK as i32 || id == CHECK || id == PROCESSES {
+        if id == TICK as i32 || matches!(id, CHECK | PROCESSES | SUMMARY | SENSORS) {
             if w.minimized() || unsafe { IsWindowVisible(w.h) == 0 } {
                 w.timer(None);
                 self.fans.stop();
@@ -332,15 +392,31 @@ impl Dashboard {
                 return Ok(());
             }
             {
-                let rows = if w.checked(PROCESSES) {
+                let rows = if self.section == PROCESSES {
                     self.monitor.sample_processes()
                 } else {
                     self.monitor.sample()
                 };
+                if self.section == SUMMARY {
+                    for (i, (title, value, detail, percent)) in
+                        dashboard::tiles(&rows).iter().enumerate()
+                    {
+                        let k = METRIC + i as i32;
+                        let next = format!("{title}\n{value}\n{detail}\n{percent}");
+                        if w.get(k) != next {
+                            w.set(k, &next);
+                            unsafe {
+                                InvalidateRect(w.child(k), null(), 0);
+                            }
+                        }
+                    }
+                    w.timer(cadence(w.checked(CHECK), self.monitor.on_battery(), false));
+                    return Ok(());
+                }
                 if id == PROCESSES {
                     self.warmup = 0;
                 }
-                if w.checked(PROCESSES) && rows.is_empty() {
+                if self.section == PROCESSES && rows.is_empty() {
                     // Sampling runs off-thread. Recheck the cache, not the OS, a few
                     // times before falling back to the normal battery-aware cadence.
                     if self.warmup < 5 {
@@ -436,5 +512,10 @@ impl Dashboard {
             w.status("Contacting OpenRGB on this PC...");
         }
         Ok(())
+    }
+}
+unsafe fn visible(h: HWND, value: bool) {
+    if (GetWindowLongW(h, GWL_STYLE) as u32 & WS_VISIBLE != 0) != value {
+        ShowWindow(h, if value { SW_SHOWNA } else { SW_HIDE });
     }
 }
