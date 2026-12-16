@@ -2,7 +2,7 @@
 
 Keep your most-used apps one click away, even on a busy afternoon. Ultra Dock groups open apps into folders on the Windows taskbar so you can find the right window without closing the others.
 
-[Download Ultra Dock 3.7.0 for Windows x64](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.0/UltraDock-Setup-3.7.0-x64.exe) · [Installation help](../docs/INSTALL.md) · [Compare all apps](../README.md#download-for-windows-x64)
+[Download Ultra Dock 3.7.1 for Windows x64](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.1/UltraDock-Setup-3.7.1-x64.exe) · [Installation help](../docs/INSTALL.md) · [Compare all apps](../README.md#download-for-windows-x64)
 
 ## Make your first folder
 
@@ -30,4 +30,4 @@ Starting in 3.7.1, Windows handles Alt+Tab and Task View directly. Dock folders 
 
 If you want a fresh start, open Advanced to restore the default categories, order and Keep list.
 
-The standalone app organizes your taskbar without running an alarm or hardware monitor. For updates, check [the latest downloads](https://github.com/jeemwla/ultra-productivity-suite/releases/latest). Want all three apps and an update notice in one hub? [Compare the suite](../README.md#all-three-in-one-place).
+The standalone app organizes your taskbar without running an alarm or hardware monitor. For updates, choose Ultra Dock in the [Windows downloads](../README.md#download-for-windows-x64). Want all three apps and an update notice in one hub? [Compare the suite](../README.md#all-three-in-one-place).

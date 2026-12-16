@@ -64,11 +64,7 @@ impl Page {
                 for i in 0..6 {
                     w.control(METRIC + i, "STATIC", "Reading", 13, [0, 0, 0, 0]);
                 }
-                w.label(
-                    56,
-                    "Fan lighting    /    Native control · Gigabyte ARGB headers",
-                    [0, 0, 0, 0],
-                );
+                fans::build(w);
                 w.label(4, "Monitoring pauses when hidden.", [190, 62, 300, 28]);
                 w.check(CHECK, "Gaming mode (10 s)", [493, 59, 205, 30]);
                 w.list(LIST, [22, 97, 676, 156]);
@@ -83,12 +79,6 @@ impl Page {
                 w.edit(INPUT, "39A8FF", [312, 392, 115, 32]);
                 w.set(INPUT, "39A8FF");
                 w.button(SECONDARY, "Apply to selected module", [447, 389, 250, 38]);
-                w.button(FAN, "Start fans", [22, 389, 124, 38]);
-                w.button(FAN_MODE, "Ripple   ›", [22, 389, 124, 38]);
-                w.edit(FAN_COUNT, "LED count", [22, 389, 100, 36]);
-                w.set(FAN_COUNT, "48");
-                w.label(55, "LEDs / header", [22, 389, 110, 36]);
-                w.button(FAN_STOP, "Stop", [22, 389, 124, 38]);
                 w.label(STATUS,"Fans use native control on supported Gigabyte boards. Memory uses an optional OpenRGB connection.",[22,443,675,60]);
                 Self::Sentinel(Box::new(Dashboard {
                     fans: Default::default(),
@@ -340,19 +330,17 @@ impl Dashboard {
     fn handle(&mut self, w: &Window, id: i32) -> Result {
         if matches!(id, SUMMARY | PROCESSES | SENSORS | LIGHTS) || id == TICK as i32 {
             if id != TICK as i32 {
-                if self.section == LIGHTS && id != LIGHTS {
-                    self.fans.stop();
-                    w.set(FAN, "Start fans");
-                }
                 self.section = id;
             }
             let active = self.section;
             unsafe {
                 style::section(w.h, active);
                 for k in [
-                    5, 6, 55, 56, MODULES, PRIMARY, SECONDARY, INPUT, FAN, FAN_MODE, FAN_COUNT,
-                    FAN_STOP,
+                    5, 6, MODULES, PRIMARY, SECONDARY, INPUT, FAN, FAN_MODE, FAN_COUNT, FAN_STOP,
                 ] {
+                    visible(w.child(k), active == LIGHTS);
+                }
+                for k in PREVIEW..FAN_LABEL + 5 {
                     visible(w.child(k), active == LIGHTS);
                 }
                 for k in METRIC..METRIC + 6 {
@@ -366,29 +354,34 @@ impl Dashboard {
                 match active {
                     PROCESSES => "Top processes by memory  /  CPU use across all processors",
                     SENSORS => "All available readings  /  Live data from this computer",
-                    LIGHTS => "Lighting controls  /  No changes until you confirm",
+                    LIGHTS => "Fan lighting   /   Gigabyte ARGB   ·   3 mirrored headers",
                     _ => "SYSTEM AT A GLANCE",
                 },
             );
+            if active != LIGHTS || w.minimized() {
+                self.fans.hide(w);
+            }
             if active == LIGHTS {
                 w.timer(None);
-                w.status(
-                    "Fan lighting works without OpenRGB. Memory support depends on your module.",
-                );
+                if !w.minimized() {
+                    self.fans.show(w)?;
+                }
                 return Ok(());
             }
             w.status(
                 "Live readings pause while minimized. Gaming mode refreshes every 10 seconds.",
             );
         }
-        if matches!(id, FAN | FAN_MODE | FAN_STOP) || id == fans::FINISHED as i32 {
+        if id == fans::FINISHED as i32
+            || (self.section == LIGHTS
+                && !w.minimized()
+                && matches!(id, FAN..=FAN_COUNT | PREVIEW..=REVERSE))
+        {
             return self.fans.command(w, id);
         }
         if id == TICK as i32 || matches!(id, CHECK | PROCESSES | SUMMARY | SENSORS) {
             if w.minimized() || unsafe { IsWindowVisible(w.h) == 0 } {
                 w.timer(None);
-                self.fans.stop();
-                w.set(FAN, "Start fans");
                 return Ok(());
             }
             {

@@ -276,8 +276,23 @@ def _frame_packets(index, rgb, order):
         yield (header + block).ljust(SIZE, bytes(1))
 
 
-def apply_frame(device_id: str, zone_id: int, pixels: str):
-    """Send one volatile RRGGBB strip; -1 mirrors its prefix to each header."""
+def _ring_pixels(rgb: bytes, count: int) -> bytes:
+    """Sample one complete circular frame, including the last-to-first seam."""
+    source = len(rgb) // 3
+    if count == source:
+        return rgb
+    result = bytearray(3 * count)
+    for pixel in range(count):
+        left, part = divmod(pixel * source, count)
+        right = (left + 1) % source
+        for c in range(3):
+            value = rgb[3 * left + c] * (count - part) + rgb[3 * right + c] * part
+            result[3 * pixel + c] = (value + count // 2) // count
+    return bytes(result)
+
+
+def apply_frame(device_id: str, zone_id: int, pixels: str, *, sync_rings=False):
+    """One volatile frame. Older clients mirror a strip prefix, new ones align rings."""
     global _next_frame, _frame_cache
     if (type(device_id) is not str or not device_id.startswith('native:') or len(device_id) != 31
             or type(zone_id) is not int or zone_id not in (-1, 0, 1, 2)
@@ -328,7 +343,8 @@ def apply_frame(device_id: str, zone_id: int, pixels: str):
             _next_frame = time.monotonic() + .1
             for zone in zones:
                 index = zone['id']
-                for report in _frame_packets(index, rgb[:3 * zone['count']], order[index]):
+                data = _ring_pixels(rgb, zone['count']) if sync_rings else rgb[:3 * zone['count']]
+                for report in _frame_packets(index, data, order[index]):
                     driver.write(handle, report)
         _frame_cache = expires, path, first, order
 

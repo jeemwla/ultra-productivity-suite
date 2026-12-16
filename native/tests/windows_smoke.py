@@ -71,6 +71,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--silent', action='store_true', help='Require a dedicated build with audio compiled out')
     silent = parser.parse_args().silent
+    import re
+    version = re.search(r'^version = "([^"]+)"', (root / 'app/Cargo.toml').read_text(), re.M)[1]
     source = root / ('target/silent/debug/ultra-v4.exe' if silent else 'target/release/ultra-v4.exe')
     prefix = 'UltraSuite4SilentTest.' if silent else 'UltraSuite4Alpha.'
     if silent and b'PlaySoundW' in source.read_bytes():
@@ -101,6 +103,10 @@ def main():
                 assert pid.value == p.pid
                 windows[app] = hwnd
                 message(hwnd, 0)
+                badge = child(hwnd, 8)
+                assert badge and c.windll.user32.IsWindowVisible(badge), f'{app}: missing version'
+                assert get_text(badge) == ('TEST v' if silent else 'v') + version, app
+            print(f'All four native windows show v{version}.')
             alarm = windows['alarm']
             hub = windows['suite']
             assert all(child(hub,k) for k in (101,102,103)), 'Missing summary cards'
@@ -113,6 +119,20 @@ def main():
                 time.sleep(.18)
                 assert c.windll.user32.IsWindowVisible(child(sentinel,expected))
                 assert bool(c.windll.user32.IsWindowVisible(child(sentinel,40))) == (tab==53)
+                if silent and tab == 53:
+                    assert c.windll.user32.IsWindowVisible(child(sentinel,70))
+                    assert 'Preview only' in get_text(child(sentinel,10))
+                    message(child(sentinel,40),0xf5)
+                    time.sleep(.1)
+                    assert get_text(child(sentinel,40)) == 'Confirm start'
+                    color = c.create_unicode_buffer('FFEEDD')
+                    message(child(sentinel,71),12,0,c.addressof(color))
+                    time.sleep(.1)
+                    assert get_text(child(sentinel,40)) == 'Start fans'
+                    assert get_text(child(sentinel,12)) == '39A8FF', 'Fan color changed memory'
+                    message(child(sentinel,41),0xf5)
+                    time.sleep(.1)
+                    assert 'Orbit' in get_text(child(sentinel,41))
             print('Status-only hub, separate app windows, six Sentinel cards and isolated lighting passed.')
             # Exercise persistence, timer creation and removal far from a ring.
             field = c.create_unicode_buffer('86400')

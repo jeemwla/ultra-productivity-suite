@@ -331,7 +331,7 @@ select.in{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns=
   <header class="top">
     <div class="brand">
       <div class="logo" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M5 3 2 6M19 3l3 3"/></svg></div>
-      <div><h1>Code Red Alarm <small id="installed-version" style="font:500 12px system-ui;white-space:nowrap"></small></h1><p>Alarms and timers that ring on your speaker</p></div>
+      <div><h1>Code Red Alarm <small id="installed-version" style="font:500 12px system-ui;white-space:nowrap;color:var(--ink-2);font-variant-numeric:tabular-nums"></small></h1><p>Alarms and timers that ring on your speaker</p></div>
     </div>
     <div class="chips" role="status" aria-live="polite"><span data-theme-slot></span>
       <span class="chip" id="chip-engine"><span class="dot"></span>Connecting…</span>
@@ -378,11 +378,12 @@ select.in{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns=
             <div class="field">
               <label class="f" for="f-duration">Rings for</label>
               <select class="in" id="f-duration">
-                <option value="60">1 minute</option><option value="300">5 minutes</option>
-                <option value="600" selected>10 minutes</option><option value="900">15 minutes</option>
+                <option value="60" selected>1 minute</option><option value="300">5 minutes</option>
+                <option value="600">10 minutes</option><option value="900">15 minutes</option>
                 <option value="1800">30 minutes</option><option value="2700">45 minutes</option>
                 <option value="3600">1 hour</option>
               </select>
+              <div class="hint" id="f-rise" aria-live="polite"></div>
             </div>
           </div>
           <div class="field">
@@ -451,7 +452,7 @@ select.in{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns=
             </div>
           </div>
           <div class="switch-row">
-            <div><div class="t">Force full volume while ringing</div><div class="s">Unmutes and holds this speaker at 100%, then puts your volume back.</div></div>
+            <div><div class="t">Force full speaker volume while ringing</div><div class="s">Optional. Sets the Windows speaker to 100% and unmutes it until the alarm stops. The alarm itself still starts at 10%.</div></div>
             <label class="switch"><input type="checkbox" id="lock" aria-label="Force full volume while ringing" /><span></span></label>
           </div>
           <div class="switch-row" style="margin-top:14px">
@@ -490,8 +491,9 @@ select.in{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns=
               <label class="f" for="tm-ring">Rings for</label>
               <select class="in" id="tm-ring">
                 <option value="30">30 seconds</option><option value="60" selected>1 minute</option>
-                <option value="120">2 minutes</option><option value="300">5 minutes</option>
+                <option value="120">2 minutes</option><option value="300">5 minutes</option><option value="600">10 minutes</option>
               </select>
+              <div class="hint" id="tm-rise" aria-live="polite"></div>
             </div>
           </div>
           <div class="cr" id="tm-cr">
@@ -1456,6 +1458,7 @@ function setDuration(sec){
   const sel = $("f-duration");
   if (![...sel.options].some(o => +o.value === sec)) sel.add(new Option(`${Math.round(sec/60)} minutes`, sec));
   sel.value = String(sec);
+  describeRise('f-duration','f-rise');
 }
 function setSnooze(a){
   const sel = $("f-snooze"), v = a.snooze_limit && !a.code_red ? String(a.snooze_minutes || 9) : "0";
@@ -1600,8 +1603,25 @@ $("test-sound").onclick = async () => {
 $("browser-ring").checked = store.get("browserRing", false);
 $("browser-ring").onchange = () => { store.set("browserRing", $("browser-ring").checked); if (!$("browser-ring").checked) stopBrowserSiren(); };
 
+/* Nine steps from 10% to 100%, then hold for the last 40% of the ring. */
+function ringLevel(elapsed,total,preview=false){
+  return preview||total<10 ? 1 : Math.min(10,1+Math.floor(Math.max(0,elapsed)*15/total));
+}
+function describeRise(select,hint){
+  const seconds=Number($(select).value);
+  const span=s=>s%60===0?`${s/60} min`:`${Math.round(s*10)/10} sec`;
+  $(hint).textContent=`Starts gently at 10%. Urgent at ${span(seconds/3)}. Full volume after ${span(seconds*.6)}, for ${span(seconds*.4)}.`;
+}
+for(const [select,hint] of [['f-duration','f-rise'],['tm-ring','tm-rise']]){
+  const update=()=>describeRise(select,hint);
+  $(select).addEventListener('change',update);
+  $(select).form?.addEventListener('reset',()=>queueMicrotask(update));
+  update();
+}
+
 /* ---------- Browser siren (phone / other devices) ---------- */
 let ctx = null, sirenTimer = null;
+let browserLevel = 1, currentNote = null, noteIndex = 0;
 function unlockAudio(){
   if (!deliveryEnabled) return;
   try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === "suspended") ctx.resume(); } catch {}
@@ -1616,13 +1636,23 @@ function startBrowserSiren(force = false){
   const beep = () => {
     if (ctx.state !== "running") { $("unlock").classList.add("show"); return; }
     const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;
-    o.type = "square"; o.frequency.setValueAtTime(960, t); o.frequency.setValueAtTime(1440, t + 0.25);
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.48);
+    const level=browserLevel, gentle=level<=4, gain=.05*level;
+    o.type=level>=6?'square':'sine';
+    if(gentle)o.frequency.setValueAtTime(noteIndex++%2?659.25:523.25,t);
+    else {o.frequency.setValueAtTime(level===5?659.25:960,t);o.frequency.setValueAtTime(level===5?880:1440,t+.25);}
+    g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(gain,t+.018);
+    g.gain.linearRampToValueAtTime(gentle?gain*.25:gain,t+.45);
+    g.gain.linearRampToValueAtTime(0,t+.49);
+    currentNote=o;
     o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.5);
   };
   beep(); sirenTimer = setInterval(beep, 550);
 }
-function stopBrowserSiren(){ if (sirenTimer) { clearInterval(sirenTimer); sirenTimer = null; } }
+function stopBrowserSiren(){
+  if(sirenTimer){clearInterval(sirenTimer);sirenTimer=null;}
+  if(currentNote){try{currentNote.stop();}catch{}currentNote=null;}
+  noteIndex=0;
+}
 
 /* ---------- Ringing screen ---------- */
 let ringingId = null, needPhrase = false, ringAlarm = null, lastRemaining = 0;
@@ -1663,7 +1693,9 @@ function showRing(msg){
   const left = snoozeLeft(a);
   $("ring-snooze").hidden = !left;
   if (left) $("ring-snooze").textContent = `Snooze ${a.snooze_minutes || 9} min (${left} left)`;
-  $("ring-meta").textContent = test ? "This is a short preview." : "";
+  browserLevel=ringLevel(total-r,total,test);
+  const tone=browserLevel<=4?'Gentle chime':browserLevel===5?'Rising chime':'Urgent alarm';
+  $("ring-meta").textContent = test ? "Gentle sound preview · 10%" : `${tone} · ${browserLevel*10}%`;
   // If the speaker helper couldn't start, this window is the alarm: ring here even without the browser opt-in.
   const failed = msg.audio === "failed" && !test && deliveryEnabled;
   $("ring-warn").hidden = !failed;

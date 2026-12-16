@@ -4,6 +4,9 @@
 mod unsupported {
     pub struct Controller(());
     impl Controller {
+        pub fn ready_at(&self) -> Result<Option<std::time::Instant>, String> {
+            Ok(None)
+        }
         pub fn open() -> Result<Self, String> {
             Err("Unsupported: Windows x64 required".into())
         }
@@ -40,6 +43,13 @@ mod transport {
     }
 
     impl Controller {
+        /// Advisory only. Preparation can move this deadline; send still enforces it.
+        pub fn ready_at(&self) -> Result<Option<Instant>, String> {
+            NEXT.lock()
+                .map(|next| *next)
+                .map_err(|_| "Lighting lock poisoned".into())
+        }
+
         /// Call only on user request. Discovery does not issue feature reports.
         pub fn open() -> Result<Self, String> {
             let _lock = NEXT.lock().map_err(|_| "Lighting lock poisoned")?;

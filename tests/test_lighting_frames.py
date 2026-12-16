@@ -62,6 +62,21 @@ class TestFrames(unittest.TestCase):
         for r, payload in zip(reports, ['123abcabcdef','aabbcc','3a12bccdabef','3abc12']):
             self.assertEqual(r[5:], bytes.fromhex(payload).ljust(59, b'\0'))
 
+    def test_linked_headers_sample_the_whole_ring_in_one_transaction(self):
+        self.saved.update({'0': {'count': 4}, '1': {'count': 2}, '2': {'count': 3}})
+        rgb.apply_frame(self.device, -1, '000000303030606060909090', sync_rings=True)
+        _, full, half, thirds = self.reports()
+        self.assertEqual(len(self.handles), 1)
+        self.assertEqual(full[5:17], bytes.fromhex('000000303030606060909090'))
+        self.assertEqual(half[5:11], bytes.fromhex('000000606060'))
+        self.assertEqual(thirds[5:14], bytes.fromhex('000000404040808080'))
+
+    def test_ring_resampling_wraps_without_dimming(self):
+        self.assertEqual(rgb._ring_pixels(bytes.fromhex('000000ffffff'), 4),
+                         bytes.fromhex('000000808080ffffff808080'))
+        for count in (1, 2, 17, 256):
+            self.assertEqual(rgb._ring_pixels(b'abc' * 256, count), b'abc' * count)
+
     def test_max_single_and_default_count(self):
         self.saved['1'] = {'count':256}
         self.send(1, '123abc'*256)

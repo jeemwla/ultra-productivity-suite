@@ -18,16 +18,13 @@ pub fn run(host: App) -> Result<(), String> {
     if host != App::Suite {
         root.tool_icon(86, (nav_id(host) - NAV + 1) as usize, 22, 6);
         root.label(9, host.name(), [80, 10, 406, 42]);
-        root.label(
-            8,
-            if cfg!(feature = "silent-test") {
-                "SILENT TEST BUILD"
-            } else {
-                env!("CARGO_PKG_VERSION")
-            },
-            [549, 21, 150, 25],
-        );
     }
+    let build = if cfg!(feature = "silent-test") {
+        concat!("TEST v", env!("CARGO_PKG_VERSION"))
+    } else {
+        concat!("v", env!("CARGO_PKG_VERSION"))
+    };
+    root.label(8, build, [495, 21, 200, 25]);
     let mut page = Page::build(host, &root)?;
     unsafe {
         layout::arrange(root.h);
@@ -53,6 +50,7 @@ pub fn run(host: App) -> Result<(), String> {
             let id = match msg.message {
                 ACTION => msg.wParam as i32,
                 WM_TIMER if msg.wParam == 1 => TICK as i32,
+                WM_TIMER if msg.hwnd == root.h && msg.wParam == fans::TIMER => PREVIEW,
                 WINDOWS_CHANGED | IO_DONE | fans::FINISHED => msg.message as i32,
                 _ => {
                     if IsDialogMessageW(root.h, &msg) == 0 {

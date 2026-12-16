@@ -97,6 +97,7 @@ unsafe fn controls(h: HWND, width: i32, height: i32) {
         let hero = if height > 720 { 148 } else { 114 };
         set(9, 26, 22, w - 52, hero);
         set(4, 28, hero + 38, 460, 24);
+        set(8, right - 200, hero + 38, 200, 26);
         let y = hero + 74;
         let ch = ((height - y - 86) / 3).clamp(106, 155);
         for i in 0..3 {
@@ -106,7 +107,7 @@ unsafe fn controls(h: HWND, width: i32, height: i32) {
     } else {
         set(86, 26, 25, 44, 44);
         set(9, 82, 30, w - 302, 40);
-        set(8, right - 158, 40, 158, 26);
+        set(8, right - 200, 40, 200, 26);
         match app {
             App::Sentinel => {
                 let step = (w - 252) / 4;
@@ -127,20 +128,29 @@ unsafe fn controls(h: HWND, width: i32, height: i32) {
                     );
                 }
                 set(LIST, 26, 178, w - 52, height - 255);
-                let y = 180;
-                set(5, 26, y, w - 52, 28);
-                set(MODULES, 26, y + 36, w - 52, height - 475);
-                let y = height - 242;
+                let y = 288 + (height - 604).min(134);
+                set(PREVIEW, 26, 171, w - 52, y - 180);
+                let step = (w - 42) / 5;
+                for (i, id) in [FIRST, LAST, SPEED, LIGHT, FAN_COUNT]
+                    .into_iter()
+                    .enumerate()
+                {
+                    let x = 26 + i as i32 * step;
+                    set(FAN_LABEL + i as i32, x, y, step - 8, 23);
+                    set(id, x, y + 23, step - 10, 35);
+                }
+                set(PREV, 26, y + 68, 44, 38);
+                set(FAN_MODE, 78, y + 68, w - 511, 38);
+                set(REVERSE, right - 398, y + 68, 126, 38);
+                set(FAN, right - 260, y + 68, 150, 38);
+                set(FAN_STOP, right - 100, y + 68, 100, 38);
+                set(5, 26, y + 121, w - 52, 24);
+                set(MODULES, 26, y + 149, w - 52, height - 269 - y);
+                let y = height - 112;
                 set(PRIMARY, 26, y, 179, 40);
                 set(6, 219, y + 10, 76, 25);
                 set(INPUT, 295, y + 1, 115, 38);
                 set(SECONDARY, 423, y, right - 423, 40);
-                set(56, 26, y + 60, w - 52, 28);
-                set(FAN, 26, y + 96, 142, 39);
-                set(FAN_MODE, 180, y + 96, w - 515, 39);
-                set(55, right - 293, y + 106, 110, 28);
-                set(FAN_COUNT, right - 181, y + 96, 67, 39);
-                set(FAN_STOP, right - 102, y + 96, 102, 39);
                 set(STATUS, 26, height - 60, w - 52, 52);
             }
             App::Alarm => {

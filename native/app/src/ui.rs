@@ -41,6 +41,14 @@ const DAYS: i32 = 30;
 const FAN: i32 = 40;
 const FAN_MODE: i32 = 41;
 const FAN_STOP: i32 = 42;
+const PREVIEW: i32 = 70;
+const FIRST: i32 = 71;
+const LAST: i32 = 72;
+const SPEED: i32 = 73;
+const LIGHT: i32 = 74;
+const PREV: i32 = 75;
+const REVERSE: i32 = 76;
+const FAN_LABEL: i32 = 77;
 mod dashboard;
 mod fans;
 mod layout;
@@ -95,6 +103,12 @@ unsafe extern "system" fn procedure(h: HWND, m: u32, a: WPARAM, b: LPARAM) -> LR
         WM_GETMINMAXINFO if GetAncestor(h, GA_ROOT) == h => {
             layout::minimum(b);
             return 0;
+        }
+        WM_COMMAND
+            if (a >> 16) == EN_CHANGE as usize
+                && matches!((a & 0xffff) as i32, FIRST..=LIGHT | FAN_COUNT) =>
+        {
+            a & 0xffff
         }
         WM_COMMAND if (a >> 16) == BN_CLICKED as usize => {
             let id = (a & 0xffff) as i32;

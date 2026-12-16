@@ -30,7 +30,9 @@ Choose Set up sensors and approve the Windows permission prompt to add supported
 
 ## I want my regular taskbar buttons back
 
-Choose Show all in Ultra Dock. If the taskbar is crowded, open Settings from the notification area. Choose Organize to return to your groups.
+In 3.7.1, turn off **Native folder buttons** in Layout to keep separate Windows buttons alongside your folders. Seeing an app both in a folder and on the taskbar is expected. The folder is another way to reach the same window.
+
+To turn off the groups entirely, choose **Show all** in Ultra Dock. If the taskbar is crowded, open Settings from the notification area. Choose **Organize** to return to your groups.
 
 ## Settings changes seem ignored
 

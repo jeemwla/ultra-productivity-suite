@@ -73,7 +73,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;colo
 <body>
 <div class="wrap">
   <header>
-    <div><h1>Ultra Suite Insights <span class="badge" id="edition" hidden>Dev sandbox</span></h1><p>Installs, uninstalls, feedback and GitHub, live</p></div>
+    <div><h1>Ultra Suite Insights <small id="installed-version" style="font:500 12px system-ui;white-space:nowrap;color:var(--ink-2)"></small> <span class="badge" id="edition" hidden>Dev sandbox</span></h1><p>Installs, uninstalls, feedback and GitHub, live</p></div>
     <div class="right"><span data-theme-slot></span><span class="chip" id="live" role="status" aria-live="polite"><span class="dot wait"></span>Loading…</span>
       <a class="btn" id="export" href="/api/export.csv?range=month" download title="Download this period's events as a CSV file">Export CSV</a>
       <div class="seg" id="seg" role="group" aria-label="Period"><button type="button" data-r="day">Day</button><button type="button" data-r="week">Week</button><button type="button" data-r="month" aria-pressed="true">Month</button><button type="button" data-r="year">Year</button></div></div>

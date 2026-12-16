@@ -24,7 +24,7 @@ A sidebar (a compact bar on narrow windows) lists the pages, each with a one-lin
 | Sensors | Every sensor, organized by part |
 | Battery | Charge, health and power use (shown when a battery is found, or by choice) |
 | System | This PC, sensor source, alerts and updates |
-| Lighting | Set a steady color on [supported hardware](../pc_sentinel/README.md) |
+| Lighting | Preview fan effects or set a steady color on [supported hardware](../pc_sentinel/README.md) |
 | Settings / Extras | Choose pages and optional features for this PC ([details](SETTINGS.md)) |
 
 Readings a source can't provide are shown as unavailable, never as zero.

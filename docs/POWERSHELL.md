@@ -11,19 +11,19 @@
 
 **Already installed?** Stick with your current format. Do not mix standalone apps with the bundle. [Back up before switching](INSTALL.md#switching-formats) and wait until no alarm or timer is running or due in the next 30 minutes. The installers are unsigned, so Windows may show a SmartScreen warning.
 
-## Install menu for 3.7.0
+## Install menu for 3.7.1
 
 ```powershell
 & {
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'
-    $version = '3.7.0'
+    $version = '3.7.1'
     $repo = 'https://github.com/jeemwla/ultra-productivity-suite/releases/download'
     $hashes = @{
-        PCSentinel   = 'f7c9089082f823fc567a42ab927ef6f48985564407accd19bb69e4599ada2613'
-        CodeRedAlarm = 'ac424c309c31f0585915e1bc2032f791d77dccc59dc021c1b8c03320e55d1f96'
-        UltraDock    = '86f67266227cc130d0b95856d7d5e0a8739574a0490a1b80d0f55e7d74ce9e7d'
-        UltraSuite   = 'f225492e262f68d383aca28fabe9278d8d3985b233f84420da0df8a43cdc304d'
+        PCSentinel   = 'eed75d3e85fc7cf8d14cbb2e0a39131e7630785c093e95294ca1ec422ce60774'
+        CodeRedAlarm = '307f62e584fde8472e27f6ba30b9896733b5359fd41142a295ca8c0d0bed7d71'
+        UltraDock    = '05fc82bbd7568490a3284bebe131de9198c33d88b80e0beb6bdb6437f94c6342'
+        UltraSuite   = 'e3915923707a42363c0b6bea2ac51d2cafd14bb4a82c038106ea5256d8973837'
     }
     Write-Host '1  PC Sentinel      2  Code Red Alarm'
     Write-Host '3  Ultra Dock       4  Ultra Suite (all three)'
@@ -46,7 +46,7 @@
 }
 ```
 
-If you choose not to run setup, PowerShell prints the verified file's temporary location. Windows may clean it up later. If verification fails, do not open the file. Check the [release notes and hashes](https://github.com/jeemwla/ultra-productivity-suite/releases/tag/v3.7.0).
+If you choose not to run setup, PowerShell prints the verified file's temporary location. Windows may clean it up later. If verification fails, do not open the file. Check the [release notes and hashes](https://github.com/jeemwla/ultra-productivity-suite/releases/tag/v3.7.1).
 
 ## When you need administrator permission
 
