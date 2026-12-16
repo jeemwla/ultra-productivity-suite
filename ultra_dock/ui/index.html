@@ -196,7 +196,12 @@ function beginStripPointer(event){
   stripPointerDown = true;
   // A moving native taskbar must not take the release event away from this button.
   const target = event.target.closest?.("button") || event.currentTarget;
-  target.setPointerCapture(event.pointerId);
+  try { target.setPointerCapture(event.pointerId); } catch { /* Windows may already own capture */ }
+  // Auto-hide can pull the WebView away before pointerup. Open on the primary
+  // mouse press; leave touch, keyboard and assistive clicks on their normal path.
+  if (event.pointerType === 'mouse' && event.button === 0 && target.dataset?.cat === '__menu' && invoke) {
+    handleDockClick(event);
+  }
 }
 $("strip").addEventListener("pointerdown", beginStripPointer, true);
 function finishStripPointer(){
@@ -409,6 +414,7 @@ async function handleDockClick(e){
   const g = e.target.closest(".grp,.more"), w = e.target.closest(".win"), t = e.target.closest(".wt"), a = e.target.closest(".act");
   if (g) {
     if (g.dataset.cat === "__menu" && invoke) {
+      if (e.type === 'click' && e.pointerType === 'mouse' && e.detail > 0) return;
       if (menuOpening) return;
       menuOpening = true;
       closeAll();
