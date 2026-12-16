@@ -1944,7 +1944,6 @@ async fn show_dock_menu(app: AppHandle, window: WebviewWindow) -> Result<(), Str
         if let Ok(hwnd) = window.hwnd() {
             if unsafe { foreground_covers_taskbar_monitor(windows::Win32::Foundation::HWND(hwnd.0)) } { record_dock_event("suppressed-fullscreen"); return Ok(()); }
         }
-        if let Some(existing) = app.get_webview_window("dock-menu") { record_dock_event("reused"); existing.show()?; existing.set_focus()?; return Ok(()); }
         #[cfg(windows)]
         let bounds = {
             let hwnd = window.hwnd()?;
@@ -1959,14 +1958,26 @@ async fn show_dock_menu(app: AppHandle, window: WebviewWindow) -> Result<(), Str
                     let scale = f64::from(GetDpiForWindow(h).max(96)) / 96.0;
                     dock_surface::menu_rect((r.right,r.top),
                         (mi.rcWork.left,mi.rcWork.top,mi.rcWork.right,mi.rcWork.bottom),
-                        ((320.0*scale).round() as i32,(500.0*scale).round() as i32), (8.0*scale).round() as i32)
+                        ((380.0*scale).round() as i32,(620.0*scale).round() as i32), (3.0*scale).round() as i32)
                 } else {
                     return Err(std::io::Error::other("Dock menu anchor is unavailable").into());
                 }
             }
         };
+        // A second press can come from another monitor. Always use the current anchor.
+        if let Some(existing) = app.get_webview_window("dock-menu") {
+            record_dock_event("reused");
+            #[cfg(windows)] {
+                let (x,y,w,h) = bounds;
+                existing.set_size(tauri::PhysicalSize::new(w as u32,h as u32))?;
+                existing.set_position(tauri::PhysicalPosition::new(x,y))?;
+            }
+            existing.show()?;
+            existing.set_focus()?;
+            return Ok(());
+        }
         let popup = WebviewWindowBuilder::new(&app, "dock-menu", WebviewUrl::App("dock_menu.html".into()))
-            .title(format!("{} menu", app_label("dock"))).inner_size(320.0, 500.0)
+            .title(format!("{} menu", app_label("dock"))).inner_size(380.0, 620.0)
             .decorations(false).resizable(false).always_on_top(true).skip_taskbar(true)
             .transparent(true).visible(false).build()?;
         #[cfg(windows)]
@@ -1987,15 +1998,30 @@ async fn show_dock_menu(app: AppHandle, window: WebviewWindow) -> Result<(), Str
                 let window = closing.clone();
                 let pending = blur_pending.clone();
                 tauri::async_runtime::spawn_blocking(move || {
-                    std::thread::sleep(Duration::from_millis(80));
+                    // Explorer briefly takes focus during an auto-hide transition.
+                    std::thread::sleep(Duration::from_millis(240));
                     let app = window.app_handle().clone();
                     let reset = pending.clone();
                     if app.run_on_main_thread(move || {
                         pending.store(false,Ordering::Release);
                         #[cfg(windows)]
                         let foreground = unsafe {
-                            use windows::Win32::{Foundation::HWND,UI::WindowsAndMessaging::{GetForegroundWindow,GetAncestor,GA_ROOT}};
-                            window.hwnd().is_ok_and(|h| GetAncestor(GetForegroundWindow(),GA_ROOT) == HWND(h.0))
+                            use windows::Win32::{Foundation::{HWND,POINT,RECT},UI::WindowsAndMessaging::*};
+                            window.hwnd().is_ok_and(|h| {
+                                let root = GetAncestor(GetForegroundWindow(),GA_ROOT);
+                                if root == HWND(h.0) { return true; }
+                                let mut cursor = POINT::default();
+                                let mut rect = RECT::default();
+                                // Include the short path between the anchor and the panel.
+                                let over = GetCursorPos(&mut cursor).is_ok() && GetWindowRect(HWND(h.0), &mut rect).is_ok()
+                                    && cursor.x >= rect.left && cursor.x < rect.right && cursor.y >= rect.top
+                                    && cursor.y < rect.bottom.saturating_add(96);
+                                if over && (root.is_invalid() || foreground_is_shell_surface(root)
+                                    || native_taskbars().contains(&(root.0 as isize))) {
+                                    return window.set_focus().is_ok();
+                                }
+                                false
+                            })
                         };
                         #[cfg(not(windows))]
                         let foreground = window.is_focused().unwrap_or(false);
@@ -2194,7 +2220,7 @@ fn dock_settings_get() -> Value {
     let covered = false;
     let note = if STRIP_HIDDEN.load(Ordering::Relaxed) { Some("The Dock is off. Your taskbar shows every button as usual.") }
         else if !ORGANIZE.load(Ordering::Relaxed) { Some("Folders are off: every app keeps its normal taskbar button.") }
-        else if !covered { Some("Waiting for the Dock on each connected screen to finish loading.") }
+        else if !covered { Some("Windows keeps its buttons while a taskbar is hidden or unavailable. Open the four-square menu to see your folders.") }
         else if !HEALTHY.load(Ordering::Relaxed) { Some("The Dock is reconnecting. Native buttons stay available until every screen is ready.") }
         else { None };
     let individual_apps = individual_apps_now();
@@ -2937,6 +2963,18 @@ fn taskbar_surface_tracker(label: String, taskbar: isize, strip: isize) {
             }
             LAYOUT_CSS.store(available, Ordering::Relaxed);
             let (x,y,w,h)=(position.x,position.y,position.width as u32,position.height as u32);
+            // Explorer can retract an auto-hidden taskbar when the pointer enters
+            // our WebView. Hold ONLY the previous single waffle under the pointer.
+            // Coverage above still follows the real bar, so this never authorizes
+            // hiding apps. Drop the hold on leave, fullscreen or lease loss.
+            if !left && requested && !fullscreen && last.4 && !tb_visible {
+                let mut point = windows::Win32::Foundation::POINT::default();
+                if GetCursorPos(&mut point).is_ok() && dock_surface::hold_waffle(
+                    (last.0,last.1,last.2,last.3), (point.x,point.y), scale,
+                    (mi.rcMonitor.left,mi.rcMonitor.top,mi.rcMonitor.right,mi.rcMonitor.bottom)) {
+                    continue;
+                }
+            }
             let state=(x,y,w,h,show,shell_surface);
             let refresh=shell_refresh.update(shell_surface,shell_clock.elapsed().as_millis() as u64);
             let placed=!show || strip_placement_applied(hwnd,tb,&position);

@@ -27,6 +27,26 @@ pub fn switcher_requested(event_pending: bool, visible: bool, alt_down: bool, _w
     event_pending || visible || alt_down
 }
 
+/// Keep a single menu button under the pointer when Explorer retracts the bar.
+/// Never leave a wide, stale strip floating over a workspace or a different screen.
+pub fn hold_waffle((x,y,w,h):(i32,i32,u32,u32), (px,py):(i32,i32), scale:f64,
+                   (left,top,right,bottom):(i32,i32,i32,i32)) -> bool {
+    if w == 0 || h == 0 || w as f64 > 68.0*scale || h as f64 > 88.0*scale { return false; }
+    let end_x=x.saturating_add_unsigned(w);
+    let end_y=y.saturating_add_unsigned(h);
+    x>=left && y>=top && end_x<=right && end_y<=bottom && (x..end_x).contains(&px) && (y..end_y).contains(&py)
+}
+
+#[test]
+fn only_hold_the_single_waffle_on_its_own_screen() {
+    let bar=(-1440,-446,0,2114);
+    let waffle=(-400,2054,65,60);
+    assert!(hold_waffle(waffle,(-375,2108),1.25,bar));
+    assert!(!hold_waffle(waffle,(-335,2108),1.25,bar));
+    assert!(!hold_waffle(waffle,(-375,2108),1.25,(0,0,2560,1440)));
+    assert!(!hold_waffle((-400,2054,350,60),(-375,2108),1.25,bar));
+}
+
 /// Physical-pixel popup bounds on the button's monitor, including negative monitor origins.
 pub fn menu_rect(anchor: (i32,i32), work: (i32,i32,i32,i32), wanted: (i32,i32), gap: i32) -> (i32,i32,i32,i32) {
     let (left,top,right,bottom) = (i64::from(work.0),i64::from(work.1),i64::from(work.2),i64::from(work.3));

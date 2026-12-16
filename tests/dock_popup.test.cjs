@@ -35,6 +35,15 @@ test('compact popup preserves the saved count and steps without a long submenu',
   assert.deepEqual(f.calls.filter(c=>c[0]==='set_dock_cap').map(c=>c[1].cap),[6,7,null,5]);
   assert.doesNotMatch(html,/<select\b|<option\b/);
 });
+test('popup groups stay available even when the replacement strip has no windows',async()=>{
+  const f=await fixture();
+  const apps=[{name:'A',hwnd:23,exe:'a',category:'Work'}, {name:'B',hwnd:47,exe:'b',pinned:true},
+    {name:'C',hwnd:59,exe:'c',category:'Chat'}, {name:'D',hwnd:0,exe:'d'}];
+  const groups=f.context.menuGroups(apps,['Chat','Work'],true);
+  assert.deepEqual(Array.from(groups,g=>g[0]),['Chat','Work','On the taskbar']);
+  assert.deepEqual(Array.from(groups,g=>g[1][0].hwnd),[59,23,47]);
+  assert.equal(f.context.menuGroups(apps,[],false)[0][1].length,3);
+});
 test('pending count writes cannot race and failed writes restore the saved value',async()=>{
   const f=await fixture();let reject;
   f.setSave(()=>new Promise((_,r)=>reject=r));
@@ -66,6 +75,8 @@ test('rapid waffle clicks issue one open request and release the gate after comp
   await context.handleDockClick(event);
   assert.deepEqual(calls,['show_dock_menu']);
   finish();await first;
+  await context.handleDockClick({...event,type:'click',pointerType:'mouse',detail:1});
+  assert.equal(calls.length,1,'release after a mouse press must not reopen');
   const next=context.handleDockClick(event);
   assert.equal(calls.length,2);finish();await next;
 });
