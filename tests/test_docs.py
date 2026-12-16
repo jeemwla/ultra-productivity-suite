@@ -44,6 +44,14 @@ class Docs(unittest.TestCase):
                 resolved = os.path.normpath(os.path.join(os.path.dirname(path), file_part))
                 self.assertTrue(os.path.exists(resolved), f"{os.path.relpath(path, ROOT)} links to missing {target}")
 
+    def test_powershell_menu_tracks_published_downloads(self):
+        menu = text(os.path.join(ROOT, "docs", "POWERSHELL.md"))
+        version, = re.findall(r"\$version = '(\d+\.\d+\.\d+)'", menu)
+        readme = text(DOCS[0])
+        for app in [*APP_GUIDES, "UltraSuite"]:
+            self.assertIn(f"/{app}-Setup-{version}-x64.exe", readme)
+            self.assertRegex(menu, rf"(?m)^ +{app} += '[0-9a-f]{{64}}'$")
+
     def test_no_em_dashes(self):
         for path in DOCS:
             self.assertNotIn("—", text(path), os.path.relpath(path, ROOT))
