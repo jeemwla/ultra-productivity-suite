@@ -1,21 +1,16 @@
-# Settings / Extras
+# Customize PC Sentinel
 
-Open the gear beside Appearance in PC Sentinel's sidebar or compact navigation bar.
-Settings / Extras always remains available, even when pages are hidden.
+Open the gear beside Appearance to find Settings / Extras. Pick the pages you want in the sidebar and choose Save settings. Keep at least one page visible. The gear stays available so you can bring a page back later.
 
-- Select which pages appear, then choose Save settings. At least one page must remain visible.
-- Battery can follow automatic battery detection, always show, or stay hidden.
-- Only the personal owner installation offers router VPN and latency controls. The Dev preview uses the consumer interface and ignores saved router settings. Enabling the controls does not change the current VPN connection.
-- Reset draft to defaults only changes the form. Save settings applies it.
+| If you want to… | Choose this setting |
+| --- | --- |
+| Keep the sidebar short on a desktop | Let Battery appear automatically when a battery is detected, or hide it. You can also choose to always show it. |
+| Skip an empty fan page | Turn on Hide Cooling when no fans are reported. Some laptops manage fans without reporting speeds to Windows. |
+| Keep the power supply list current | Enable Refresh the PSU catalog every 2 weeks. This optional download updates the [offline catalog](PSU_CATALOG.md). |
+| Start over | Select Reset draft to defaults. Review the choices, then save to apply them. |
 
-These non-secret settings are saved in `%APPDATA%\UltraSuite\sentinel_preferences.json` and shared by Sentinel
-windows on that PC. Newer saved revisions take precedence over older HTTP or WebSocket responses. Unsaved form
-edits survive incoming telemetry. Failed saves keep the draft and the previous stored record.
+Hiding a page only changes navigation. It doesn't stop monitoring or a running speed test. If saving fails, your previous settings stay in effect and your changes remain on the form so you can try again.
 
-Hiding a page changes navigation. It does not stop hardware monitoring or an active speed test. The standalone monitor never starts the alarm service.
-Disabling router extras stops router status polling or configured router latency probes, as appropriate.
-The router VPN toggle endpoint rejects requests while its feature is disabled. These preferences are feature
-choices, not authentication or a substitute for the existing loopback Host/Origin protections.
+For a quieter display, open Appearance and choose Reduced or Off under motion. This changes the on-screen animations, not your actual fans.
 
-Neither a personal router address nor a password is written by this page. Router setup remains separate.
-The public installer does not bundle the owner's preferences. Appearance and motion remain per-browser settings.
+[PC Sentinel guide](../pc_sentinel/README.md) · [Screens and controls](SCREENS.md) · [Downloads](../README.md#download-for-windows-x64)

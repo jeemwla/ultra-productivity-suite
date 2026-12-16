@@ -6,10 +6,7 @@ Standalone apps open directly to their own windows. Standalone Dock opens its se
 
 ## Ultra Suite hub
 
-A left sidebar lists PC Sentinel, Code Red Alarm and Ultra Dock (and Insights in owner mode), each with a status dot,
-and shows the version at the bottom. The main area greets the user, explains that it shows every app with what it is
-doing now, and shows an update banner with an Update now button when a newer public release exists. One card per
-app shows a status pill (it starts as Checking) and a live summary, such as the next alarm or a key sensor reading.
+See your next alarm or check a sensor reading without opening each app. Choose PC Sentinel, Code Red Alarm or Ultra Dock in the sidebar to open it. Each card shows the app's status. The version is at the bottom of the sidebar. When a new version is available, choose Update now from the banner.
 
 ## PC Sentinel
 
@@ -57,6 +54,4 @@ The Dock settings window has four sections:
 - Always keep on the taskbar, and Advanced: open the settings file in Notepad, or reset categories, order and the
   keep list to the shipped defaults.
 
-## Ultra Suite Insights (maintainer only)
-
-See [INSIGHTS.md](INSIGHTS.md#the-dashboard-page).
+[Create a folder or change your layout](../ultra_dock/README.md#make-your-first-folder)
