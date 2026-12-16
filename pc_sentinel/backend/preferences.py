@@ -6,7 +6,7 @@ import threading
 import time
 from pathlib import Path
 
-PAGES = ("overview", "performance", "cooling", "power", "storage", "network", "speed", "sensors", "system", "battery")
+PAGES = ("overview", "performance", "cooling", "power", "storage", "network", "speed", "sensors", "system", "battery", "lighting")
 LOCK = threading.RLock()
 
 
@@ -115,17 +115,34 @@ def save(changes, *, _test_path=None):
     return {**value, "revision": str(revision), "storage_status": "ok"}
 
 
+def owner_tools():
+    # Dev previews a normal customer installation, even on the owner's PC.
+    return os.environ.get("ULTRASUITE_EDITION") == "Public" and os.environ.get("ULTRASUITE_OWNER") == "1"
+
+
+def effective(value=None):
+    raw = load() if value is None else value
+    owner = owner_tools()
+    return {**raw, "owner_tools": owner, "router_vpn": owner and raw["router_vpn"],
+            "router_ping": owner and raw["router_ping"]}
+
+
 def register(app):
     from fastapi import HTTPException
 
     @app.get("/api/preferences")
     def get_preferences():
-        return load()
+        return effective()
 
     @app.post("/api/preferences")
     def set_preferences(body: dict):
         try:
-            return save(body)
+            if not owner_tools():
+                for name in ("router_ping", "router_vpn"):
+                    if name in body and body[name] is not False:
+                        raise HTTPException(403, "Router tools are not available in this installation.")
+                    body.pop(name, None)  # preserve existing owner settings on disk
+            return effective(save(body))
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
         except OSError:

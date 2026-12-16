@@ -121,7 +121,7 @@ code{font-family:var(--font-mono);font-size:var(--t-1);color:var(--ink-2);word-b
 <main>
   <section class="hero" aria-labelledby="title">
     <img src="hubicons/dock.png" alt="" />
-    <div class="grow"><h1 id="title">Dock settings</h1><p id="note">Loading…</p></div>
+    <div class="grow"><h1 id="title">Dock settings</h1><small id="installed-version"></small><p id="note">Loading…</p></div>
     <span class="pill" id="pill">Checking</span>
     <button class="sw" role="switch" id="dock-on" aria-checked="false" aria-label="Ultra Dock on"></button>
   </section>
@@ -509,6 +509,7 @@ async function loadEdition(){
   if (!invoke) return;
   try {
     const e = await invoke("edition_info");
+    if (e.version) $("installed-version").textContent = `Installed v${e.version}`;
     if (!e || e.edition !== "Dev") return;
     document.querySelectorAll('img[src^="hubicons/"]').forEach(i => { i.src = i.getAttribute("src").replace("hubicons/", "hubicons/dev/"); });
     const name = (e.names && e.names.dock) || "Ultra Dock (Dev)";

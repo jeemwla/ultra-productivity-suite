@@ -93,7 +93,7 @@ def _helper_guide(helper, cpu_temp, links):
                 "text": ("Full sensors weren't set up because Windows permission wasn't given. " if declined else
                          "Windows doesn't report temperatures, fan speeds or power by itself. ")
                         + "PC Sentinel can set up its free sensor helper and the PawnIO driver; Windows asks for "
-                          "permission once. LibreHardwareMonitor also works if you prefer it.", **retry}
+                          "permission once. No separate monitoring app is needed.", **retry}
     return None
 
 

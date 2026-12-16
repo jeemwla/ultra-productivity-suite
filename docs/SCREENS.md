@@ -22,11 +22,12 @@ A sidebar (a compact bar on narrow windows) lists the pages, each with a one-lin
 | Cooling | Every fan, how fast it spins, and what drives it |
 | Power | System power, power plans and display refresh rates |
 | Storage | Drive health, wear and space |
-| Network | Latency, throughput and VPN |
+| Network | Connection quality, latency and speed tests |
 | Speed test | Ping, download and upload in about 25 seconds |
 | Sensors | Every sensor, organized by part |
 | Battery | Charge, health and power use (shown when a battery is found, or by choice) |
 | System | This PC, sensor source, alerts and updates |
+| Lighting | Set a steady color on a device or header |
 | Settings / Extras | Choose pages and optional features for this PC ([details](SETTINGS.md)) |
 
 Readings a source can't provide are shown as unavailable, never as zero.

@@ -2,30 +2,23 @@
 
 [![CI](https://github.com/jeemwla/ultra-productivity-suite/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jeemwla/ultra-productivity-suite/actions/workflows/ci.yml) [![CodeQL](https://github.com/jeemwla/ultra-productivity-suite/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/jeemwla/ultra-productivity-suite/actions/workflows/codeql.yml) [![Latest release](https://img.shields.io/github/v/release/jeemwla/ultra-productivity-suite?label=release)](https://github.com/jeemwla/ultra-productivity-suite/releases/latest) [![License: MIT](https://img.shields.io/github/license/jeemwla/ultra-productivity-suite)](LICENSE)
 
-Free Windows utilities for organizing open apps, monitoring your PC, and setting local alarms.
+## Pick the Windows app you need
 
-[Download the Windows installer, v2.2.16 (x64)](https://github.com/jeemwla/ultra-productivity-suite/releases/download/v2.2.16/UltraSuite-Setup-2.2.16-x64.exe) · [Latest release and notes](https://github.com/jeemwla/ultra-productivity-suite/releases/latest)
+| App | When it helps | First thing to try |
+|---|---|---|
+| [PC Sentinel](pc_sentinel/README.md) | Your PC suddenly feels slow. See which processes are busy, then compare CPU and GPU load with temperatures, memory and fan speeds. | Open Overview, then Cooling. Basic readings work without a driver. |
+| Code Red Alarm | You dismiss reminders without thinking or Windows sends them to the wrong speaker. Choose the output and, if you want, require a phrase or a short math problem to dismiss an alarm. | Test a one-minute alarm on the speaker you actually use. Keep the PC and alarm service running. |
+| Ultra Dock | You lose the window you need among dozens of open apps. Group related windows in taskbar folders and keep frequently used apps one click away. | Make one folder for a project. Leave your most-used apps ungrouped. |
 
-The latest public installer is v2.2.16. Source on main and the owner's local Dev edition can contain changes that have not been published. The app descriptions below cover the current source; they do not mean every feature is in that installer.
+## Downloads for Windows x64
 
-This is an early release. Dock recovery and multi-monitor visibility work is active. The [v2.2.16 release notes](https://github.com/jeemwla/ultra-productivity-suite/releases/tag/v2.2.16) state that multi-monitor setups keep native taskbar buttons visible. Dock grouping can be switched off from the Ultra Suite tray menu.
+[Get the published installer and release notes](https://github.com/jeemwla/ultra-productivity-suite/releases/latest). Check the tag before installing. Version 2.x is the all-in-one bundle.
 
-## The apps
+Version 3.0 is in testing. It adds three separate installers, so installing the alarm won't start a hardware monitor, and installing the monitor won't change your taskbar. Each app has its own Start menu entry. The combined installer remains available for existing users. Use either the bundle or individual installers on one PC, not both. Back up alarms and settings before switching.
 
-| App | What it does |
-|---|---|
-| Ultra Dock | Organizes running apps into taskbar folders, with per-app grouping settings and native buttons for pinned or kept apps. Includes the suite hub and links to the other app windows. |
-| PC Sentinel | Shows CPU, GPU, memory and process usage, available cooling and drive sensors, battery information, and network measurements. Includes Windows power/display tools and an offline PSU catalog. |
-| Code Red Alarm | Schedules local alarms with a chosen audio output, optional typed-phrase or arithmetic dismissal, and optional volume enforcement. Current source also includes saved countdown timers with pause, resume and reset. |
+### Getting started
 
-The apps have separate windows and Start menu entries. Their background services currently share a process. Further process isolation is tracked in the [development roadmap](ROADMAP.md).
-
-## Install and get started
-
-1. Download and run the x64 installer above.
-2. Open PC Sentinel, Code Red Alarm, or Ultra Dock from Start.
-3. For temperatures, fans and additional power sensors, use Sentinel's sensor setup or install the free [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor). Windows counters provide a smaller set of readings when it is absent.
-4. Open Sentinel's [Settings / Extras](docs/SETTINGS.md) to choose pages and optional router controls. Router extras are off by default.
+Only first-time setup asks how you found the app. Skip it or explicitly share the source with the developer. For temperatures and fan speeds, choose **Yes** when setup offers full hardware sensors, then approve the Windows permission prompt. PC Sentinel installs the read-only helper and sets up the PawnIO driver if needed. No separate LibreHardwareMonitor app is required. You can skip setup and choose **Set up sensors** in PC Sentinel later. Available readings depend on your hardware. Lighting supports the three ARGB headers and LED_C output on the Gigabyte B850M EAGLE WIFI6E ICE. The Skyloong GK68HE Pro must be in Direct mode. Corsair CMH modules are listed individually without color controls. No separate lighting service is required. The fan curve designer previews targets without changing fan speeds.
 
 Python, Rust and Docker are not end-user prerequisites for the bundled desktop installer. Windows' WebView2 runtime is needed for the windows; initial [runtime setup](https://v2.tauri.app/distribute/windows-installer/#webview2-installation-options) can require a download.
 

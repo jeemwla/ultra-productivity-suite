@@ -12,7 +12,8 @@ test('every page combination keeps Settings reachable and Battery obeys its expl
    const value=ctx.defaultPreferences();Object.keys(value.pages).filter(p=>p!=='battery').forEach((p,i)=>value.pages[p]=!!(bits&(1<<i)));value.pages.battery=battery;
    assert.equal(ctx.pageVisible('settings',value,hasBattery),true);
    assert.equal(Boolean(ctx.pageVisible('battery',value,hasBattery)),battery===null?hasBattery:battery);
-   assert.equal(Boolean(ctx.pageVisible('speed',value,hasBattery)),value.pages.speed);
+   assert.equal(Boolean(ctx.pageVisible('network',value,hasBattery)),value.pages.network);
+   assert.equal(Object.hasOwn(value.pages,'speed'),false);
  }
 });
 test('revision comparison rejects stale socket or GET responses without losing precision',()=>{

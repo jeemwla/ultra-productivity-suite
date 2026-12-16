@@ -433,6 +433,13 @@ class Retry(Env):
 
     def test_alarm_gate(self):
         quiet = ({"in_sec": None}, {"is_ringing": False})
+        with patch.dict(os.environ, {"ULTRASUITE_EDITION": "Public", "ULTRASUITE_APP": "sentinel"}):
+            self.assertIsNone(self.alarm({}))
+            self.assertIn("ringing", self.alarm({8081: ({"in_sec": None}, {"is_ringing": True})}))
+        with patch.dict(os.environ, {"ULTRASUITE_EDITION": "Dev", "ULTRASUITE_ALARM_PORT": "18081"}):
+            dev = {"in_sec": None, "edition": "Dev", "delivery_enabled": False}
+            self.assertIsNone(self.alarm({18081: (dev, {"is_ringing": False})}))
+            self.assertIsNotNone(self.alarm({18081: (dict(dev, in_sec=100), {"is_ringing": False})}))
         self.assertIsNone(self.alarm({8081: quiet}))
         self.assertIn("ringing", self.alarm({8081: ({"in_sec": None}, {"is_ringing": True})}))
         self.assertIn("30 minutes", self.alarm({8081: ({"in_sec": 600}, {"is_ringing": False})}))
@@ -443,6 +450,14 @@ class Retry(Env):
 
 
 class Packaging(unittest.TestCase):
+    def test_standalone_installer_offers_sensors_only_for_sentinel(self):
+        hooks = read("ultra_dock", "src-tauri", "installer-app.nsh")
+        post = hooks.split("!macro NSIS_HOOK_POSTINSTALL", 1)[1].split("!macroend", 1)[0]
+        self.assertIn('!if "${MAINBINARYNAME}" == "PC Sentinel"', post)
+        self.assertIn('ULTRA_SENSOR_SETUP "Public" "UltraSuiteSensorHelper"', post)
+        self.assertNotIn('UltraSuiteSensorHelperDev', post)
+        self.assertEqual(hooks.count('!insertmacro ULTRA_SENSOR_SETUP'), 1)
+
     def test_manifest_and_build_include_the_helper(self):
         manifest = json.loads(read("tools", "package_manifest.json"))["files"]
         self.assertIn("pc_sentinel/backend/sensor_helper.py", manifest)
