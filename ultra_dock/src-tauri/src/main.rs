@@ -1733,10 +1733,12 @@ fn post_event(kind: &str, reason: Option<String>, message: Option<String>) -> bo
     let explicit = kind == "feedback" || (kind == "uninstall" && reason.is_some());
     if !consented && !explicit { return false; }
     let body = json!({"type": kind, "version": env!("CARGO_PKG_VERSION"), "reason": reason, "message": message,
-                      "os": std::env::consts::OS, "id": anon_id()}).to_string().replace('\'', "''");
-    let ps = format!("try {{ Invoke-RestMethod -Method Post -TimeoutSec 8 -Uri '{}' -ContentType 'application/json' -Body '{}' | Out-Null }} catch {{ exit 1 }}", COLLECTOR, body);
+                      "os": std::env::consts::OS, "id": anon_id()}).to_string();
+    // Treat both the collector URL and the feedback JSON as data, never script text.
+    let ps = "try { Invoke-RestMethod -Method Post -TimeoutSec 8 -Uri $env:ULTRA_EVENT_URL -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($env:ULTRA_EVENT_BODY)) | Out-Null } catch { exit 1 }";
     let mut cmd = Command::new("powershell.exe");
-    cmd.args(["-NoProfile", "-NonInteractive", "-Command", &ps]);
+    cmd.env("ULTRA_EVENT_BODY",body).env("ULTRA_EVENT_URL",COLLECTOR);
+    cmd.args(["-NoProfile", "-NonInteractive", "-Command", ps]);
     #[cfg(windows)]
     no_window(&mut cmd);
     cmd.status().map(|s| s.success()).unwrap_or(false)
@@ -2553,15 +2555,10 @@ fn http_get(port: u16, path: &str) -> Option<String> {
 fn http_get_slow(port: u16, path: &str, secs: u64) -> Option<String> {
     let mut s = TcpStream::connect_timeout(&format!("127.0.0.1:{}", port).parse().ok()?, Duration::from_millis(500)).ok()?;
     s.set_read_timeout(Some(Duration::from_secs(secs))).ok()?;
-    write!(s, "GET {} HTTP/1.0
-Host: 127.0.0.1
-
-", path).ok()?;
+    write!(s, "GET {} HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n", path).ok()?;
     let mut buf = String::new();
     s.read_to_string(&mut buf).ok()?;
-    buf.split("
-
-").nth(1).map(|b| b.to_string())
+    launch::http_body(&buf).map(str::to_string)
 }
 
 /// The version to announce, if the core reports a newer release with an installer that was not announced yet.
@@ -2908,7 +2905,9 @@ fn taskbar_surface_tracker(label: String, taskbar: isize, strip: isize) {
                 && r.right-r.left>native_height;
             let fullscreen = foreground_covers_taskbar_monitor(tb);
             let shell_surface = foreground_is_shell_surface(GetForegroundWindow());
-            if !left && tb_visible && last_uia.elapsed() > Duration::from_millis(350) {
+            let tracking=dock_lease::held() && (!STRIP_HIDDEN.load(Ordering::Acquire) || RESTORATION_PENDING.load(Ordering::Acquire));
+            let stale=geom.measured_at.is_none_or(|at|uptime_millis().saturating_sub(at)>700);
+            if !left && tracking && tb_visible && last_uia.elapsed() > Duration::from_millis(if stale {110}else{350}) {
                 last_uia=Instant::now();
                 if let Some(u)=uia.as_ref() {
                     // A failed provider leaves the old timestamp to expire. It
@@ -2937,7 +2936,13 @@ fn taskbar_surface_tracker(label: String, taskbar: isize, strip: isize) {
             let held=dock_lease::held();
             let restoring=RESTORATION_PENDING.load(Ordering::Acquire);
             let requested=strip_display_requested(hidden,held,restoring);
-            let show=usable && dock_surface::strip_visible(tb_visible,fullscreen,position.fits,requested);
+            // A brief UIA delay during auto-hide must not blank an otherwise safe menu.
+            // This is display-only: all_taskbars_covered separately requires fresh
+            // timestamp, actual physical placement and acknowledged generation.
+            let last_menu = dock_surface::can_reuse_menu(!left && !paired && report.required && report.rendered.is_empty(),
+                report.width, (geom.left,geom.right), (r.left,r.right), geom.scale, scale,
+                geom.measured_at.map(|at|uptime_millis().saturating_sub(at)));
+            let show=(usable || last_menu) && dock_surface::strip_visible(tb_visible,fullscreen,position.fits,requested);
             if report.required && report.shown!=show {
                 if let Some(capture)=HEALTH_CAPTURE.get() {
                     capture.emit(json!({"kind":"surface_visibility","at_ms":uptime_millis(),"label":label,
@@ -3016,7 +3021,13 @@ unsafe fn foreground_covers_taskbar_monitor(tb: windows::Win32::Foundation::HWND
     let mut r = RECT::default();
     if GetWindowRect(fg, &mut r).is_err() { return false; }
     let m = mi.rcMonitor;
-    r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom
+    // On a monitor using auto-hide, a normal maximized browser can have
+    // an invisible resize border outside all four screen edges. Do not
+    // mistake that for an exclusive or borderless fullscreen surface.
+    let style=GetWindowLongW(fg,GWL_STYLE) as u32;
+    dock_surface::covers_monitor((r.left,r.top,r.right,r.bottom),
+        (m.left,m.top,m.right,m.bottom),IsZoomed(fg).as_bool(),
+        style & (WS_CAPTION.0 | WS_THICKFRAME.0) != 0)
 }
 #[cfg(windows)]
 unsafe fn foreground_is_shell_surface(hwnd: windows::Win32::Foundation::HWND) -> bool {

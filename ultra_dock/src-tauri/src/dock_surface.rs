@@ -195,6 +195,36 @@ pub fn taskbar_above(above: impl IntoIterator<Item = isize>, taskbar: isize) -> 
 }
 
 /// A persistent strip follows the native taskbar and yields to full-screen windows.
+pub fn can_reuse_menu(only_menu:bool,width:u32,previous:(i32,i32),current:(i32,i32),old_scale:f64,new_scale:f64,age:Option<u64>)->bool {
+    only_menu && (40..=68).contains(&width) && previous==current && (old_scale-new_scale).abs()<0.001 && age.is_some_and(|n|n<=5000)
+}
+#[test]
+fn reuse_is_only_for_a_matching_short_lived_menu() {
+    let can=|alone,width,right,age|can_reuse_menu(alone,width,(0,2560),(0,right),1.,1.,age);
+    assert!(can(true,52,2560,Some(2300)));
+    assert!(!can(false,52,2560,Some(2300)));
+    assert!(!can(true,138,2560,Some(2300)));
+    assert!(!can(true,52,1920,Some(2300)));
+    assert!(!can(true,52,2560,Some(5001)));
+    assert!(!can(true,52,2560,None));
+}
+
+pub fn covers_monitor(r:(i32,i32,i32,i32),m:(i32,i32,i32,i32),zoomed:bool,framed:bool)->bool {
+    let covers=r.0<=m.0 && r.1<=m.1 && r.2>=m.2 && r.3>=m.3;
+    covers && !(zoomed && (framed || (r.0<m.0 && r.1<m.1 && r.2>m.2 && r.3>m.3)))
+}
+
+#[test]
+fn maximized_browser_on_auto_hide_is_not_a_fullscreen_game(){
+    let m=(0,0,2560,1440);
+    for framed in [false,true] {assert!(!covers_monitor((-8,-8,2568,1448),m,true,framed));}
+    assert!(!covers_monitor(m,m,true,true));
+    assert!(covers_monitor(m,m,false,false));
+    assert!(covers_monitor(m,m,true,false));
+    assert!(!covers_monitor((0,0,1200,1000),m,false,false));
+    assert!(!covers_monitor((-1450,-456,10,2124),(-1440,-446,0,2114),true,true));
+}
+
 pub fn strip_visible(taskbar_visible: bool, fullscreen: bool, fits: bool, requested: bool) -> bool {
     taskbar_visible && !fullscreen && fits && requested
 }
