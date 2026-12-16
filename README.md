@@ -31,9 +31,9 @@ Run separate timers for a focus session, laundry and dinner. Give each one a nam
 
 ### Ultra Dock: Find the right window without closing the rest
 
-Keep your browser and File Explorer on the taskbar. Tuck your meeting apps into a Calls folder and your editing tools into another. If an app has several windows, pick the one you want by title.
+Group meeting apps in a Calls folder and editing tools in another. If an app has several windows, pick the one you want by title.
 
-Set rules to sort new apps automatically, drag apps into your own groups or use Show all to bring back the usual Windows buttons. [Organize your first folder](ultra_dock/README.md)
+Starting in 3.7.1, folders appear alongside regular taskbar buttons by default. Windows handles Alt+Tab and Task View. If you prefer fewer buttons, try **Native folder buttons** in Layout. [Organize your first folder](ultra_dock/README.md)
 
 ### All three in one place
 
@@ -51,6 +51,8 @@ If you send feedback, it includes your message, category, app and Windows versio
 
 ## Testing the next version
 
-The [native 4.0 alpha](native/README.md) has smaller Windows apps and optional OpenRGB memory lighting. It uses separate data and is missing some 3.7 features. Keep using 3.7 for important alarms and everyday work.
+[Download the 4.0 alpha.3 preview](https://github.com/jeemwla/ultra-productivity-suite/releases/tag/v4.0.0-alpha.3) to try the native Rust apps. The dashboard shows PC usage, alarms and timers, and Dock groups. Select a card to open its app. Lighting is inside PC Sentinel.
+
+Keep 3.7 for important alarms and taskbar folders. The preview uses separate data. Its Dock groups windows inside the app and its alarm requires an awake PC. [Read the preview guide](native/README.md) before installing.
 
 [Installation guide](docs/INSTALL.md) · [Screens and controls](docs/SCREENS.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Release notes](https://github.com/jeemwla/ultra-productivity-suite/releases/latest) · [Report a problem](https://github.com/jeemwla/ultra-productivity-suite/issues/new/choose) · [MIT license](LICENSE)

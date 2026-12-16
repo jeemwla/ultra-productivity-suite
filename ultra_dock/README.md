@@ -30,4 +30,4 @@ Starting in 3.7.1, Windows handles Alt+Tab and Task View directly. Dock folders 
 
 If you want a fresh start, open Advanced to restore the default categories, order and Keep list.
 
-The standalone app organizes your taskbar without running an alarm or hardware monitor. For updates, check [the latest downloads](https://github.com/jeemwla/ultra-productivity-suite/releases/latest). Want all three apps and an update notice in one hub? [Compare the suite](../README.md#all-three-in-one-place).
+The standalone app organizes your taskbar without running an alarm or hardware monitor. For updates, choose Ultra Dock in the [Windows downloads](../README.md#download-for-windows-x64). Want all three apps and an update notice in one hub? [Compare the suite](../README.md#all-three-in-one-place).

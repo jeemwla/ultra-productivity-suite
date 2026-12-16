@@ -91,7 +91,7 @@ From the repository root: `python -m unittest discover -s tests -p "test_*.py"` 
 - Tauri 2 (Rust): `src-tauri/src/main.rs`. Strip and uninstall survey UI: `ui/index.html`. Icons: `tools/make_icons.py` (Pillow).
 - Only the suite and the standalone Alarm and Sentinel builds start `core\ultrasuite-core.exe`. Dock alone ships without it.
 - Command line: `--open dock|sentinel|alarm|insights|hub`, `--background`, `--show-dock`, `--quit`, `--uninstall-survey`.
-- Organizer: `ITaskbarList::DeleteTab` / `AddTab`; pins read from the pinned-shortcut folder and the Taskband registry value; UI Automation to place the strip; checked recovery journals for tucked-away taskbar buttons in the edition profile. Nothing that touches another app's window runs on the main thread.
+- Organizer: UI Automation locates the strip. Pins come from the pinned-shortcut folder and the Taskband registry value. The default layout adds folders without removing taskbar buttons or intercepting keyboard shortcuts. Optional native combining uses window AppUserModelIDs. Recovery can still call `ITaskbarList::AddTab` for windows hidden by older versions.
 - Installer: NSIS via Tauri. The suite uses `installer-hooks.nsh`; standalone builds use `installer-app.nsh` with separate uninstall and startup entries.
 - Tests: `cargo test --release` in `src-tauri` (pin matching, watchdog rules).
 

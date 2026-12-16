@@ -37,6 +37,8 @@ Calibrate fans is a separate test. On supported hardware it briefly runs the sel
 
 Choose a solid color, adjust brightness or turn supported lights off directly in Lighting. You don't need OpenRGB or SignalRGB.
 
+In 3.7.1, open **Lighting > Fan lighting**, select one of 18 effects such as **Ripple**, then choose **Animate preview**. The preview runs on screen without changing your hardware. Check the device and LED count before applying an effect to a supported fan header. Lighting does not change fan speeds.
+
 | Hardware | What you can do |
 | --- | --- |
 | Gigabyte B850M EAGLE WIFI6E ICE | Set the three ARGB fan headers together, or change a strip connected to the separate LED_C header. Set the number of LEDs in each chain before applying a color. |
