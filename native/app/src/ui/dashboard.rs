@@ -3,9 +3,15 @@ use super::*;
 use std::collections::HashSet;
 use ultra_sentinel::Monitor;
 
+struct Snapshot {
+    monitor: Monitor,
+    readings: Vec<String>,
+    alarms: Vec<String>,
+    dock: String,
+}
 pub struct Hub {
     monitor: Monitor,
-    job: Option<Receiver<(Vec<String>, String)>>,
+    job: Option<Receiver<Snapshot>>,
     last: Option<Instant>,
 }
 fn dock_summary() -> String {
@@ -129,9 +135,21 @@ impl Hub {
             return launch(app);
         }
         if id == IO_DONE as i32 {
-            if let Some(reply) = self.job.take().and_then(|r| r.try_recv().ok()) {
-                w.set(102, &format!("Code Red Alarm\n{}", reply.0.join("\n")));
-                w.set(103, &format!("Ultra Dock\n{}", reply.1));
+            if let Some(snapshot) = self.job.take().and_then(|r| r.try_recv().ok()) {
+                self.monitor = snapshot.monitor;
+                let cards = tiles(&snapshot.readings);
+                w.set(
+                    101,
+                    &format!(
+                        "PC Sentinel\nCPU   {}\nMemory   {}\n{}",
+                        cards[0].1, cards[1].1, cards[1].2
+                    ),
+                );
+                w.set(
+                    102,
+                    &format!("Code Red Alarm\n{}", snapshot.alarms.join("\n")),
+                );
+                w.set(103, &format!("Ultra Dock\n{}", snapshot.dock));
             }
             return Ok(());
         }
@@ -142,15 +160,6 @@ impl Hub {
             w.timer(None);
             return Ok(());
         }
-        let readings = self.monitor.sample();
-        let cards = tiles(&readings);
-        w.set(
-            101,
-            &format!(
-                "PC Sentinel\nCPU   {}\nMemory   {}\n{}",
-                cards[0].1, cards[1].1, cards[1].2
-            ),
-        );
         if self.job.is_none()
             && self
                 .last
@@ -158,11 +167,17 @@ impl Hub {
         {
             let (tx, rx) = mpsc::channel();
             let target = w.h as isize;
+            let mut monitor = std::mem::take(&mut self.monitor);
             std::thread::Builder::new()
                 .name("Status snapshot".into())
                 .spawn(move || {
-                    let result = (crate::status::alarms(), dock_summary());
-                    if tx.send(result).is_ok() {
+                    let snapshot = Snapshot {
+                        readings: monitor.sample(),
+                        alarms: crate::status::alarms(),
+                        dock: dock_summary(),
+                        monitor,
+                    };
+                    if tx.send(snapshot).is_ok() {
                         unsafe {
                             PostMessageW(target as HWND, IO_DONE, 0, 0);
                         }
