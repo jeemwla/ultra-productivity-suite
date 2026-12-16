@@ -20,12 +20,19 @@ pub(super) enum Page {
     Dock(Box<Dock>),
 }
 pub(super) struct Dashboard {
+    fans: fans::Fans,
     monitor: Monitor,
     warmup: u8,
     devices: Vec<Device>,
     job: Option<Receiver<Job>>,
 }
 impl Page {
+    pub(super) fn pause_lighting(&mut self, w: &Window) {
+        if let Self::Sentinel(d) = self {
+            d.fans.stop();
+            w.set(FAN, "Start fans");
+        }
+    }
     pub(super) fn build(app: App, w: &Window) -> Result<Self> {
         let page = match app {
             App::Suite => {
@@ -49,15 +56,26 @@ impl Page {
                 w.label(4, "Monitoring pauses when hidden.", [190, 62, 300, 28]);
                 w.check(CHECK, "Gaming mode (10 s)", [493, 59, 205, 30]);
                 w.list(LIST, [22, 97, 676, 156]);
-                w.label(5,"RAM lighting    /    Optional: start a local OpenRGB SDK server in Direct mode.",[22,268,675,27]);
+                w.label(
+                    5,
+                    "Lighting   /   Native fan effects and optional RGB memory",
+                    [22, 268, 675, 27],
+                );
                 w.list(MODULES, [22, 300, 676, 76]);
                 w.button(PRIMARY, "Find RGB memory", [22, 389, 184, 38]);
                 w.label(6, "Hex color", [229, 398, 81, 25]);
                 w.edit(INPUT, "39A8FF", [312, 392, 115, 32]);
                 w.set(INPUT, "39A8FF");
                 w.button(SECONDARY, "Apply to selected module", [447, 389, 250, 38]);
-                w.label(STATUS,"No RGB connection until you choose Find. Only compatible DRAM controllers appear.",[22,443,675,60]);
+                w.button(FAN, "Start fans", [22, 389, 124, 38]);
+                w.button(FAN_MODE, "Ripple   ›", [22, 389, 124, 38]);
+                w.edit(FAN_COUNT, "LED count", [22, 389, 100, 36]);
+                w.set(FAN_COUNT, "48");
+                w.label(55, "LEDs / header", [22, 389, 110, 36]);
+                w.button(FAN_STOP, "Stop", [22, 389, 124, 38]);
+                w.label(STATUS,"Fans use native control on supported Gigabyte boards. Memory uses an optional OpenRGB connection.",[22,443,675,60]);
                 Self::Sentinel(Box::new(Dashboard {
+                    fans: Default::default(),
                     monitor: Monitor::new(),
                     warmup: 0,
                     devices: Vec::new(),
@@ -152,7 +170,7 @@ impl Page {
                     }
                     _ if id == TICK as i32 => {
                         w.timer(None);
-                        if w.minimized() {
+                        if w.minimized() || unsafe { IsWindowVisible(w.h) == 0 } {
                             return Ok(());
                         }
                     }
@@ -292,7 +310,10 @@ impl Page {
                         wait = Some(remaining.min(wait.unwrap_or(remaining)))
                     }
                 }
-                w.timer(wait);
+                if let Some(warning) = engine.persistence_warning() {
+                    w.status(warning);
+                }
+                w.timer(wait.map(|d| d.min(Duration::from_secs(60))));
                 Ok(())
             }
         }
@@ -300,9 +321,14 @@ impl Page {
 }
 impl Dashboard {
     fn handle(&mut self, w: &Window, id: i32) -> Result {
+        if matches!(id, FAN | FAN_MODE | FAN_STOP) || id == fans::FINISHED as i32 {
+            return self.fans.command(w, id);
+        }
         if id == TICK as i32 || id == CHECK || id == PROCESSES {
             if w.minimized() || unsafe { IsWindowVisible(w.h) == 0 } {
                 w.timer(None);
+                self.fans.stop();
+                w.set(FAN, "Start fans");
                 return Ok(());
             }
             {

@@ -6,12 +6,180 @@ use windows_sys::Win32::UI::{
     Input::KeyboardAndMouse::{TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT},
     Shell::{DefSubclassProc, SetWindowSubclass},
 };
-const CANVAS: u32 = 0xf4f6fb;
-const RAIL: u32 = 0x111b32;
-const INK: u32 = 0x182544;
-const MUTED: u32 = 0x536584;
-const ACCENT: u32 = 0x514fe4;
+const CANVAS: u32 = 0x101526;
+const RAIL: u32 = 0x090e1c;
+const PANEL: u32 = 0x19223a;
+const EDGE: u32 = 0x354461;
+const INK: u32 = 0xf0f3ff;
+const MUTED: u32 = 0xb0bfd9;
+const ACCENT: u32 = 0xabb4ff;
+const MINT: u32 = 0x57ead2;
+const CORAL: u32 = 0xff9688;
+const VIOLET: u32 = 0xc0acff;
+fn accent(app: App) -> u32 {
+    match app {
+        App::Suite => ACCENT,
+        App::Sentinel => MINT,
+        App::Alarm => CORAL,
+        App::Dock => VIOLET,
+    }
+}
+fn index(i: usize) -> u32 {
+    [ACCENT, MINT, CORAL, VIOLET][i.min(3)]
+}
+pub fn is_toggle(id: i32) -> bool {
+    matches!(id, PROCESSES | CHECK | MATH) || (DAYS..DAYS + 7).contains(&id)
+}
+const PROPERTY: &[u16] = &[85, 108, 116, 114, 97, 67, 104, 101, 99, 107, 0];
+pub unsafe fn checked(h: HWND) -> bool {
+    !GetPropW(h, PROPERTY.as_ptr()).is_null()
+}
+pub unsafe fn toggle(h: HWND) {
+    if checked(h) {
+        RemovePropW(h, PROPERTY.as_ptr());
+    } else {
+        SetPropW(h, PROPERTY.as_ptr(), 1usize as _);
+    }
+    effect(h);
+    InvalidateRect(h, null(), 0);
+}
+pub unsafe fn caption(h: HWND) {
+    use windows_sys::Win32::Graphics::Dwm::*;
+    let dark = u32::from(!CONTRAST.get());
+    let _ = DwmSetWindowAttribute(
+        h,
+        DWMWA_USE_IMMERSIVE_DARK_MODE as _,
+        (&dark as *const u32).cast(),
+        4,
+    );
+    if dark != 0 {
+        for (k, v) in [(35u32, RAIL), (34, EDGE), (36, INK)] {
+            let c = color(v);
+            let _ = DwmSetWindowAttribute(h, k, (&c as *const u32).cast(), 4);
+        }
+    }
+}
+pub unsafe fn field(h: HWND, edit: bool) {
+    if !edit {
+        SetWindowSubclass(h, Some(empty_list), 3, 0);
+    }
+    SetWindowTheme(h, w("DarkMode_Explorer").as_ptr(), null());
+    if edit {
+        SetWindowSubclass(h, Some(entry), 2, 0);
+        SetWindowPos(
+            h,
+            null_mut(),
+            0,
+            0,
+            0,
+            0,
+            SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+        );
+    }
+}
+unsafe extern "system" fn empty_list(
+    h: HWND,
+    m: u32,
+    a: WPARAM,
+    b: LPARAM,
+    _: usize,
+    _: usize,
+) -> LRESULT {
+    let result = DefSubclassProc(h, m, a, b);
+    if m == WM_PAINT && !CONTRAST.get() && SendMessageW(h, LB_GETCOUNT, 0, 0) == 0 {
+        let dc = GetDC(h);
+        if !dc.is_null() {
+            let mut r = RECT::default();
+            GetClientRect(h, &mut r);
+            let description = match (layout::kind(GetParent(h)), GetDlgCtrlID(h)) {
+                (App::Alarm, _) => "No reminders in this list",
+                (App::Sentinel, MODULES) => "No memory selected. Fan lighting works independently.",
+                (App::Dock, _) => "Open a window to see it here.",
+                _ => "Waiting for readings...",
+            };
+            text(dc, description, r, 15, 450, MUTED, DT_CENTER);
+            ReleaseDC(h, dc);
+        }
+    }
+    result
+}
+unsafe extern "system" fn entry(
+    h: HWND,
+    m: u32,
+    a: WPARAM,
+    b: LPARAM,
+    _: usize,
+    _: usize,
+) -> LRESULT {
+    if !CONTRAST.get() {
+        match m {
+            WM_NCCALCSIZE if b != 0 => {
+                let r = &mut *(b as *mut RECT);
+                let gap = ((r.bottom - r.top - px(21)) / 2).max(0);
+                InflateRect(r, -px(3), -gap);
+                return 0;
+            }
+            WM_NCPAINT => {
+                let dc = GetWindowDC(h);
+                if !dc.is_null() {
+                    let mut r = RECT::default();
+                    GetWindowRect(h, &mut r);
+                    let (x, y) = (r.left, r.top);
+                    OffsetRect(&mut r, -x, -y);
+                    let mut inner = RECT::default();
+                    GetClientRect(h, &mut inner);
+                    let mut pt = POINT::default();
+                    ClientToScreen(h, &mut pt);
+                    OffsetRect(&mut inner, pt.x - x, pt.y - y);
+                    ExcludeClipRect(dc, inner.left, inner.top, inner.right, inner.bottom);
+                    fill(dc, r, CANVAS);
+                    let focus = windows_sys::Win32::UI::Input::KeyboardAndMouse::GetFocus() == h;
+                    rounded(
+                        dc,
+                        r,
+                        8,
+                        PANEL,
+                        if focus {
+                            accent(layout::kind(GetParent(h)))
+                        } else {
+                            EDGE
+                        },
+                    );
+                    ReleaseDC(h, dc);
+                }
+                return 0;
+            }
+            WM_SETFOCUS | WM_KILLFOCUS => {
+                let result = DefSubclassProc(h, m, a, b);
+                RedrawWindow(h, null(), null_mut(), RDW_FRAME | RDW_INVALIDATE);
+                return result;
+            }
+            _ => (),
+        }
+    }
+    DefSubclassProc(h, m, a, b)
+}
+
 const TIMER: usize = 9321;
+#[test]
+fn dark_text_contrast() {
+    fn luminance(c: u32) -> f64 {
+        let channel = |shift: u32| {
+            let v = f64::from((c >> shift) & 255) / 255.;
+            if v < 0.04045 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
+    }
+    for fg in [INK, MUTED, ACCENT, MINT, CORAL, VIOLET] {
+        for bg in [CANVAS, RAIL, PANEL] {
+            assert!((luminance(fg) + 0.05) / (luminance(bg) + 0.05) >= 4.5);
+        }
+    }
+}
 thread_local! {
     static DPI:Cell<i32>=const{Cell::new(96)};
     static HUB:Cell<bool>=const{Cell::new(false)};
@@ -53,22 +221,27 @@ fn blend(a: u32, b: u32, t: u32) -> u32 {
     out
 }
 unsafe fn text(dc: HDC, s: &str, mut r: RECT, size: i32, weight: i32, c: u32, align: u32) {
-    let font = CreateFontW(
-        -px(size),
-        0,
-        0,
-        0,
-        weight,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        5,
-        0,
-        w("Segoe UI").as_ptr(),
-    );
+    thread_local! {static CACHE:std::cell::RefCell<std::collections::HashMap<(i32,i32),HFONT>>=std::cell::RefCell::new(std::collections::HashMap::new());}
+    let font = CACHE.with_borrow_mut(|fonts| {
+        *fonts.entry((px(size), weight)).or_insert_with(|| {
+            CreateFontW(
+                -px(size),
+                0,
+                0,
+                0,
+                weight,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                5,
+                0,
+                w("Segoe UI").as_ptr(),
+            )
+        })
+    });
     let old = SelectObject(dc, font);
     SetBkMode(dc, TRANSPARENT as i32);
     SetTextColor(dc, color(c));
@@ -80,7 +253,6 @@ unsafe fn text(dc: HDC, s: &str, mut r: RECT, size: i32, weight: i32, c: u32, al
         DT_NOPREFIX | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | align,
     );
     SelectObject(dc, old);
-    DeleteObject(font);
 }
 fn bounds(x: i32, y: i32, r: i32, b: i32) -> RECT {
     RECT {
@@ -133,62 +305,77 @@ unsafe fn backdrop(h: HWND, dc: HDC) {
     if !rail {
         return;
     }
-    icon(dc, 1, 19, 25, 42);
-    text(
-        dc,
-        "Ultra Suite",
-        bounds(70, 24, 201, 66),
-        21,
-        650,
-        0xffffff,
-        DT_LEFT,
-    );
+    let compact = layout::logical(r.right) < 940;
+    icon(dc, 1, if compact { 13 } else { 20 }, 25, 42);
+    if compact {
+        return;
+    }
+    text(dc, "Ultra Suite", bounds(70, 24, 201, 66), 21, 650, INK, 0);
     text(
         dc,
         "WORKSPACE",
-        bounds(25, 86, 195, 112),
+        bounds(24, 85, 194, 109),
         12,
         600,
-        0x9caed0,
-        DT_LEFT,
+        0x92a6c9,
+        0,
     );
-    fill(dc, bounds(20, 512, 184, 513), 0x2e405f);
-    rounded(dc, bounds(23, 539, 32, 548), 5, 0x51e5bc, 0x51e5bc);
+    let y = layout::logical(r.bottom) - 100;
+    fill(dc, bounds(20, y, 184, y + 1), EDGE);
+    rounded(dc, bounds(23, y + 27, 32, y + 36), 5, MINT, MINT);
     text(
         dc,
-        "Local session",
-        bounds(43, 527, 195, 560),
+        "Running locally",
+        bounds(42, y + 15, 199, y + 47),
         14,
         600,
-        0xdbe6ff,
-        DT_LEFT,
+        INK,
+        0,
     );
     text(
         dc,
         env!("CARGO_PKG_VERSION"),
-        bounds(23, 563, 195, 591),
+        bounds(23, y + 48, 196, y + 75),
         13,
         400,
-        0xa6b6d5,
-        DT_LEFT,
+        MUTED,
+        0,
     );
 }
 unsafe fn banner(dc: HDC, r: RECT, progress: f64) {
     let clip = CreateRoundRectRgn(0, 0, r.right + 1, r.bottom + 1, px(32), px(32));
     SelectClipRgn(dc, clip);
     DeleteObject(clip);
-    for x in 0..r.right {
-        let c = blend(0x222356, 0x524be6, (x * 100 / r.right) as u32);
-        fill(
-            dc,
-            RECT {
-                left: x,
-                right: x + 1,
-                ..r
-            },
-            c,
-        );
-    }
+    let vertices = [
+        TRIVERTEX {
+            x: 0,
+            y: 0,
+            Red: 0x1b00,
+            Green: 0x2500,
+            Blue: 0x5000,
+            Alpha: 0xffff,
+        },
+        TRIVERTEX {
+            x: r.right,
+            y: r.bottom,
+            Red: 0x4500,
+            Green: 0x3900,
+            Blue: 0xb300,
+            Alpha: 0xffff,
+        },
+    ];
+    let span = GRADIENT_RECT {
+        UpperLeft: 0,
+        LowerRight: 1,
+    };
+    GradientFill(
+        dc,
+        vertices.as_ptr(),
+        2,
+        (&span as *const GRADIENT_RECT).cast(),
+        1,
+        GRADIENT_FILL_RECT_H,
+    );
     let pen = SelectObject(dc, GetStockObject(DC_PEN));
     for j in 0..42 {
         let f = j as f64 / 41.;
@@ -196,22 +383,22 @@ unsafe fn banner(dc: HDC, r: RECT, progress: f64) {
         let mut pts = [POINT::default(); 121];
         for (i, p) in pts.iter_mut().enumerate() {
             let u = i as f64 / 120.;
-            p.x = px(353) + (u * f64::from(px(336))) as i32;
+            p.x = px(354) + (u * f64::from(r.right - px(350))) as i32;
             let intro = (1.0 - progress).powi(3);
             p.y = ((132.0 - 75. * u
                 + 52. * (u * 6.3 - 0.5 + 1.7 * f + intro * 1.2).sin()
                 + (f - 0.5) * 90.
                 + 90. * (1. - u).powi(8))
-                * f64::from(DPI.get())
-                / 96.) as i32;
+                * f64::from(r.bottom)
+                / 138.) as i32;
         }
         Polyline(dc, pts.as_ptr(), pts.len() as i32);
     }
     SelectObject(dc, pen);
     text(
         dc,
-        "Overview",
-        bounds(26, 16, 340, 66),
+        "Your workspace",
+        bounds(26, 18, 353, 68),
         32,
         650,
         0xffffff,
@@ -219,7 +406,7 @@ unsafe fn banner(dc: HDC, r: RECT, progress: f64) {
     );
     text(
         dc,
-        "Choose a tool to get started.",
+        "What would you like to do?",
         bounds(28, 66, 364, 94),
         17,
         450,
@@ -228,7 +415,7 @@ unsafe fn banner(dc: HDC, r: RECT, progress: f64) {
     );
     text(
         dc,
-        "Your work stays open as you switch tabs.",
+        "Use Ctrl + 1 to 4 to switch tabs.",
         bounds(28, 92, 370, 120),
         14,
         400,
@@ -244,37 +431,74 @@ unsafe fn draw(d: &DRAWITEMSTRUCT) {
     if d.CtlType == ODT_LISTBOX {
         let dc = d.hDC;
         let chosen = d.itemState & ODS_SELECTED != 0;
-        fill(
-            dc,
-            r,
-            if chosen {
-                0xdddfff
-            } else if d.itemID.is_multiple_of(2) {
-                0xffffff
+        let app = layout::kind(GetParent(h));
+        let ac = accent(app);
+        let high = CONTRAST.get();
+        let dark = if chosen {
+            blend(PANEL, ac, 19)
+        } else if d.itemID.is_multiple_of(2) {
+            PANEL
+        } else {
+            0x161f34
+        };
+        let bg = if high {
+            color(GetSysColor(if chosen {
+                COLOR_HIGHLIGHT
             } else {
-                0xf0f3f9
-            },
-        );
+                COLOR_WINDOW
+            }))
+        } else {
+            dark
+        };
+        let ink = if high {
+            color(GetSysColor(if chosen {
+                COLOR_HIGHLIGHTTEXT
+            } else {
+                COLOR_WINDOWTEXT
+            }))
+        } else {
+            INK
+        };
+        fill(dc, r, bg);
         if d.itemID != u32::MAX {
             let len = SendMessageW(h, LB_GETTEXTLEN, d.itemID as _, 0);
             if (0..=4096).contains(&len) {
                 let mut buf = vec![0u16; len as usize + 1];
                 SendMessageW(h, LB_GETTEXT, d.itemID as _, buf.as_mut_ptr() as _);
                 let label = String::from_utf16_lossy(&buf[..len as usize]);
-                r.left += px(12);
-                SetBkMode(dc, TRANSPARENT as i32);
-                SetTextColor(dc, color(if chosen { 0x302db2 } else { INK }));
-                DrawTextW(
-                    dc,
-                    w(&label).as_ptr(),
-                    -1,
-                    &mut r,
-                    DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX,
-                );
+                if chosen {
+                    fill(dc, RECT { right: px(4), ..r }, ac);
+                }
+                r.left += px(15);
+                r.right -= px(12);
+                let pair = match app {
+                    App::Dock => label.split_once("    /    "),
+                    App::Sentinel if id == LIST => label.split_once(": "),
+                    _ => None,
+                };
+                if let Some((key, value)) = pair {
+                    let end = r.left + ((r.right - r.left) / 3).clamp(px(144), px(285));
+                    text(
+                        dc,
+                        key,
+                        RECT {
+                            right: end - px(12),
+                            ..r
+                        },
+                        14,
+                        600,
+                        if high { ink } else { ac },
+                        0,
+                    );
+                    text(dc, value, RECT { left: end, ..r }, 15, 450, ink, 0);
+                } else {
+                    text(dc, &label, r, 15, 450, ink, 0);
+                }
             }
         }
         if focused {
-            DrawFocusRect(dc, &r);
+            SetDCBrushColor(dc, color(ACCENT));
+            FrameRect(dc, &r, GetStockObject(DC_BRUSH) as _);
         }
         return;
     }
@@ -320,88 +544,152 @@ unsafe fn draw(d: &DRAWITEMSTRUCT) {
             GetWindowLongPtrW(h, GWLP_USERDATA).clamp(0, 100) as f64 / 100.,
         );
     } else if nav {
+        let ac = index((id - NAV) as usize);
         let bg = if pressed {
-            0x3830bb
+            blend(RAIL, ac, 38)
         } else if selected {
-            ACCENT
+            blend(RAIL, ac, 22)
         } else {
             blend(RAIL, 0x263654, hover)
         };
-        rounded(dc, r, 10, bg, bg);
-        icon(dc, (id - 99) as usize, 13, 11, 24);
-        text(
-            dc,
-            &title,
-            bounds(46, 0, 178, 46),
-            15,
-            if selected { 650 } else { 500 },
-            if selected { 0xffffff } else { 0xcfdcf4 },
-            0,
-        );
-    } else if (101..=103).contains(&id) {
-        let i = (id - 101) as usize;
-        let detail = [
-            "View live hardware readings, top processes and memory lighting.",
-            "Set alarms, start timers and review missed reminders.",
-            "Organize open windows by app and switch between groups.",
-        ][i];
-        let tint = [0xe7f9f9, 0xffeef1, 0xf0ecff][i];
-        let accent = [0x007f88, 0xc3294d, 0x5944d6][i];
-        let pct = if pressed { 100 } else { hover };
         rounded(
             dc,
             r,
-            14,
-            blend(0xffffff, tint, pct),
-            blend(0xdde4f0, accent, pct),
+            10,
+            bg,
+            if selected { blend(RAIL, ac, 44) } else { bg },
         );
-        rounded(dc, bounds(17, 16, 75, 74), 14, tint, tint);
-        icon(dc, i + 2, 24, 23, 44);
-        text(dc, &title, bounds(94, 12, 573, 46), 20, 600, INK, 0);
-        text(dc, detail, bounds(94, 44, 610, 76), 15, 400, MUTED, 0);
-        let x = 612 + (pct / 22) as i32;
-        rounded(dc, bounds(x, 28, x + 34, 62), 16, tint, tint);
+        icon(dc, (id - 99) as usize, 12, 11, 24);
+        if r.right > px(100) {
+            text(
+                dc,
+                &title,
+                bounds(46, 0, 181, 46),
+                15,
+                if selected { 650 } else { 500 },
+                if selected { ac } else { 0xcfdcf4 },
+                0,
+            );
+        }
+    } else if (101..=103).contains(&id) {
+        let i = (id - 101) as usize;
+        let ac = index(i + 1);
+        let pct = if pressed { 100 } else { hover };
+        let tint = blend(PANEL, ac, 16);
+        rounded(
+            dc,
+            r,
+            16,
+            blend(blend(PANEL, ac, 4), tint, pct),
+            blend(blend(PANEL, ac, 24), ac, pct),
+        );
+        let width = layout::logical(r.right);
+        let high = layout::logical(r.bottom);
+        let grid = width < 460;
+        let y = if grid { 18 } else { (high - 56) / 2 };
+        let x = if grid { 19 } else { 94 };
+        rounded(dc, bounds(17, y, 73, y + 56), 14, tint, tint);
+        icon(dc, i + 2, 23, y + 6, 44);
+        let top = if grid { 85 } else { high / 2 - 34 };
+        text(
+            dc,
+            &title,
+            bounds(x, top, width - 51, top + 34),
+            20,
+            650,
+            INK,
+            0,
+        );
+        let detail = [
+            "View hardware, processes and lighting.",
+            "Schedule reminders and timers.",
+            "Group windows and switch apps.",
+        ][i];
+        let mut body = bounds(x, top + 37, width - 20, high - 8);
+        if grid {
+            let f = SendMessageW(h, WM_GETFONT, 0, 0);
+            let previous = SelectObject(dc, f as _);
+            SetTextColor(dc, color(MUTED));
+            DrawTextW(
+                dc,
+                w(detail).as_ptr(),
+                -1,
+                &mut body,
+                DT_WORDBREAK | DT_NOPREFIX,
+            );
+            SelectObject(dc, previous);
+        } else {
+            text(
+                dc,
+                detail,
+                bounds(x, top + 35, width - 70, top + 64),
+                15,
+                400,
+                MUTED,
+                0,
+            );
+        }
+        let x = width - 58 + (pct / 22) as i32;
+        let y = if grid { 28 } else { (high - 34) / 2 };
+        rounded(dc, bounds(x, y, x + 34, y + 34), 16, tint, tint);
         text(
             dc,
             "→",
-            bounds(x, 25, x + 34, 61),
+            bounds(x, y - 2, x + 34, y + 32),
             21,
             600,
-            accent,
+            ac,
             DT_CENTER,
         );
     } else {
-        let primary = id == PRIMARY || id == THIRD && GetDlgCtrlID(GetParent(h)) == 202;
+        let app = layout::kind(GetParent(h));
+        let ac = accent(app);
+        let primary = id == PRIMARY || id == THIRD && app == App::Alarm && !disabled;
+        let on = is_toggle(id) && checked(h);
         let bg = if disabled {
-            0xe6ebf4
+            0x1b2335
         } else if pressed {
-            0x3f36bc
+            blend(PANEL, ac, 42)
         } else if primary {
-            blend(ACCENT, 0x3931c2, hover)
+            blend(ac, INK, hover / 3)
         } else {
-            blend(0xffffff, 0xe3e7ff, hover)
+            blend(
+                if on { blend(PANEL, ac, 19) } else { PANEL },
+                blend(PANEL, ac, 32),
+                hover,
+            )
         };
         let fg = if disabled {
-            0x7785a1
-        } else if primary || pressed {
-            0xffffff
+            0x94a0b9
+        } else if primary && !pressed {
+            RAIL
+        } else if on {
+            ac
         } else if id == FIFTH {
-            0xb32140
+            CORAL
         } else {
             INK
         };
         rounded(
             dc,
             r,
-            8,
+            9,
             bg,
-            if primary || disabled { bg } else { 0xcdd6e8 },
+            if on {
+                ac
+            } else if primary || disabled {
+                bg
+            } else {
+                blend(EDGE, ac, hover)
+            },
         );
-        text(dc, &title, r, 14, 600, fg, DT_CENTER);
+        let name = if on { format!("✓  {title}") } else { title };
+        text(dc, &name, r, 14, 600, fg, DT_CENTER);
     }
     if focused {
         InflateRect(&mut r, -4, -4);
-        DrawFocusRect(dc, &r);
+        SetDCBrushColor(dc, color(ACCENT));
+        FrameRect(dc, &r, GetStockObject(DC_BRUSH) as _);
     }
     BitBlt(
         d.hDC,
@@ -507,6 +795,9 @@ unsafe extern "system" fn button(
             return 0;
         }
         WM_NCDESTROY => {
+            if checked(h) {
+                RemovePropW(h, PROPERTY.as_ptr());
+            }
             if HOT.get() == h {
                 HOT.set(null_mut());
             }
@@ -549,7 +840,7 @@ pub unsafe fn handle(h: HWND, m: u32, a: WPARAM, b: LPARAM) -> Option<LRESULT> {
             let dc = a as HDC;
             let id = GetDlgCtrlID(b as HWND);
             let bg = if m == WM_CTLCOLOREDIT || m == WM_CTLCOLORLISTBOX {
-                0xffffff
+                PANEL
             } else {
                 CANVAS
             };
@@ -559,8 +850,8 @@ pub unsafe fn handle(h: HWND, m: u32, a: WPARAM, b: LPARAM) -> Option<LRESULT> {
                 dc,
                 color(if id == STATUS || id == 8 {
                     MUTED
-                } else if id == 4 && GetDlgCtrlID(h) == 200 {
-                    ACCENT
+                } else if id == 9 || id == 5 || (id == 4 && GetDlgCtrlID(h) == 200) {
+                    accent(layout::kind(h))
                 } else {
                     INK
                 }),

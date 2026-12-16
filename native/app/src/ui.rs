@@ -16,8 +16,8 @@ use windows_sys::Win32::{
 const ACTION: u32 = WM_APP + 1;
 const WINDOWS_CHANGED: u32 = WM_APP + 2;
 const IO_DONE: u32 = WM_APP + 3;
-const TICK: u32 = 1;
-const EXIT: u32 = 2;
+const TICK: u32 = 501;
+const EXIT: u32 = 502;
 const STATUS: i32 = 10;
 const LIST: i32 = 11;
 const INPUT: i32 = 12;
@@ -38,6 +38,12 @@ const HISTORY: i32 = 26;
 const ACK: i32 = 27;
 const PROCESSES: i32 = 28;
 const DAYS: i32 = 30;
+const FAN: i32 = 40;
+const FAN_MODE: i32 = 41;
+const FAN_STOP: i32 = 42;
+mod fans;
+mod layout;
+const FAN_COUNT: i32 = 43;
 mod style;
 fn w(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
@@ -62,7 +68,17 @@ unsafe extern "system" fn procedure(h: HWND, m: u32, a: WPARAM, b: LPARAM) -> LR
         return result;
     }
     let id = match m {
-        ACTION | IO_DONE | WINDOWS_CHANGED => {
+        WM_TIMER if a == 1 => {
+            // OS move/size and confirmation loops can consume a due timer.
+            // Preserve its deadline action for the outer, state-owning loop.
+            DEFERRED.with_borrow_mut(|q| {
+                if !q.contains(&(h, TICK as i32)) {
+                    q.push((h, TICK as i32));
+                }
+            });
+            return 0;
+        }
+        ACTION | IO_DONE | WINDOWS_CHANGED | fans::FINISHED => {
             let action = if m == ACTION { a as i32 } else { m as i32 };
             DEFERRED.with_borrow_mut(|queue| {
                 if !queue.contains(&(h, action)) {
@@ -71,13 +87,31 @@ unsafe extern "system" fn procedure(h: HWND, m: u32, a: WPARAM, b: LPARAM) -> LR
             });
             return 0;
         }
-        WM_COMMAND if (a >> 16) == BN_CLICKED as usize => a & 0xffff,
+        WM_GETMINMAXINFO if GetAncestor(h, GA_ROOT) == h => {
+            layout::minimum(b);
+            return 0;
+        }
+        WM_COMMAND if (a >> 16) == BN_CLICKED as usize => {
+            let id = (a & 0xffff) as i32;
+            if style::is_toggle(id) {
+                style::toggle(GetDlgItem(h, id));
+            }
+            id as usize
+        }
         WM_COMMAND if (a >> 16) == LBN_DBLCLK as usize && (a & 0xffff) == LIST as usize => {
             LIST as usize
         }
-        WM_SIZE | WM_TIMECHANGE | WM_POWERBROADCAST if GetAncestor(h, GA_ROOT) == h => {
+        WM_SIZE if GetAncestor(h, GA_ROOT) == h => {
+            let minimized = a == SIZE_MINIMIZED as usize;
+            if !minimized {
+                layout::arrange(h);
+            }
+            if !layout::state_changed(minimized) {
+                return 0;
+            }
             TICK as usize
         }
+        WM_TIMECHANGE | WM_POWERBROADCAST if GetAncestor(h, GA_ROOT) == h => TICK as usize,
         WM_CLOSE => EXIT as usize,
         WM_DESTROY if GetAncestor(h, GA_ROOT) == h => {
             PostQuitMessage(0);
@@ -147,12 +181,8 @@ impl Window {
             if RegisterClassW(&cls) == 0 {
                 return Err("Cannot register the app window".into());
             }
-            let height = match app {
-                App::Suite => shell::HEIGHT,
-                App::Alarm => 562,
-                _ => 514,
-            };
-            let style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN;
+            let height = shell::HEIGHT;
+            let style = WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN;
             let mut frame = RECT::default();
             AdjustWindowRect(&mut frame, style, 0);
             let mut point = POINT::default();
@@ -181,8 +211,9 @@ impl Window {
                 height,
             );
             style::configure(dpi, app);
-            let cx = content_width * dpi / 96 + border;
-            let cy = height * dpi / 96 + title;
+            layout::configure(app, dpi, border, title);
+            let cx = ((content_width + 130) * dpi / 96 + border).min(width);
+            let cy = ((height + 76) * dpi / 96 + title).min(depth);
             let font = |size: i32, weight| {
                 CreateFontW(
                     -size * dpi / 96,
@@ -223,6 +254,7 @@ impl Window {
             if h.is_null() {
                 return Err("Windows could not open the app".into());
             }
+            style::caption(h);
             Ok(Self {
                 h,
                 root: h,
@@ -259,7 +291,7 @@ impl Window {
             if self.h != self.root && GetDlgCtrlID(self.h) != 200 {
                 y += self.px(24);
             }
-            let edge = if class == "EDIT" { WS_EX_CLIENTEDGE } else { 0 };
+            let edge = 0;
             let owner = class == "BUTTON" && style == 0;
             let style = if owner {
                 BS_OWNERDRAW as u32
@@ -292,6 +324,9 @@ impl Window {
             if owner {
                 style::watch(h);
             }
+            if class == "EDIT" || class == "LISTBOX" {
+                style::field(h, class == "EDIT");
+            }
             if class == "EDIT" {
                 SendMessageW(h, EM_SETMARGINS, 3, (self.px(8) * 65537) as _);
             }
@@ -304,10 +339,10 @@ impl Window {
         self.control(id, "BUTTON", s, 0, r)
     }
     fn check(&self, id: i32, s: &str, r: [i32; 4]) {
-        self.control(id, "BUTTON", s, BS_AUTOCHECKBOX as u32, r)
+        self.button(id, s, r)
     }
     fn checked(&self, id: i32) -> bool {
-        unsafe { SendMessageW(self.child(id), BM_GETCHECK, 0, 0) == 1 }
+        unsafe { style::checked(self.child(id)) }
     }
     fn edit(&self, id: i32, hint: &str, r: [i32; 4]) {
         self.control(id, "EDIT", "", ES_AUTOHSCROLL as u32, r);
@@ -334,7 +369,7 @@ impl Window {
             id,
             "LISTBOX",
             "",
-            WS_VSCROLL | WS_HSCROLL | (LBS_NOTIFY | LBS_NOINTEGRALHEIGHT) as u32,
+            WS_VSCROLL | (LBS_NOTIFY | LBS_NOINTEGRALHEIGHT) as u32,
             r,
         );
         unsafe {

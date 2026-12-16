@@ -115,6 +115,9 @@ impl Shell {
         }
         let page = Page::build(app, &view)?;
         self.tools.push(Tool { app, page, view });
+        unsafe {
+            layout::arrange(self.root.h);
+        }
         Ok(())
     }
     fn select(&mut self, app: App) {
@@ -131,10 +134,11 @@ impl Shell {
         unsafe {
             style::select(self.root.h, nav_id(app));
             SetFocus(self.root.child(nav_id(app)));
-            for t in &self.tools {
+            for t in &mut self.tools {
                 if t.app != app {
                     if t.app == App::Sentinel {
                         t.view.timer(None);
+                        t.page.pause_lighting(&t.view);
                     }
                     ShowWindow(t.view.h, SW_HIDE);
                 }
@@ -163,6 +167,9 @@ impl Shell {
         }
         if self.unified && alert {
             self.select(App::Alarm);
+            unsafe {
+                SetFocus(GetDlgItem(self.root.child(202), RESPONSE));
+            }
         }
     }
     fn can_close(&mut self) -> bool {
@@ -218,9 +225,19 @@ pub fn run(host: App, initial: App, isolated: bool) -> Result<(), String> {
                 _ => {}
             }
             let action = match msg.message {
+                WM_KEYDOWN
+                    if shell.unified
+                        && (0x31..=0x34).contains(&msg.wParam)
+                        && windows_sys::Win32::UI::Input::KeyboardAndMouse::GetKeyState(0x12)
+                            >= 0
+                        && windows_sys::Win32::UI::Input::KeyboardAndMouse::GetKeyState(0x11)
+                            < 0 =>
+                {
+                    NAV + (msg.wParam - 0x31) as i32
+                }
                 ACTION => msg.wParam as i32,
                 WM_TIMER if msg.wParam == 1 => TICK as i32,
-                WINDOWS_CHANGED | IO_DONE => msg.message as i32,
+                WINDOWS_CHANGED | IO_DONE | fans::FINISHED => msg.message as i32,
                 _ => {
                     if IsDialogMessageW(root.h, &msg) == 0 {
                         TranslateMessage(&msg);

@@ -12,6 +12,7 @@ use std::{
 };
 
 const FILE: &str = "ultra-alarm-v4.json";
+const SAVE_RETRY: Duration = Duration::from_secs(5);
 const GRACE: Duration = Duration::from_secs(30 * 60);
 const HISTORY_LIMIT: usize = 100;
 const DAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -103,6 +104,7 @@ struct Store {
 pub struct Engine {
     dir: PathBuf,
     store: Store,
+    persistence_warning: Option<String>,
     zone: TimeZone,
     clock: Box<dyn Fn() -> Timestamp + Send + Sync>,
     _lock: File,
@@ -156,6 +158,7 @@ impl Engine {
         let mut engine = Self {
             dir,
             store,
+            persistence_warning: None,
             zone,
             clock,
             _lock: lock,
@@ -174,12 +177,31 @@ impl Engine {
     }
 
     fn save(&mut self, store: Store) -> Result<(), String> {
+        self.persist(&store)?;
+        self.store = store;
+        self.persistence_warning = None;
+        Ok(())
+    }
+
+    fn persist(&self, store: &Store) -> Result<(), String> {
         let mut temp = tempfile::NamedTempFile::new_in(&self.dir).map_err(err)?;
-        serde_json::to_writer(&mut temp, &store).map_err(err)?;
+        serde_json::to_writer(&mut temp, store).map_err(err)?;
         temp.as_file().sync_all().map_err(err)?;
         temp.persist(self.dir.join(FILE)).map_err(err)?;
-        self.store = store;
         Ok(())
+    }
+
+    // Playback transitions take effect even on failure. Retry the latest live
+    // store, never a queued snapshot that could undo a dismissal or snooze.
+    fn flush_live(&mut self) {
+        self.persistence_warning = self.persist(&self.store).err().map(|e| {
+            format!("Alarm changes are not saved yet. Retrying: {e}")
+        });
+    }
+
+    /// Changes are in memory only until a tick or another write succeeds.
+    pub fn persistence_warning(&self) -> Option<&str> {
+        self.persistence_warning.as_deref()
     }
 
     fn push(
@@ -296,6 +318,9 @@ impl Engine {
             e.paused.is_none() && e.due <= now && (!e.ringing || restarting && stale(e))
         };
         if !self.store.entries.iter().any(pending) {
+            if self.persistence_warning.is_some() {
+                self.flush_live();
+            }
             return Ok(());
         }
         let mut store = self.store.clone();
@@ -330,7 +355,9 @@ impl Engine {
         store
             .history
             .drain(..store.history.len().saturating_sub(HISTORY_LIMIT));
-        self.save(store)
+        self.store = store;
+        self.flush_live();
+        Ok(())
     }
 
     /// Up to 100 missed deadlines, newest first. Never includes challenge text.
@@ -374,9 +401,9 @@ impl Engine {
             .entries
             .iter()
             .filter(|e| !e.ringing && e.paused.is_none())
-            .map(|e| e.due)
+            .map(|e| Duration::try_from(e.due.duration_since(now)).unwrap_or_default())
+            .chain(self.persistence_warning.as_ref().map(|_| SAVE_RETRY))
             .min()
-            .map(|due| Duration::try_from(due.duration_since(now)).unwrap_or_default())
     }
 
     fn active(&self) -> Option<usize> {
@@ -415,7 +442,9 @@ impl Engine {
             .map_err(err)?;
         e.ringing = false;
         e.snoozed = true;
-        self.commit(entries)
+        self.store.entries = entries;
+        self.flush_live();
+        Ok(())
     }
 
     pub fn dismiss(&mut self, input: &str) -> Result<(), String> {
@@ -439,7 +468,9 @@ impl Engine {
         } else {
             entries.remove(i);
         }
-        self.commit(entries)
+        self.store.entries = entries;
+        self.flush_live();
+        Ok(())
     }
 
     /// Zero-based index into `rows`. Dismiss ringing entries first.
