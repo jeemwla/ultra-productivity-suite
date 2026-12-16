@@ -34,10 +34,11 @@ Readings a source can't provide are shown as unavailable, never as zero.
 The header reads "Alarms and timers that ring on your speaker", with connection and speaker status chips and an
 Alarm / Timer switch.
 
-The Alarm tab has a New alarm form (name, time, how long it rings, repeat days or a single date, Wake-up math off,
-easy or hard, and Code Red with a phrase to type exactly, paste blocked), a Sound card (which speaker plays alarms,
-a Test button, optional forced full volume and optional ringing in the browser) and the list of saved alarms. When
-the speaker helper isn't responding, the Sound card says so and how to restart it.
+Use **New alarm** to choose a time, date or repeat days. Wake-up math and the Code Red phrase challenge are optional. You must type the phrase exactly. Pasting is blocked.
+
+**Rings for** controls how long the sound lasts after an alarm or timer goes off. The hint shows when the chime becomes urgent and how long it stays at full strength. The ringing screen shows the current sound level. [See the timing examples](../code_red_alarm/README.md#gradual-wake-in-372).
+
+The **Sound** card lets you select a speaker, play a gentle test sound or enable browser audio. The optional volume lock changes Windows speaker volume separately from the alarm's own progression. If the speaker helper stops responding, the card explains how to restart it.
 
 The Timer tab has a New timer form (up to 24 hours, a name, how long it rings and optional Code Red) and the list of
 running and paused timers with pause, resume and reset.
@@ -46,8 +47,7 @@ running and paused timers with pause, resume and reset.
 
 The Dock settings window has four sections:
 
-- Layout: grouping on or off, and how many apps keep their own button before the rest go into folders (minus and plus
-  buttons around Automatic). Folders hold up to 6 apps and never just one.
+- Layout: choose how many apps to keep out of groups. Folders sit alongside Windows buttons by default. Turn on **Native folder buttons** to let Windows combine buttons for grouped apps. Folders hold up to six apps. A single app appears directly.
 - Open apps: each running app with its folder, or a normal taskbar button. Apps pinned in Windows stay as they are.
   Edit turns the list into a grid for making folders.
 - Categories: folder order and the words that sort apps into them; unmatched apps go to Other.

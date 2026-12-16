@@ -2,7 +2,7 @@
 
 Keep your most-used apps one click away, even on a busy afternoon. Ultra Dock groups open apps into folders on the Windows taskbar so you can find the right window without closing the others.
 
-[Download Ultra Dock 3.7.1 for Windows x64](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.1/UltraDock-Setup-3.7.1-x64.exe) · [Installation help](../docs/INSTALL.md) · [Compare all apps](../README.md#download-for-windows-x64)
+[Download Ultra Dock 3.7.2 for Windows x64](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.2/UltraDock-Setup-3.7.2-x64.exe) · [Installation help](../docs/INSTALL.md) · [Compare all apps](../README.md#download-for-windows-x64)
 
 ## Make your first folder
 
@@ -26,7 +26,7 @@ Use Move out to separate an app again. If you change your mind about the whole l
 
 Ultra Dock uses the available space on each taskbar. If there isn't room for a usable group, the regular Windows buttons stay available. The groups hide for full-screen apps and follow taskbar auto-hide. You can still reach Settings from the notification area.
 
-Starting in 3.7.1, Windows handles Alt+Tab and Task View directly. Dock folders sit alongside your normal taskbar buttons. To combine multiple apps on the taskbar instead, turn on Native folder buttons in Layout. Windows controls whether those buttons combine. Apps on your Keep list and pinned apps stay separate.
+Windows handles Alt+Tab and Task View directly. Dock folders sit alongside your normal taskbar buttons. To combine multiple apps on the taskbar instead, turn on Native folder buttons in Layout. Windows controls whether those buttons combine. Apps on your Keep list and pinned apps stay separate.
 
 If you want a fresh start, open Advanced to restore the default categories, order and Keep list.
 

@@ -26,7 +26,7 @@ body:
     attributes:
       label: Alarm app or bundle and version
       description: Copy the name and version from Windows Settings > Apps > Installed apps.
-      placeholder: "Code Red Alarm 3.7.1 or Ultra Suite 3.7.1"
+      placeholder: "Code Red Alarm 3.7.2 or Ultra Suite 3.7.2"
     validations:
       required: true
   - type: dropdown
