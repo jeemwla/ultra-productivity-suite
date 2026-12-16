@@ -4,6 +4,8 @@
 
 ## Choose an installer
 
+The easiest option is to [download an EXE](../README.md#download-for-windows-x64) and open it. Prefer a command? The [PowerShell menu](POWERSHELL.md) downloads your choice and checks the file before starting setup.
+
 - **Just one app:** On the [standalone release page](https://github.com/jeemwla/ultra-productivity-suite/releases/tag/apps-v3.7.0), choose `PCSentinel`, `CodeRedAlarm` or `UltraDock` under **Assets**. The apps have separate Start menu entries and uninstallers. Running multiple individual apps together still needs testing.
 - **All three with a hub:** Use the [3.7.0 bundle](https://github.com/jeemwla/ultra-productivity-suite/releases/latest). GitHub marks the bundle **Latest** so older updaters never mistake an individual app for the whole suite.
 

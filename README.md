@@ -1,12 +1,14 @@
 # Ultra Productivity Suite
 
-Three Windows utilities for monitoring your PC, setting alarms and organizing the taskbar. **Install just one app** or get all three in the Ultra Suite bundle.
+Monitor your PC, set alarms or organize your taskbar. **Download one Windows app** or get all three in Ultra Suite.
 
 [Install or switch](docs/INSTALL.md) · [Screens and controls](docs/SCREENS.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Release notes](https://github.com/jeemwla/ultra-productivity-suite/releases) · [Report a problem](https://github.com/jeemwla/ultra-productivity-suite/issues/new/choose)
 
 ## Download for Windows x64
 
-| App | What it does | Windows installer |
+Choose an `.exe` below, or use the **[PowerShell install menu](docs/POWERSHELL.md)**. Choose **4** in the menu to install everything with one setup wizard.
+
+| App | What it does | Download (.exe) |
 | --- | --- | --- |
 | <img src="core/static/icons/sentinel.png" width="32" alt=""> **[PC Sentinel](pc_sentinel/README.md)** | Compare CPU and GPU load, temperatures, fan speeds and network performance. | [Download PC Sentinel 3.7.0](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.0/PCSentinel-Setup-3.7.0-x64.exe) |
 | <img src="core/static/icons/alarm.png" width="32" alt=""> **[Code Red Alarm](code_red_alarm/README.md)** | Schedule alarms and timers on your chosen speaker. Add a phrase or math problem to dismiss an alarm. | [Download Code Red Alarm 3.7.0](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.0/CodeRedAlarm-Setup-3.7.0-x64.exe) |
@@ -51,6 +53,8 @@ Optional device integrations remain available for configured setups. Router-spec
 
 | Document | Covers |
 |---|---|
+| [Install on Windows](docs/INSTALL.md) | Choose an installer, verify the file or switch formats |
+| [PowerShell install menu](docs/POWERSHELL.md) | Download one app or the full suite, with a built-in checksum check |
 | [docs/SCREENS.md](docs/SCREENS.md) | What each app's main screens show, in text |
 | [docs/SETTINGS.md](docs/SETTINGS.md) | PC Sentinel's Settings / Extras page |
 | [docs/PSU_CATALOG.md](docs/PSU_CATALOG.md) | The offline PSU catalog, its source and limits |
