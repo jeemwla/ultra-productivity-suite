@@ -1,40 +1,27 @@
-# Ultra Suite
+# Ultra Productivity Suite
 
-[![CI](https://github.com/jeemwla/ultra-productivity-suite/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jeemwla/ultra-productivity-suite/actions/workflows/ci.yml) [![CodeQL](https://github.com/jeemwla/ultra-productivity-suite/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/jeemwla/ultra-productivity-suite/actions/workflows/codeql.yml) [![Latest release](https://img.shields.io/github/v/release/jeemwla/ultra-productivity-suite?label=release)](https://github.com/jeemwla/ultra-productivity-suite/releases/latest) [![License: MIT](https://img.shields.io/github/license/jeemwla/ultra-productivity-suite)](LICENSE)
+Three Windows utilities for monitoring your PC, setting alarms and organizing the taskbar. **Install just one app** or get all three in the Ultra Suite bundle.
 
-## Pick the Windows app you need
+[Install or switch](docs/INSTALL.md) · [Screens and controls](docs/SCREENS.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Release notes](https://github.com/jeemwla/ultra-productivity-suite/releases) · [Report a problem](https://github.com/jeemwla/ultra-productivity-suite/issues/new/choose)
 
-| App | When it helps | First thing to try |
-|---|---|---|
-| [PC Sentinel](pc_sentinel/README.md) | Your PC suddenly feels slow. See which processes are busy, then compare CPU and GPU load with temperatures, memory and fan speeds. | Open Overview, then Cooling. Basic readings work without a driver. |
-| Code Red Alarm | You dismiss reminders without thinking or Windows sends them to the wrong speaker. Choose the output and, if you want, require a phrase or a short math problem to dismiss an alarm. | Test a one-minute alarm on the speaker you actually use. Keep the PC and alarm service running. |
-| Ultra Dock | You lose the window you need among dozens of open apps. Group related windows in taskbar folders and keep frequently used apps one click away. | Make one folder for a project. Leave your most-used apps ungrouped. |
+## Download for Windows x64
 
-## Downloads for Windows x64
+| App | What it does | Windows installer |
+| --- | --- | --- |
+| <img src="core/static/icons/sentinel.png" width="32" alt=""> **[PC Sentinel](pc_sentinel/README.md)** | Compare CPU and GPU load, temperatures, fan speeds and network performance. | [Download PC Sentinel 3.7.0](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.0/PCSentinel-Setup-3.7.0-x64.exe) |
+| <img src="core/static/icons/alarm.png" width="32" alt=""> **[Code Red Alarm](code_red_alarm/README.md)** | Schedule alarms and timers on your chosen speaker. Add a phrase or math problem to dismiss an alarm. | [Download Code Red Alarm 3.7.0](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.0/CodeRedAlarm-Setup-3.7.0-x64.exe) |
+| <img src="core/static/icons/dock.png" width="32" alt=""> **[Ultra Dock](ultra_dock/README.md)** | Group open windows into taskbar folders and keep your favorite apps separate. | [Download Ultra Dock 3.7.0](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.0/UltraDock-Setup-3.7.0-x64.exe) |
+| <img src="ultra_dock/src-tauri/icons/32x32.png" width="32" alt=""> **Ultra Suite** | All three apps and a hub in a single installation. | [Download Ultra Suite 3.7.0](https://github.com/jeemwla/ultra-productivity-suite/releases/download/v3.7.0/UltraSuite-Setup-3.7.0-x64.exe) |
 
-[Get the published installer and release notes](https://github.com/jeemwla/ultra-productivity-suite/releases/latest). Check the tag before installing. Version 2.x is the all-in-one bundle.
+> [!IMPORTANT]
+> Choose one format per PC. If Ultra Suite is already installed, keep it or [back up before switching](docs/INSTALL.md#switching-formats). The installers are unsigned. Check the SHA-256 and known limitations for your download: [individual apps](https://github.com/jeemwla/ultra-productivity-suite/releases/tag/apps-v3.7.0) or [full bundle (Latest)](https://github.com/jeemwla/ultra-productivity-suite/releases/latest).
 
-Version 3.0 is in testing. It adds three separate installers, so installing the alarm won't start a hardware monitor, and installing the monitor won't change your taskbar. Each app has its own Start menu entry. The combined installer remains available for existing users. Use either the bundle or individual installers on one PC, not both. Back up alarms and settings before switching.
+## First things to try
 
-### Getting started
-
-Only first-time setup asks how you found the app. Skip it or explicitly share the source with the developer. For temperatures and fan speeds, choose **Yes** when setup offers full hardware sensors, then approve the Windows permission prompt. PC Sentinel installs the read-only helper and sets up the PawnIO driver if needed. No separate LibreHardwareMonitor app is required. You can skip setup and choose **Set up sensors** in PC Sentinel later. Available readings depend on your hardware. Lighting supports the three ARGB headers and LED_C output on the Gigabyte B850M EAGLE WIFI6E ICE. The Skyloong GK68HE Pro must be in Direct mode. Corsair CMH modules are listed individually without color controls. No separate lighting service is required. The fan curve designer previews targets without changing fan speeds.
-
-Python, Rust and Docker are not end-user prerequisites for the bundled desktop installer. Windows' WebView2 runtime is needed for the windows; initial [runtime setup](https://v2.tauri.app/distribute/windows-installer/#webview2-installation-options) can require a download.
-
-Uninstall through Windows Settings > Apps. Back up any alarm schedules you need before removing app data.
-
-## Features and limits
-
-PC Sentinel includes CPU, GPU and memory readings; grouped process usage; cooling sensors; drive information; network latency; an on-demand speed test; Windows power/display controls; sensor tables; and a diagnostic export. Battery information is shown when a battery is detected. Desktop users can search an offline PSU catalog by brand, wattage, form factor and model, or enter details manually. See the [catalog sources and limitations](docs/PSU_CATALOG.md).
-
-Sensor availability depends on the hardware, Windows permissions and the data source. Missing readings must remain unavailable. Component power estimates are not a wall-power measurement. A PSU rating describes capacity, not current consumption.
-
-Code Red Alarm starts with no sample alarms. New drafts have no repeat days, Code Red and Wake-up math off, forced full volume off, and browser ringing off. The default output follows Windows; users can choose a specific speaker. Existing saved alarms and explicit preferences are retained.
-
-Code Red Alarm runs on the local PC. It needs the PC and alarm service available. Speaker delivery, wake-from-sleep support and foreground behavior need validation on the intended machine. Do not rely on an untested installation for a critical reminder.
-
-Ultra Dock's source includes category folders, per-app overrides, a managed-app count setting, and checked recovery journals for native taskbar buttons. Taskbar layout and switching behavior need native acceptance on the intended monitor setup. The source's newer recovery and layout changes are not evidence of a newer published installer.
+- **PC Sentinel:** Open Overview, then Cooling. Windows counters work without the optional sensor service. For more readings, choose **Set up sensors**. Fan curves preview targets, not continuous control. [Check lighting and sensor support](pc_sentinel/README.md).
+- **Code Red Alarm:** Choose a speaker under **Sound**, press **Test**, then set a one-minute alarm. Keep the PC and service running. Use a backup for important reminders until you have tested delivery on your PC.
+- **Ultra Dock:** Open **Settings** and group two apps. Try **Show all** to bring back the regular taskbar buttons. Check the layout on each monitor.
+- **Ultra Suite:** Open the hub to check app status and launch each tool. The bundle includes all three; you do not need the individual installers.
 
 ## Public release and Dev edition
 
@@ -73,6 +60,8 @@ Optional device integrations remain available for configured setups. Router-spec
 
 ## For developers
 
+[![CI](https://github.com/jeemwla/ultra-productivity-suite/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jeemwla/ultra-productivity-suite/actions/workflows/ci.yml) [![CodeQL](https://github.com/jeemwla/ultra-productivity-suite/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/jeemwla/ultra-productivity-suite/actions/workflows/codeql.yml) [![Latest bundle](https://img.shields.io/github/v/release/jeemwla/ultra-productivity-suite?label=bundle)](https://github.com/jeemwla/ultra-productivity-suite/releases/latest) [![License: MIT](https://img.shields.io/github/license/jeemwla/ultra-productivity-suite)](LICENSE)
+
 | Path | Purpose |
 |---|---|
 | pc_sentinel/ | Hardware, storage, battery, network and system tools |
@@ -100,7 +89,14 @@ cargo test --release
 
 Tests use isolated data and must never reach the real audio helper. Check the next alarm before installs or disruptive work and preserve a 30-minute protection window. Development and production alarm databases must remain separate.
 
-Build tools: Python with requirements.txt and the packaging tools, Rust/MSVC, Visual Studio C++ Build Tools, and Node.js. build_release.ps1 builds the installer from VERSION. Building and installing are separate actions.
+Build tools: Python with requirements.txt and the packaging tools, Rust/MSVC, Visual Studio C++ Build Tools, and Node.js. Build the Public bundle first, then the separate apps from the same core and `VERSION`:
+
+~~~powershell
+.\build_release.ps1 -Edition Public
+.\tools\build_apps.ps1
+~~~
+
+The three individual installers go to `build/apps/`. Building does not install or publish anything. Keep standalone assets under `apps-vX.Y.Z` as a separate release, never GitHub Latest. Older suite updaters expect a bundle there.
 
 ## License
 

@@ -1,8 +1,8 @@
 # What each app looks like
 
-Text descriptions of the current source's main screens, for readers using a screen reader and for checking a build
-against the source. Every app follows the shared appearance: System, Light, Dark and eight more themes, plus a
-motion setting (full, reduced, off), chosen from the Appearance button and shared by all apps on the PC.
+[Downloads](../README.md#download-for-windows-x64) · [PC Sentinel](#pc-sentinel) · [Code Red Alarm](#code-red-alarm) · [Ultra Dock](#ultra-dock-settings)
+
+Standalone apps open directly to their own windows. Standalone Dock opens its settings. Only the bundle opens the hub. Appearance controls include themes and motion preferences.
 
 ## Ultra Suite hub
 
@@ -19,7 +19,7 @@ A sidebar (a compact bar on narrow windows) lists the pages, each with a one-lin
 |---|---|
 | Overview | Health, live tiles and quick controls |
 | Performance | CPU, graphics and memory over the last 2 minutes |
-| Cooling | Every fan, how fast it spins, and what drives it |
+| Cooling | Available fan speeds, curve previews, saved profiles and a separate calibration test |
 | Power | System power, power plans and display refresh rates |
 | Storage | Drive health, wear and space |
 | Network | Connection quality, latency and speed tests |
@@ -27,7 +27,7 @@ A sidebar (a compact bar on narrow windows) lists the pages, each with a one-lin
 | Sensors | Every sensor, organized by part |
 | Battery | Charge, health and power use (shown when a battery is found, or by choice) |
 | System | This PC, sensor source, alerts and updates |
-| Lighting | Set a steady color on a device or header |
+| Lighting | Set a steady color on [supported hardware](../pc_sentinel/README.md) |
 | Settings / Extras | Choose pages and optional features for this PC ([details](SETTINGS.md)) |
 
 Readings a source can't provide are shown as unavailable, never as zero.

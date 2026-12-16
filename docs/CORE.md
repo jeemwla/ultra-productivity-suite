@@ -1,7 +1,6 @@
 # Ultra Suite core
 
-The core is one background process that serves every app's local API. The installed Public edition runs it as
-`ultrasuite-core.exe`; the Dev edition runs `ultrasuite-dev-core.exe`. Ultra Dock starts it and stops it.
+The bundle runs both APIs in one `ultrasuite-core.exe` process. Standalone Code Red Alarm runs only its API and speaker helper. Standalone PC Sentinel runs only its monitoring backend. Each starts and stops its own core. Standalone Ultra Dock has no core. Dev uses `ultrasuite-dev-core.exe`.
 From source it runs with `python core/suite_core.py` (add `--edition Dev` for the Dev profile).
 
 ## Services and ports
@@ -38,22 +37,18 @@ If the file can't be read, the core logs that and starts with built-in defaults.
 
 ## Logs
 
-The installed core has no console, so it writes to `core.log` in the data folder. Every line starts with the local
-date and time. When the file passes 5 MB at startup it is renamed to `core.log.1` (replacing the older copy) and a
-new `core.log` starts, so at most about 10 MB of log is kept.
+The bundle writes `core.log` in the data folder. Standalone logs are `alarm-core.log` and `sentinel-core.log`. Every line starts with local date and time. At startup, a log over 5 MB becomes the `.1` backup, replacing the previous backup.
 
 Useful lines:
 
 - `services starting (N s after launch...)`: how long startup took before the services began to bind.
-- `running: alarm (1), services (N)`: every service is ready.
-- `port 8084 is already in use, so PC Sentinel was not started by this core`: another program, or a second
-  core, holds that port. See [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
+- `running:` lists the service groups that started for this app.
+- `cannot reserve port 8084`: Sentinel could not bind its port. Check for a second process using it. See [Troubleshooting](TROUBLESHOOTING.md).
 - `stop requested; stopping services` or `Ctrl+C; stopping services`, then `stopped`: a clean stop.
 
 ## Starting and stopping
 
-At startup the core exits at once with `already running` when both the alarm and Sentinel ports answer. Otherwise
-it starts the alarm group first and waits up to 20 s for it to be ready, then the other services.
+The core reserves all ports required by the selected app before starting its services. If any required port is busy, startup stops. The bundle starts the alarm group first.
 
 A clean stop (Ctrl+C, Ctrl+Break or SIGTERM in a console) stops the services in reverse order, so the alarm
 stops last. Open requests get up to 5 s to finish, then the speaker helper and add-on release their ports.

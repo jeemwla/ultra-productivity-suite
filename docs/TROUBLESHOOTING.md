@@ -1,14 +1,18 @@
 # Troubleshooting
 
-Start with the core log: `%LOCALAPPDATA%\UltraSuite\data\core.log` (Dev: `UltraSuite-Dev`). Each line has a time.
-The previous log, when it grew past 5 MB, is `core.log.1`. [CORE.md](CORE.md) explains the main log lines.
+[Downloads](../README.md#download-for-windows-x64) · [Installation guide](INSTALL.md) · [Report an issue](https://github.com/jeemwla/ultra-productivity-suite/issues/new/choose)
+
+## Setup says another installation is present
+
+Use Windows Settings > Apps > Installed apps to check whether you have the suite or individual apps. Stay with your current format or [back up before switching](INSTALL.md#switching-formats). Do not delete settings or registry keys to bypass setup.
+
+## Find the right log
+
+Open `%LOCALAPPDATA%\UltraSuite\data` and look for `alarm-core.log` (Code Red Alarm), `sentinel-core.log` (PC Sentinel) or `core.log` (bundle). Standalone Dock does not run a core. [Core logs](CORE.md#logs) explain the messages. Remove personal details before sharing excerpts.
 
 ## An app window stays empty or says it can't connect
 
-The window needs its service on 127.0.0.1 (Alarm 8081, Sentinel 8084; Dev adds 10000). Look in core.log for
-`port ... is already in use`. Another program, or a leftover core, holds the port. Choose Quit in the Ultra Dock
-menu and open Ultra Suite again from Start. If the line names a port that another program needs, that program has
-to move, because the suite's ports are fixed per edition.
+Alarm and Sentinel need local services on 127.0.0.1 (Alarm 8081, Sentinel 8084; Dev adds 10000). Look for `cannot reserve port` in the relevant log. If no alarm or timer is due soon, quit the affected app or bundle from the notification area and reopen it from Start. If the error persists, check for a conflicting process.
 
 Check which process holds a port:
 
@@ -18,9 +22,7 @@ Get-NetTCPConnection -LocalPort 8084 -State Listen | Select-Object OwningProcess
 
 ## Alarms only ring in open windows
 
-The speaker helper (port 8091) is not responding. Code Red Alarm's Sound card shows a warning when this happens.
-Quit from the Ultra Dock menu and start the suite again. If core.log says port 8091 is in use, another program holds
-it. The Dev edition never rings by design.
+Check the Sound card for a speaker helper warning. Select the intended output and press Test. Check the Alarm or bundle log for a conflict on port 8091. The Dev edition never rings by design. Use a backup reminder while troubleshooting.
 
 ## Sentinel shows few temperatures or fans
 
@@ -30,9 +32,9 @@ unavailable instead of showing zero.
 
 ## Settings changes seem ignored
 
-`settings.env` is read when the core starts, so restart the suite after editing it. Values that belong to the edition
+`settings.env` is read when the core starts, so restart the affected app or bundle after editing it. Values that belong to the edition
 (ports, data folder, Dev gates) can't be changed there. A line without `=` is ignored. If the file can't be read at
-all, core.log says so and the core uses defaults.
+all, the relevant log says so and the core uses defaults.
 
 ## Appearance resets to System
 
