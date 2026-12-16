@@ -1,0 +1,46 @@
+# Ultra Suite 4.0.0-alpha.1 for Windows x64
+
+**Use [3.7.0](https://github.com/jeemwla/ultra-productivity-suite/releases/tag/v3.7.0) for everyday work.** This is an early native Rust build, not an in-place update. It uses Win32 controls, without a Python runtime, WebView2, or a bundled web server. It does not replace every feature of 3.7.
+
+## Try the alpha
+
+Choose one standalone installer or the suite, not both. The unsigned installers use `%LOCALAPPDATA%\Programs` and separate Start menu shortcuts marked **4 Alpha**. They do not register automatic startup or install sensor drivers. Check the release hashes before running them. To remove the preview, uninstall the **4 Alpha** entry in Windows Settings. Data stays in `%LOCALAPPDATA%\UltraSuite4Alpha`. Do not copy 3.7 data into this folder.
+
+| App | What to try | Limits |
+| --- | --- | --- |
+| Ultra Suite | Open any tool, then close the launcher. | Only tools you launch run. There is no updater in this alpha. |
+| PC Sentinel | Check CPU, RAM, local drives and network rates. Minimize to pause sampling. | Readings refresh every 2 seconds, every 5 on battery or every 10 in gaming mode. [Temperatures and fans](sentinel/README.md) require a compatible existing 3.7 helper, which runs independently. No fan control or full performance charts. |
+| Code Red Alarm | Enter a local time like `07:30`, or enter `60` and choose Start timer. Select repeat days, a phrase or math for alarms. | Keep the app open and the PC awake. Uses default Windows audio. No wake scheduling, speaker selection or forced volume. No migration. Keep a backup alarm. |
+| Ultra Dock | Double-click a window to switch to it. Select a window, enter a group name and choose Assign group. | Groups appear inside Dock, not in the Windows taskbar. Windows may prevent access to elevated apps. |
+
+Alarms are local to the alpha. Closing stops delivery. An overdue entry can ring when the app next starts, even after a long delay. Sound stops after a minute; dismissal is separate. A phrase is stored in plain text, so do not use a password. Restart after changing time zones. The 3.7 app can still ring independently.
+
+## Set a solid color on supported RGB memory
+
+1. Use a trusted local [OpenRGB](https://openrgb.org/) installation. Confirm it recognizes each stick separately as DRAM. Select **Direct** mode for the memory and start its SDK server on this PC (port `6742`). Do not expose the server to other machines.
+2. In **PC Sentinel 4 Alpha**, click **Find RGB memory**. Discovery is manual. No server is required for the rest of the monitor.
+3. Select one module by its name and location. Enter a six-digit RGB color like `39A8FF`, choose **Apply to selected module**, and check the target in the confirmation prompt.
+4. Check the LEDs visually. The SDK does not acknowledge physical changes. Do not rescan or change devices in OpenRGB while applying a color. To return control to another profile, choose it in OpenRGB.
+
+Support depends on the controller, not just the brand. The client accepts SDK v2-compatible descriptors, one uniquely located module per controller, one zone, a matching LED layout and an active per-LED Direct mode. It excludes ambiguous, grouped or unsupported devices. The target is rechecked before sending, but the OpenRGB protocol uses a device index, so a concurrent rescan can still change the target. This is an optional OpenRGB integration, not a universal memory driver. No SMBus writes, voltage controls, clock changes or raw RAM access are implemented in this client.
+
+[OpenRGB protocol reference](https://gitlab.com/CalcProgrammer1/OpenRGB/-/blob/master/Documentation/OpenRGBSDK.md) · [Controller definitions](https://github.com/CalcProgrammer1/OpenRGB/blob/release_0.9/RGBController/RGBController.h)
+
+## Build and check
+
+From `native/` on Windows x64, with stable Rust MSVC, Visual Studio C++ build tools and the Windows SDK:
+
+```powershell
+cargo test --workspace --locked
+cargo build --workspace --release --locked
+# Optional: 64-bit Python with psutil, for a disposable desktop test only
+python tests/windows_smoke.py
+# NSIS 3 from the Tauri cache under %LOCALAPPDATA% is required for packaging
+.\packaging\build.ps1
+```
+
+The binary is `target/release/ultra-v4.exe`. Run it without arguments for the launcher or use `--app alarm`, `--app dock` or `--app sentinel`. The four installers go to `packaging/dist/`.
+
+The smoke test uses a private Windows desktop and temporary app data. Close existing 4 Alpha apps first. It checks the real windows, a long timer that it immediately removes, basic monitoring and window grouping. It does not play audio or connect to OpenRGB. RGB tests use simulated servers only.
+
+Before a stable release: test clean install and rollback, alarm migration and delivery, hardware and speaker coverage, sleep and wake, multiple monitors, taskbar recovery, DPI and accessibility, and performance against matching 3.7 workloads. Keep the alpha out of the stable update channel.

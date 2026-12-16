@@ -64,6 +64,8 @@ Optional device integrations remain available for configured setups. Router-spec
 
 ## For developers
 
+[Native 4.0 alpha](native/README.md): isolated Windows builds, current feature gaps and optional OpenRGB memory lighting. The alpha does not replace the downloads above.
+
 [![CI](https://github.com/jeemwla/ultra-productivity-suite/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jeemwla/ultra-productivity-suite/actions/workflows/ci.yml) [![CodeQL](https://github.com/jeemwla/ultra-productivity-suite/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/jeemwla/ultra-productivity-suite/actions/workflows/codeql.yml) [![Latest bundle](https://img.shields.io/github/v/release/jeemwla/ultra-productivity-suite?label=bundle)](https://github.com/jeemwla/ultra-productivity-suite/releases/latest) [![License: MIT](https://img.shields.io/github/license/jeemwla/ultra-productivity-suite)](LICENSE)
 
 | Path | Purpose |
