@@ -88,7 +88,10 @@ test('paired strips report the partition generation and diagnostics only once pe
 });
 
 test('a render while the strip is covered or hidden is still acknowledged once',()=>{
- const source=html.slice(html.indexOf('function scheduleReport(){'),html.indexOf('/* Only windows the strip actually shows'));
+ const start=html.indexOf('function scheduleReport(){');
+ const end=html.indexOf('function report(){',start);
+ assert.ok(start>=0 && end>start,'scheduleReport must be followed by report');
+ const source=html.slice(start,end);
  const run=(hidden,frameRuns)=>{
   const timers=[],frames=[],context=vm.createContext({document:{hidden},reports:0,
    requestAnimationFrame:cb=>frames.push(cb),setTimeout:cb=>timers.push(cb)});
