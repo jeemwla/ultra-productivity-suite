@@ -49,4 +49,8 @@ No account is needed. Your alarms and hardware monitoring run on your PC. Update
 
 If you send feedback, it includes your message, category, app and Windows versions, and a random identifier for this installation. Leave private information out of your message.
 
+## Testing the next version
+
+The [native 4.0 alpha](native/README.md) has smaller Windows apps and optional OpenRGB memory lighting. It uses separate data and is missing some 3.7 features. Keep using 3.7 for important alarms and everyday work.
+
 [Installation guide](docs/INSTALL.md) · [Screens and controls](docs/SCREENS.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Release notes](https://github.com/jeemwla/ultra-productivity-suite/releases/latest) · [Report a problem](https://github.com/jeemwla/ultra-productivity-suite/issues/new/choose) · [MIT license](LICENSE)

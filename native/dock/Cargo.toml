@@ -1,0 +1,10 @@
+[package]
+name = "ultra-dock"
+version = "4.0.0-alpha.1"
+edition = "2021"
+publish = false
+
+[dependencies]
+serde_json = "1"
+tempfile = "3"
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_UI_Accessibility", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading", "Win32_Graphics_Dwm"] }
