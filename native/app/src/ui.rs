@@ -38,6 +38,7 @@ const HISTORY: i32 = 26;
 const ACK: i32 = 27;
 const PROCESSES: i32 = 28;
 const DAYS: i32 = 30;
+const SS_ETCHEDHORZ: u32 = 0x10;
 fn w(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
 }
@@ -51,15 +52,31 @@ pub fn error(s: &str) {
         );
     }
 }
+// Native dialogs and caption dragging run nested message pumps. Preserve posted
+// completions they dispatch; in particular Dock coalesces until we refresh it.
+thread_local! {
+    static DEFERRED: std::cell::RefCell<Vec<(HWND,i32)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
 unsafe extern "system" fn procedure(h: HWND, m: u32, a: WPARAM, b: LPARAM) -> LRESULT {
     let id = match m {
+        ACTION | IO_DONE | WINDOWS_CHANGED => {
+            let action = if m == ACTION { a as i32 } else { m as i32 };
+            DEFERRED.with_borrow_mut(|queue| {
+                if !queue.contains(&(h, action)) {
+                    queue.push((h, action));
+                }
+            });
+            return 0;
+        }
         WM_COMMAND if (a >> 16) == BN_CLICKED as usize => a & 0xffff,
         WM_COMMAND if (a >> 16) == LBN_DBLCLK as usize && (a & 0xffff) == LIST as usize => {
             LIST as usize
         }
-        WM_SIZE | WM_TIMECHANGE | WM_POWERBROADCAST => TICK as usize,
+        WM_SIZE | WM_TIMECHANGE | WM_POWERBROADCAST if GetAncestor(h, GA_ROOT) == h => {
+            TICK as usize
+        }
         WM_CLOSE => EXIT as usize,
-        WM_DESTROY => {
+        WM_DESTROY if GetAncestor(h, GA_ROOT) == h => {
             PostQuitMessage(0);
             return 0;
         }
@@ -75,6 +92,7 @@ unsafe extern "system" fn procedure(h: HWND, m: u32, a: WPARAM, b: LPARAM) -> LR
 
 struct Window {
     h: HWND,
+    root: HWND,
     dpi: i32,
     font: HFONT,
     heading: HFONT,
@@ -83,7 +101,7 @@ impl Window {
     fn px(&self, n: i32) -> i32 {
         (n * self.dpi + 48) / 96
     }
-    fn new(app: App) -> Result<Self, String> {
+    fn new(app: App, initial: App) -> Result<Self, String> {
         unsafe {
             SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_SYSTEM_AWARE);
             let prefix = if cfg!(feature = "silent-test") {
@@ -98,19 +116,27 @@ impl Window {
                 return Err("Cannot reserve this app session".into());
             }
             if GetLastError() == ERROR_ALREADY_EXISTS {
-                let first = FindWindowW(class.as_ptr(), null());
-                if !first.is_null() {
-                    ShowWindow(first, SW_RESTORE);
-                    SetForegroundWindow(first);
+                // The first process can still be registering its window class.
+                for _ in 0..100 {
+                    let first = FindWindowW(class.as_ptr(), null());
+                    if !first.is_null() {
+                        if app == App::Suite {
+                            PostMessageW(first, WM_COMMAND, nav_id(initial) as usize, 0);
+                        }
+                        ShowWindowAsync(first, SW_RESTORE);
+                        SetForegroundWindow(first);
+                        std::process::exit(0);
+                    }
+                    std::thread::sleep(Duration::from_millis(30));
                 }
-                std::process::exit(0);
+                return Err("The first instance is not ready. Try again shortly.".into());
             }
             // The single-instance handle stays open for the lifetime of the app.
             let cls = WNDCLASSW {
                 lpfnWndProc: Some(procedure),
                 hInstance: module,
                 hCursor: LoadCursorW(null_mut(), IDC_ARROW),
-                hIcon: LoadIconW(module, 1usize as _),
+                hIcon: LoadIconW(module, (nav_id(app) - NAV + 1) as usize as _),
                 hbrBackground: (COLOR_BTNFACE + 1) as _,
                 lpszClassName: class.as_ptr(),
                 ..Default::default()
@@ -118,7 +144,36 @@ impl Window {
             if RegisterClassW(&cls) == 0 {
                 return Err("Cannot register the app window".into());
             }
-            let dpi = GetDpiForSystem() as i32;
+            let height = match app {
+                App::Suite => BAR + 562,
+                App::Alarm => 562,
+                _ => 514,
+            };
+            let style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN;
+            let mut frame = RECT::default();
+            AdjustWindowRect(&mut frame, style, 0);
+            let mut point = POINT::default();
+            GetCursorPos(&mut point);
+            let mut info = MONITORINFO {
+                cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+                ..Default::default()
+            };
+            if GetMonitorInfoW(MonitorFromPoint(point, MONITOR_DEFAULTTOPRIMARY), &mut info) == 0 {
+                return Err("Cannot determine desktop work area".into());
+            }
+            let work = info.rcWork;
+            let width = work.right - work.left;
+            let depth = work.bottom - work.top;
+            let border = frame.right - frame.left;
+            let title = frame.bottom - frame.top;
+            let dpi = fit_dpi(
+                GetDpiForSystem() as i32,
+                width - border,
+                depth - title,
+                height,
+            );
+            let cx = 720 * dpi / 96 + border;
+            let cy = height * dpi / 96 + title;
             let font = |size: i32, weight| {
                 CreateFontW(
                     -size * dpi / 96,
@@ -137,28 +192,20 @@ impl Window {
                     w("Segoe UI").as_ptr(),
                 )
             };
-            let height = match app {
-                App::Suite => 376,
-                App::Alarm => 562,
-                _ => 514,
-            };
-            let mut area = RECT {
-                left: 0,
-                top: 0,
-                right: 720 * dpi / 96,
-                bottom: height * dpi / 96,
-            };
-            let style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-            AdjustWindowRect(&mut area, style, 0);
             let h = CreateWindowExW(
                 0,
                 class.as_ptr(),
-                w(&format!("{}  |  {}", app.name(), env!("CARGO_PKG_VERSION"))).as_ptr(),
+                w(if app == App::Suite {
+                    "Ultra Productivity Suite"
+                } else {
+                    app.name()
+                })
+                .as_ptr(),
                 style,
-                CW_USEDEFAULT,
-                CW_USEDEFAULT,
-                area.right - area.left,
-                area.bottom - area.top,
+                work.left + (width - cx) / 2,
+                work.top + (depth - cy) / 2,
+                cx,
+                cy,
                 null_mut(),
                 null_mut(),
                 module,
@@ -169,6 +216,7 @@ impl Window {
             }
             Ok(Self {
                 h,
+                root: h,
                 dpi,
                 font: font(16, 400),
                 heading: font(26, 600),
@@ -177,6 +225,24 @@ impl Window {
     }
     fn child(&self, id: i32) -> HWND {
         unsafe { GetDlgItem(self.h, id) }
+    }
+    fn tool_icon(&self, id: i32, resource: usize, x: i32, y: i32) {
+        const SS_ICON: u32 = 3;
+        self.control(id, "STATIC", "", SS_ICON as u32, [x, y, 44, 44]);
+        unsafe {
+            let size = self.px(44);
+            let icon = LoadImageW(
+                GetModuleHandleW(null()),
+                resource as _,
+                IMAGE_ICON,
+                size,
+                size,
+                LR_SHARED,
+            );
+            if !icon.is_null() {
+                SendMessageW(self.child(id), STM_SETICON, icon as usize, 0);
+            }
+        }
     }
     fn control(&self, id: i32, class: &str, title: &str, style: u32, rect: [i32; 4]) {
         unsafe {
@@ -309,12 +375,12 @@ impl Window {
         }
     }
     fn minimized(&self) -> bool {
-        unsafe { IsIconic(self.h) != 0 }
+        unsafe { IsIconic(self.root) != 0 }
     }
     fn front(&self) {
         unsafe {
-            ShowWindow(self.h, SW_RESTORE);
-            SetForegroundWindow(self.h);
+            ShowWindow(self.root, SW_RESTORE);
+            SetForegroundWindow(self.root);
         }
     }
 }
@@ -322,60 +388,16 @@ impl Drop for Window {
     fn drop(&mut self) {
         unsafe {
             DestroyWindow(self.h);
-            DeleteObject(self.font);
-            DeleteObject(self.heading);
+            if self.h == self.root {
+                DeleteObject(self.font);
+                DeleteObject(self.heading);
+            }
         }
     }
 }
 
 mod pages;
 use pages::Page;
-pub fn run(app: App) -> Result<(), String> {
-    let window = Window::new(app)?;
-    window.label(9, app.name(), [22, 12, 440, 42]);
-    window.label(
-        8,
-        if cfg!(feature = "silent-test") {
-            "SILENT TEST BUILD"
-        } else {
-            env!("CARGO_PKG_VERSION")
-        },
-        [511, 24, 196, 26],
-    );
-    let mut page = Page::build(app, &window)?;
-    unsafe {
-        ShowWindow(window.h, SW_SHOWNORMAL);
-    }
-    let mut msg = MSG::default();
-    loop {
-        unsafe {
-            match GetMessageW(&mut msg, null_mut(), 0, 0) {
-                -1 => return Err("Message loop failed".into()),
-                0 => break,
-                _ => {}
-            }
-            let action = match msg.message {
-                ACTION => msg.wParam as i32,
-                WM_TIMER if msg.hwnd == window.h && msg.wParam == 1 => TICK as i32,
-                WINDOWS_CHANGED | IO_DONE => msg.message as i32,
-                _ => {
-                    if IsDialogMessageW(window.h, &msg) == 0 {
-                        TranslateMessage(&msg);
-                        DispatchMessageW(&msg);
-                    }
-                    continue;
-                }
-            };
-            if action == EXIT as i32 {
-                if page.can_close(&window) {
-                    break;
-                }
-                continue;
-            }
-            if let Err(e) = page.handle(&window, action) {
-                window.status(&e);
-            }
-        }
-    }
-    Ok(())
-}
+mod shell;
+pub use shell::run;
+use shell::{fit_dpi, nav_id, BAR, NAV};

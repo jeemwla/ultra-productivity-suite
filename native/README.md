@@ -1,8 +1,10 @@
-# Ultra Suite 4.0.0-alpha.2 for Windows x64
+# Ultra Suite 4.0.0-alpha.3 for Windows x64
 
 **Use [3.7.0](https://github.com/jeemwla/ultra-productivity-suite/releases/tag/v3.7.0) for everyday work.** This is an early native Rust build, not an in-place update. It uses Win32 controls, without a Python runtime, WebView2, or a bundled web server. It does not replace every feature of 3.7.
 
 ## Try the alpha
+
+**New in alpha.3:** the suite opens one Ultra Productivity Suite window. Use the Overview, PC Sentinel, Alarm and Dock tabs. Individual shortcuts from the suite select the matching tab instead of launching another app window. Standalone installations still run independently. Minimize the suite to keep alarm scheduling active. Closing the suite ends delivery for these preview alarms.
 
 **New in alpha.2:** use **Open all three** in the launcher, select **Top processes** in PC Sentinel, or pause and resume a timer in Code Red Alarm. Dock keeps your selection across refreshes when the same window still exists. It reads compatible folder rules from the 3.7 organizer on startup without changing them. A local 4.0 assignment takes precedence.
 
@@ -12,7 +14,7 @@ Choose one standalone installer or the suite, not both. The unsigned installers 
 
 | App | What to try | Limits |
 | --- | --- | --- |
-| Ultra Suite | Open any tool, then close the launcher. | Only tools you launch run. There is no updater in this alpha. |
+| Ultra Suite | Switch tabs without losing your work. | Alarm scheduling runs while the suite is open. Monitoring pauses on other tabs. No built-in updater yet. |
 | PC Sentinel | Check CPU, RAM, local drives and network rates. Minimize to pause sampling. | Readings refresh every 2 seconds, every 5 on battery or every 10 in gaming mode. [Temperatures and fans](sentinel/README.md) require a compatible existing 3.7 helper, which runs independently. No fan control or full performance charts. |
 | Code Red Alarm | Enter a local time like `07:30`, or enter `60` and choose Start timer. Select repeat days, a phrase or math for alarms. | Keep the app open and the PC awake. Uses default Windows audio. No wake scheduling, speaker selection or forced volume. No migration. Keep a backup alarm. |
 | Ultra Dock | Double-click a window to switch to it. Select a window, enter a group name and choose Assign group. | Groups appear inside Dock, not in the Windows taskbar. Windows may prevent access to elevated apps. |

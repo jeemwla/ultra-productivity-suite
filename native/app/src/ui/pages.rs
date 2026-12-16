@@ -31,34 +31,53 @@ impl Page {
             App::Suite => {
                 w.label(
                     4,
-                    "Open just the tools you need. Closing this launcher leaves them running.",
-                    [22, 62, 675, 36],
+                    "Choose a tool. Your work stays in place when you switch tabs.",
+                    [22, 59, 675, 32],
                 );
-                for (i, (name, text)) in [
+                for (i, (name, detail, hint)) in [
                     (
                         "PC Sentinel",
-                        "Live system readings and optional RAM lighting",
+                        "Check system load and memory usage.",
+                        "Monitoring pauses when you leave this tab.",
                     ),
                     (
                         "Code Red Alarm",
-                        "Local alarms, timers and dismissal challenges",
+                        "Schedule a reminder or start a countdown.",
+                        "Alarms stay active while the suite is open.",
                     ),
-                    ("Ultra Dock", "Group open windows and switch between them"),
+                    (
+                        "Ultra Dock",
+                        "Find open windows and group them by app.",
+                        "Double-click a row to switch windows.",
+                    ),
                 ]
-                .iter()
+                .into_iter()
                 .enumerate()
                 {
-                    let y = 102 + i as i32 * 56;
-                    w.button(PRIMARY + i as i32, name, [22, y, 184, 42]);
-                    w.label(50 + i as i32, text, [225, y + 10, 470, 30]);
+                    let y = 109 + i as i32 * 102;
+                    w.tool_icon(80 + i as i32, 2 + i, 22, y + 6);
+                    w.button(NAV + 1 + i as i32, name, [81, y, 160, 57]);
+                    w.label(50 + i as i32, detail, [261, y + 3, 432, 25]);
+                    w.label(60 + i as i32, hint, [261, y + 30, 432, 27]);
+                    w.control(
+                        70 + i as i32,
+                        "STATIC",
+                        "",
+                        SS_ETCHEDHORZ as u32,
+                        [22, y + 79, 676, 2],
+                    );
                 }
-                w.button(FOURTH, "Open all three", [22, 270, 184, 40]);
-                w.label(STATUS,"Separate preview data. Keep 3.7 for existing alarms, sensor service and taskbar integration.",[225,278,462,86]);
+                w.label(
+                    5,
+                    "Minimize to keep alarms running. This preview cannot wake a sleeping PC.",
+                    [22, 422, 675, 48],
+                );
+                w.label(STATUS,"Separate preview data. Keep 3.7 for existing alarms, sensors and taskbar integration.",[22,487,675,62]);
                 Self::Suite
             }
             App::Sentinel => {
                 w.check(PROCESSES, "Top processes", [22, 59, 158, 30]);
-                w.label(4, "Minimize to pause monitoring.", [190, 62, 290, 28]);
+                w.label(4, "Monitoring pauses when hidden.", [190, 62, 300, 28]);
                 w.check(CHECK, "Gaming mode (10 s)", [493, 59, 205, 30]);
                 w.list(LIST, [22, 97, 676, 156]);
                 w.label(5,"RAM lighting    /    Optional: start a local OpenRGB SDK server in Direct mode.",[22,268,675,27]);
@@ -148,18 +167,7 @@ impl Page {
     }
     pub(super) fn handle(&mut self, w: &Window, id: i32) -> Result {
         match self {
-            Self::Suite => match id {
-                PRIMARY => App::Sentinel.launch(),
-                SECONDARY => App::Alarm.launch(),
-                THIRD => App::Dock.launch(),
-                FOURTH => {
-                    for app in [App::Sentinel, App::Alarm, App::Dock] {
-                        app.launch()?;
-                    }
-                    Ok(())
-                }
-                _ => Ok(()),
-            },
+            Self::Suite => Ok(()),
             Self::Sentinel(d) => d.handle(w, id),
             Self::Dock(dock) => {
                 match id {
@@ -324,7 +332,11 @@ impl Page {
 impl Dashboard {
     fn handle(&mut self, w: &Window, id: i32) -> Result {
         if id == TICK as i32 || id == CHECK || id == PROCESSES {
-            if !w.minimized() {
+            if w.minimized() || unsafe { IsWindowVisible(w.h) == 0 } {
+                w.timer(None);
+                return Ok(());
+            }
+            {
                 let rows = if w.checked(PROCESSES) {
                     self.monitor.sample_processes()
                 } else {

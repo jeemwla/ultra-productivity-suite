@@ -9,14 +9,13 @@ if (!$BinaryPath) { $BinaryPath = Join-Path $PSScriptRoot '..\target\release\ult
 if (!$OutputDir) { $OutputDir = Join-Path $PSScriptRoot 'dist' }
 $compiler = Join-Path $env:LOCALAPPDATA 'tauri\NSIS\makensis.exe'
 $script = Join-Path $PSScriptRoot 'alpha.nsi'
-$tauri = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..\ultra_dock\src-tauri')).ProviderPath
 foreach ($file in @($compiler, $BinaryPath, $script)) {
     if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing packaging input: $file" }
 }
 $binary = (Resolve-Path -LiteralPath $BinaryPath).ProviderPath
 $output = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDir)
 [void][IO.Directory]::CreateDirectory($output)
-$version = '4.0.0-alpha.2'
+$version = '4.0.0-alpha.3'
 $info = (Get-Item -LiteralPath $binary).VersionInfo
 if ($info.ProductName -ne 'Ultra Productivity Suite 4' -or $info.ProductVersion -ne $version) {
     throw 'Refusing to package an unrecognized, silent-test or mismatched binary.'
@@ -25,13 +24,11 @@ $products = [ordered]@{
     PCSentinel   = 'sentinel'
     CodeRedAlarm = 'alarm'
     UltraDock    = 'dock'
-    UltraSuite   = 'dock'
+    UltraSuite   = 'suite'
 }
 $defines = @("/DBINARY=$binary", "/DVERSION=$version")
 foreach ($id in $products.Keys) {
-    # Generated app icons are optional; never run the legacy icon generator here.
-    $icon = Join-Path $tauri "appicons\$($products[$id]).ico"
-    if (!(Test-Path -LiteralPath $icon -PathType Leaf)) { $icon = Join-Path $tauri 'icons\icon.ico' }
+    $icon = Join-Path $PSScriptRoot "icons\$($products[$id]).ico"
     $defines += "/DICON_$id=$icon"
 }
 foreach ($id in $products.Keys) {

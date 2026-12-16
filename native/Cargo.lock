@@ -331,7 +331,7 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "ultra-alarm"
-version = "4.0.0-alpha.2"
+version = "4.0.0-alpha.3"
 dependencies = [
  "jiff",
  "serde",
@@ -341,7 +341,7 @@ dependencies = [
 
 [[package]]
 name = "ultra-dock"
-version = "4.0.0-alpha.2"
+version = "4.0.0-alpha.3"
 dependencies = [
  "serde_json",
  "tempfile",
@@ -350,11 +350,11 @@ dependencies = [
 
 [[package]]
 name = "ultra-lighting"
-version = "4.0.0-alpha.2"
+version = "4.0.0-alpha.3"
 
 [[package]]
 name = "ultra-sentinel"
-version = "4.0.0-alpha.2"
+version = "4.0.0-alpha.3"
 dependencies = [
  "serde_json",
  "windows-sys",
@@ -362,7 +362,7 @@ dependencies = [
 
 [[package]]
 name = "ultra-v4"
-version = "4.0.0-alpha.2"
+version = "4.0.0-alpha.3"
 dependencies = [
  "ultra-alarm",
  "ultra-dock",

@@ -43,7 +43,7 @@ class ProcessInfo(c.Structure):
 def start(path, desktop, tmp):
     info = Startup(size=c.sizeof(Startup), desktop=desktop)
     result = ProcessInfo()
-    env = {**os.environ, 'LOCALAPPDATA': tmp, 'APPDATA': tmp}
+    env = {**os.environ, 'LOCALAPPDATA': tmp, 'APPDATA': tmp, 'ULTRA_V4_STANDALONE': '1'}
     block = c.create_unicode_buffer('\0'.join(f'{k}={v}' for k, v in sorted(env.items())) + '\0')
     if not c.windll.kernel32.CreateProcessW(path, None, None, None, False, 0x400,
                                            block, tmp, c.byref(info), c.byref(result)):
@@ -83,7 +83,7 @@ def main():
                 p = processes[app] = start(str(path), desktop, tmp)
                 for _ in range(80):
                     hwnd = find(prefix + app, None)
-                    if hwnd and child(hwnd, 10):
+                    if hwnd and child(child(hwnd, 200) if app == 'suite' else hwnd, 10):
                         break
                     if not p.is_running():
                         raise RuntimeError(f'{name} exited early. Close running alpha copies first.')
@@ -96,6 +96,16 @@ def main():
                 windows[app] = hwnd
                 message(hwnd, 0)
             alarm = windows['alarm']
+            # A hidden tab must never draw controls over another page. Check
+            # the actual control parents, not just the visibility of the panels.
+            hub = windows['suite']
+            for tab_id in (101, 103, 100):
+                message(child(hub, tab_id), 0xf5)
+                time.sleep(.15)
+                pane = child(hub, tab_id + 100)
+                assert c.windll.user32.IsWindowVisible(pane)
+                assert child(pane, 9), 'Page heading is not parented to its own panel'
+                assert sum(bool(c.windll.user32.IsWindowVisible(child(hub, j))) for j in range(200,204)) == 1
             # Exercise persistence, timer creation and removal far from a ring.
             field = c.create_unicode_buffer('86400')
             message(child(alarm, 20), 12, 0, c.addressof(field))
