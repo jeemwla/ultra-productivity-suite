@@ -1,6 +1,7 @@
 """Exercise actual Win32 message loops on a private desktop, without audio or RGB writes.
 Run with 64-bit Python on Windows after cargo build --release. Requires psutil.
 """
+import argparse
 import ctypes as c
 from ctypes import wintypes as w
 import os
@@ -61,7 +62,13 @@ def message(hwnd, msg, a=0, b=0):
 
 def main():
     root = Path(__file__).resolve().parents[1]
-    source = root / 'target/release/ultra-v4.exe'
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--silent', action='store_true', help='Require a dedicated build with audio compiled out')
+    silent = parser.parse_args().silent
+    source = root / ('target/silent/debug/ultra-v4.exe' if silent else 'target/release/ultra-v4.exe')
+    prefix = 'UltraSuite4SilentTest.' if silent else 'UltraSuite4Alpha.'
+    if silent and b'PlaySoundW' in source.read_bytes():
+        raise RuntimeError('Refusing to exercise expiry with audio imports')
     apps = {'suite': 'UltraSuite4', 'alarm': 'CodeRedAlarm4', 'sentinel': 'PCSentinel4', 'dock': 'UltraDock4'}
     desktop = 'UltraTest' + uuid.uuid4().hex
     previous = current(c.windll.kernel32.GetCurrentThreadId())
@@ -75,7 +82,7 @@ def main():
                 path = shutil.copyfile(source, Path(tmp, name + '.exe'))
                 p = processes[app] = start(str(path), desktop, tmp)
                 for _ in range(80):
-                    hwnd = find('UltraSuite4Alpha.' + app, None)
+                    hwnd = find(prefix + app, None)
                     if hwnd and child(hwnd, 10):
                         break
                     if not p.is_running():
@@ -95,12 +102,52 @@ def main():
             message(child(alarm, 15), 0xf5)
             time.sleep(0.2)
             assert message(child(alarm, 11), 0x18b) == 1, 'Timer not created'
+            def first_row(h):
+                box = child(h, 11)
+                text = c.create_unicode_buffer(2048)
+                assert message(box, 0x18a, 0) in range(len(text))
+                message(box, 0x189, 0, c.addressof(text))
+                return text.value
+            for expected in (True, False):
+                message(child(alarm, 11), 0x186, 0)
+                message(child(alarm, 25), 0xf5)
+                time.sleep(0.15)
+                assert ('paused' in first_row(alarm).lower()) == expected
             message(child(alarm, 11), 0x186, 0)
             message(child(alarm, 18), 0xf5)
             time.sleep(0.2)
             assert message(child(alarm, 11), 0x18b) == 0, 'Timer not removed'
+            if silent:
+                # Separate class name and binary without the sound module. A real build
+                # cannot enter the expiry path, even if copied into the wrong folder.
+                if find('UltraSuite4SilentTest.alarm', None) != alarm:
+                    raise RuntimeError('Wrong window for silent test')
+                for action in (17,16):
+                    field = c.create_unicode_buffer('1')
+                    message(child(alarm, 20), 12, 0, c.addressof(field))
+                    message(child(alarm, 15), 0xf5)
+                    time.sleep(1.5)
+                    assert c.windll.user32.IsWindowEnabled(child(alarm, 16)), 'No dismissal prompt'
+                    message(child(alarm, action), 0xf5)
+                    time.sleep(.15)
+                    if action == 17:
+                        assert message(child(alarm, 11), 0x18b) == 1
+                        message(child(alarm, 11), 0x186, 0)
+                        message(child(alarm, 18), 0xf5)
+                        time.sleep(.15)
+                    assert message(child(alarm, 11), 0x18b) == 0
+                print('Silent expiry, snooze and dismissal passed; sound module excluded.')
             assert message(child(windows['sentinel'], 11), 0x18b) > 0, 'No system readings'
+            message(child(windows['sentinel'], 28), 0xf5)
+            time.sleep(.95)
+            assert 'MiB' in first_row(windows['sentinel']), 'No process readings'
+            message(child(windows['sentinel'], 28), 0xf5)
             assert message(child(windows['dock'], 11), 0x18b) > 0, 'No grouped windows'
+            dock = windows['dock']
+            message(child(dock, 11), 0x186, 0)
+            message(child(dock, 16), 0xf5)
+            time.sleep(.25)
+            assert message(child(dock, 11), 0x188) >= 0, 'Dock lost selection on refresh'
             print('All four windows responsive; timer add/remove, telemetry and grouped list passed.')
             procs = {k: psutil.Process(v.pid) for k, v in processes.items()}
             for p in procs.values():

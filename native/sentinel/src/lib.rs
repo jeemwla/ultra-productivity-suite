@@ -1,8 +1,11 @@
-//! Lightweight, synchronous Windows system monitor. Sampling is caller-driven.
+//! Caller-driven Windows monitoring with background process and sensor refreshes.
 use std::{
-    sync::{Arc, Mutex},
+    sync::mpsc::{self, Receiver, TryRecvError},
     time::{Duration, Instant},
 };
+
+#[cfg(windows)]
+mod processes;
 
 #[derive(Default)]
 struct Counters {
@@ -15,7 +18,9 @@ struct Counters {
 pub struct Monitor {
     counters: Counters,
     cpu: Option<(u64, u64, u64)>,
-    helper: Arc<Mutex<HelperCache>>,
+    helper: Cache<()>,
+    #[cfg(windows)]
+    processes: Cache<processes::History>,
 }
 impl Default for Monitor {
     fn default() -> Self {
@@ -27,7 +32,9 @@ impl Monitor {
         Self {
             counters: Counters::default(),
             cpu: None,
-            helper: Arc::new(Mutex::new(HelperCache::default())),
+            helper: Cache::default(),
+            #[cfg(windows)]
+            processes: Cache::default(),
         }
     }
 
@@ -39,28 +46,21 @@ impl Monitor {
         #[cfg(not(windows))]
         rows.push("Monitoring is available on Windows only".into());
         #[cfg(windows)]
-        {
-            let mut cache = self.helper.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some(values) = cache.values.as_ref() {
-                rows.extend(values.iter().cloned());
-            }
-            if !cache.inflight
-                && cache
-                    .started
-                    .is_none_or(|at| at.elapsed() >= Duration::from_secs(5))
-            {
-                cache.started = Some(Instant::now());
-                cache.inflight = true;
-                let shared = Arc::clone(&self.helper);
-                std::thread::spawn(move || {
-                    let value = helper::fetch();
-                    let mut c = shared.lock().unwrap_or_else(|e| e.into_inner());
-                    c.values = value;
-                    c.inflight = false;
-                });
-            }
-        }
+        rows.extend(self.helper.poll(Duration::from_secs(5), |_| {
+            helper::fetch().unwrap_or_default()
+        }));
         rows
+    }
+
+    /// Top eight by working set. Poll on UI ticks; empty while warming up or stale.
+    /// CPU is a share of machine time, unavailable until two matching snapshots.
+    pub fn sample_processes(&mut self) -> Vec<String> {
+        #[cfg(windows)]
+        return self
+            .processes
+            .poll(Duration::from_secs(2), processes::sample);
+        #[cfg(not(windows))]
+        Vec::new()
     }
 
     /// True only when Windows reports battery operation; false if unavailable.
@@ -77,10 +77,49 @@ impl Monitor {
 }
 
 #[derive(Default)]
-struct HelperCache {
+struct Cache<T> {
     started: Option<Instant>,
-    values: Option<Vec<String>>,
-    inflight: bool,
+    values: Vec<String>,
+    sampled: Option<Instant>,
+    state: T,
+    pending: Option<Receiver<(T, Vec<String>)>>,
+}
+
+impl<T: Default + Send + 'static> Cache<T> {
+    fn poll(&mut self, interval: Duration, fetch: fn(&mut T) -> Vec<String>) -> Vec<String> {
+        if let Some(rx) = &self.pending {
+            match rx.try_recv() {
+                Ok((state, rows)) => {
+                    self.state = state;
+                    self.values = rows;
+                    // Age from launch, not receipt: a delayed result may already be stale.
+                    self.sampled = self.started;
+                    self.pending = None;
+                }
+                Err(TryRecvError::Disconnected) => {
+                    self.pending = None;
+                    self.values.clear();
+                }
+                Err(TryRecvError::Empty) => {}
+            }
+        }
+        if self.sampled.is_some_and(|t| t.elapsed() >= interval * 3) {
+            self.values.clear();
+            self.state = T::default();
+            self.sampled = None;
+        }
+        if self.pending.is_none() && self.started.is_none_or(|t| t.elapsed() >= interval) {
+            self.started = Some(Instant::now());
+            let (tx, rx) = mpsc::channel();
+            self.pending = Some(rx);
+            let mut state = std::mem::take(&mut self.state);
+            let _ = std::thread::Builder::new().spawn(move || {
+                let rows = fetch(&mut state);
+                let _ = tx.send((state, rows));
+            });
+        }
+        self.values.clone()
+    }
 }
 
 /// Parse only temperature and fan readings from the helper's documented LHM-compatible tree.
@@ -313,6 +352,26 @@ mod windows {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn cache_throttles_and_expires_even_during_refresh() {
+        let interval = Duration::from_secs(5);
+        let now = Instant::now();
+        let mut cache = Cache::<()> {
+            started: Some(now),
+            sampled: Some(now),
+            values: vec!["fresh".into()],
+            ..Default::default()
+        };
+        assert_eq!(cache.poll(interval, |_| vec![]), ["fresh"]);
+        assert!(cache.pending.is_none());
+        let (tx, rx) = mpsc::channel();
+        cache.pending = Some(rx);
+        cache.started = Some(now - interval * 4);
+        cache.sampled = cache.started;
+        assert!(cache.poll(interval, |_| vec![]).is_empty());
+        tx.send(((), vec!["late".into()])).unwrap();
+        assert!(cache.poll(interval, |_| vec![]).is_empty());
+    }
     #[test]
     fn rates_are_bytes_per_second() {
         assert_eq!(rate(1600, 1000, 2.0), Some(300.0));

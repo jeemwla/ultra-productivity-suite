@@ -16,7 +16,11 @@ foreach ($file in @($compiler, $BinaryPath, $script)) {
 $binary = (Resolve-Path -LiteralPath $BinaryPath).ProviderPath
 $output = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDir)
 [void][IO.Directory]::CreateDirectory($output)
-$version = '4.0.0-alpha.1'
+$version = '4.0.0-alpha.2'
+$info = (Get-Item -LiteralPath $binary).VersionInfo
+if ($info.ProductName -ne 'Ultra Productivity Suite 4' -or $info.ProductVersion -ne $version) {
+    throw 'Refusing to package an unrecognized, silent-test or mismatched binary.'
+}
 $products = [ordered]@{
     PCSentinel   = 'sentinel'
     CodeRedAlarm = 'alarm'

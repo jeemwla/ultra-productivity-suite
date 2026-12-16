@@ -79,7 +79,8 @@ fn repeat_coalesces_missed_days_and_keeps_wall_time() -> Result<(), String> {
     f.set("2026-03-09T14:00:00Z");
     e.tick()?;
     e.tick()?;
-    e.dismiss("")?;
+    assert_eq!(e.history().len(), 1);
+    assert!(e.dismiss("").is_err());
     assert!(e.ringing().is_none());
     assert!(e.rows()[0].contains("2026-03-11 08:00"));
     assert_eq!(e.next_wait(), Some(Duration::from_secs(46 * 3600)));
@@ -154,4 +155,97 @@ fn corrupt_data_is_not_replaced() {
     fs::write(&path, b"broken").unwrap();
     assert!(f.open().is_err());
     assert_eq!(fs::read(path).unwrap(), b"broken");
+}
+
+#[test]
+fn stale_one_off_and_ack_survive_restart() -> Result<(), String> {
+    let f = Fixture::new();
+    let mut e = f.open()?;
+    e.add_alarm(7, 1, "once", 0, "secret")?;
+    drop(e);
+    f.set("2026-03-02T12:31:00.000000001Z");
+    let mut e = f.open()?;
+    assert!(e.rows().is_empty() && e.ringing().is_none());
+    assert!(e.history()[0].contains("Missed | Alarm: once"));
+    assert!(!e.history()[0].contains("secret"));
+    assert!(e.acknowledge(1).is_err());
+    e.acknowledge(0)?;
+    drop(e);
+    let e = f.open()?;
+    assert_eq!(e.history().len(), 1);
+    assert!(e.history()[0].starts_with("Acknowledged"));
+    assert_eq!(e.next_wait(), None);
+    Ok(())
+}
+
+#[test]
+fn missed_repeat_still_rings_fresh_occurrence_at_boundary() -> Result<(), String> {
+    let f = Fixture::new();
+    let mut e = f.open()?;
+    e.add_alarm(8, 0, "weekly", 1, "")?;
+    drop(e);
+    f.set("2026-03-09T12:30:00Z");
+    let mut e = f.open()?;
+    assert!(e.ringing().unwrap().contains("weekly"));
+    assert_eq!(e.history().len(), 1);
+    e.acknowledge(0)?;
+    e.dismiss("")?;
+    assert!(e.rows()[0].contains("2026-03-16 08:00"));
+    Ok(())
+}
+
+#[test]
+fn stale_snooze_rearms_original_repeat_time() -> Result<(), String> {
+    let f = Fixture::new();
+    let mut e = f.open()?;
+    e.add_alarm(7, 1, "daily", 127, "")?;
+    f.set("2026-03-02T12:01:00Z");
+    e.tick()?;
+    e.snooze()?;
+    drop(e);
+    f.set("2026-03-02T12:40:01Z");
+    let e = f.open()?;
+    assert!(e.history()[0].contains("snoozed"));
+    assert!(e.rows()[0].contains("Due 2026-03-03 07:01"));
+    Ok(())
+}
+
+#[test]
+fn legacy_ringing_timer_expires_on_restart() -> Result<(), String> {
+    let f = Fixture::new();
+    fs::write(f.dir.path().join(FILE), br#"{"version":1,"entries":[{"label":"old","schedule":null,"challenge":"None","due":"2026-03-02T11:00:00Z","ringing":true,"snoozed":false}]}"#).unwrap();
+    let e = f.open()?;
+    assert!(e.ringing().is_none());
+    assert!(e.history()[0].contains("Timer: old"));
+    Ok(())
+}
+
+#[test]
+fn pause_freezes_fractional_time_across_restart() -> Result<(), String> {
+    let f = Fixture::new();
+    let mut e = f.open()?;
+    e.add_timer(10, "tea")?;
+    f.set("2026-03-02T12:00:03.5Z");
+    e.toggle_pause(0)?;
+    assert_eq!(e.next_wait(), None);
+    drop(e);
+    f.set("2026-03-05T12:00:00Z");
+    let mut e = f.open()?;
+    assert!(e.rows()[0].contains("Paused | 00:00:07"));
+    assert!(e.history().is_empty());
+    e.toggle_pause(0)?;
+    drop(e);
+    let mut e = f.open()?;
+    assert_eq!(e.next_wait(), Some(Duration::from_millis(6500)));
+    f.set("2026-03-05T12:00:06.5Z");
+    assert!(e.toggle_pause(0).is_err());
+    e.tick()?;
+    assert!(e.toggle_pause(0).is_err());
+    e.snooze()?;
+    assert!(e.toggle_pause(0).is_err());
+    e.add_alarm(8, 0, "wake", 1, "")?;
+    assert!(e.toggle_pause(1).is_err());
+    assert!(e.toggle_pause(2).is_err());
+    assert_eq!(e.next_wait(), Some(Duration::from_secs(540)));
+    Ok(())
 }

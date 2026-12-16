@@ -1,5 +1,13 @@
 #![windows_subsystem = "windows"]
+#[cfg(not(feature = "silent-test"))]
 mod sound;
+#[cfg(feature = "silent-test")]
+mod sound {
+    pub fn play() -> bool {
+        true
+    }
+    pub fn stop() {}
+}
 mod ui;
 use std::{env, path::PathBuf, process::Command, time::Duration};
 
@@ -53,7 +61,11 @@ impl App {
     fn data(self) -> Result<PathBuf, String> {
         let root = env::var_os("LOCALAPPDATA").ok_or("Windows profile unavailable")?;
         let path = PathBuf::from(root)
-            .join("UltraSuite4Alpha")
+            .join(if cfg!(feature = "silent-test") {
+                "UltraSuite4SilentTest"
+            } else {
+                "UltraSuite4Alpha"
+            })
             .join(self.key());
         std::fs::create_dir_all(&path).map_err(|e| e.to_string())?;
         Ok(path)
