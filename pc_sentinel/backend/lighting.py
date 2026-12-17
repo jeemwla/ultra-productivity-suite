@@ -199,7 +199,7 @@ def memory_info(data):
     pos = 8
     while pos + 4 <= len(data):
         kind, size = data[pos:pos+2]
-        if size < 4 or kind == 127:
+        if size < 4 or pos + size > len(data) or kind == 127:
             break
         end = data.find(bytes(2), pos+size)
         if end < 0:
@@ -209,15 +209,26 @@ def memory_info(data):
             def text(offset):
                 idx = data[pos+offset]
                 return strings[idx].decode('ascii', 'replace').strip().upper() if idx < len(strings) else ''
-            part = text(26)
+            maker, part = text(23), text(26)
             mb, = struct.unpack_from('<H',data,pos+12)
-            if text(23) == 'CORSAIR' and part.startswith('CMH') and 0 < mb < 0x7fff:
+            if mb == 0x7fff:
+                mb = (struct.unpack_from('<I', data, pos+28)[0] & 0x7fffffff) if size >= 32 else 0
+            elif mb == 0xffff:
+                mb = 0
+            elif mb & 0x8000:
+                mb = (mb & 0x7fff) / 1024
+            if mb:
                 label = f'Memory {len(result)+1}'
                 token = data[pos+2:pos+4].hex()
+                known = maker == 'CORSAIR' and part.startswith('CMH')
+                name = 'Corsair Vengeance RGB' if known else (maker or 'Memory module')
+                # SMBIOS is inventory, not evidence of LEDs, pixel count or a writable address.
+                reason = ('RGB memory detected. No verified direct lighting connection.' if known else
+                          'Memory detected. This module may not have lights or a supported controller.')
                 result.append({'id':'dimm:'+token, 'type':1, 'mode':'Detected', 'controllable':False,
-                               'name':f'Corsair Vengeance RGB · {mb/1024:g} GB', 'model':part,
-                               'label':label, 'reason':'Memory detected. Direct color control for this module is not available yet.',
-                               'zones':[{'id':0,'name':label,'count':10,'min':10,'max':10,'color':None}]})
+                               'name':f'{name} · {mb/1024:g} GB', 'model':part,
+                               'label':label, 'reason':reason,
+                               'zones':[{'id':0,'name':label,'count':0,'min':0,'max':0,'color':None}]})
         pos = end+2
     return result
 

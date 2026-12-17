@@ -147,7 +147,8 @@
       await window.fanStudio.stop();
       const data=await api('/api/lighting').catch(()=>({error:'Controller unavailable. Try Refresh.'}));
       syncRings=data.sync_rings===true;groups=groupDevices(data.devices||[]);
-      const connected=groups.length;
+      const connected=groups.filter(g=>g.items[0].device.controllable!==false).length;
+      const detected=groups.length-connected;
       if(!groups.some(g=>g.kind==='fans'))groups.unshift({id:'preview',kind:'fans',name:'Fans',items:[],preview:true});
       $('targets').replaceChildren(...groups.map(g=>{
         const button=document.createElement('button'),device=g.items[0]?.device;
@@ -157,7 +158,7 @@
         title.append(detail);button.append(icon(g.kind),title);button.onclick=()=>choose(g);return button;
       }));
       choose(groups.find(g=>g.id===active?.id)||groups[0]);$('controls').hidden=false;
-      $('status').textContent=data.error||`${connected} lighting ${connected===1?'group':'groups'} detected`;
+      $('status').textContent=data.error||`${connected} controllable${detected?' · '+detected+' detected only':''}`;
     }catch{ $('status').textContent='Unable to find lights. Select Refresh to try again.';$('help').open=true; }
     finally{lock(false);}
   }

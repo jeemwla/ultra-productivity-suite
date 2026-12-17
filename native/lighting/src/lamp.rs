@@ -1,4 +1,4 @@
-//! Blocking, opt-in Windows Dynamic Lighting for explicitly named RAM arrays.
+//! Blocking, opt-in Windows Dynamic Lighting for explicitly selected arrays.
 //! No fallback to other controllers, settings changes or automatic retries.
 use std::{
     collections::BTreeMap,
@@ -15,7 +15,7 @@ use windows::{
 };
 
 const LIMIT: usize = 32;
-const CHANGED: &str = "RAM lighting target changed or unavailable; rediscover and confirm again";
+const CHANGED: &str = "Lighting target changed or unavailable; rediscover and confirm again";
 const FAILED: &str = "Windows Dynamic Lighting unavailable";
 
 #[derive(Clone)]
@@ -44,97 +44,8 @@ struct Hardware {
     kind: LampArrayKind,
 }
 
-fn ram_name(name: &str) -> bool {
-    if name.len() > 128
-        || !name.is_ascii()
-        || name.bytes().any(|b| b.is_ascii_control())
-        || name.contains(['\\', '/', '#', '{', '}', '&', '+'])
-    {
-        return false;
-    }
-    let lower = name.to_ascii_lowercase();
-    let words: Vec<_> = lower
-        .split(|c: char| !c.is_ascii_alphanumeric())
-        .filter(|s| !s.is_empty())
-        .collect();
-    // Negative evidence always wins, including compound names like RamDisk.
-    const OTHER: &[&str] = &[
-        "disk",
-        "drive",
-        "ssd",
-        "hdd",
-        "nvme",
-        "storage",
-        "flash",
-        "card",
-        "reader",
-        "cache",
-        "usb",
-        "sata",
-        "keyboard",
-        "keypad",
-        "mouse",
-        "mice",
-        "pad",
-        "headset",
-        "speaker",
-        "monitor",
-        "display",
-        "audio",
-        "fan",
-        "cool",
-        "pump",
-        "aio",
-        "heat",
-        "block",
-        "cover",
-        "clip",
-        "dummy",
-        "enhance",
-        "accessor",
-        "adapter",
-        "board",
-        "mobo",
-        "gpu",
-        "graphics",
-        "video",
-        "vram",
-        "gddr",
-        "cpu",
-        "chassis",
-        "case",
-        "tower",
-        "enclosure",
-        "strip",
-        "cable",
-        "hub",
-        "controller",
-        "header",
-        "bridge",
-        "peripheral",
-        "zone",
-        "sync",
-        "virtual",
-        "simulator",
-    ];
-    if words.iter().any(|word| {
-        matches!(*word, "mb" | "kb" | "pc" | "m2" | "and" | "for")
-            || OTHER.iter().any(|s| word.contains(s))
-    }) {
-        return false;
-    }
-    words.iter().any(|word| {
-        matches!(
-            *word,
-            "dram" | "sdram" | "dimm" | "udimm" | "sodimm" | "rdimm"
-        )
-    }) || words
-        .windows(2)
-        .any(|pair| matches!(pair, ["rgb", "ram"] | ["ram", "rgb"]))
-        || (words.iter().any(|w| matches!(*w, "ddr4" | "ddr5"))
-            && words
-                .iter()
-                .any(|w| matches!(*w, "memory" | "module" | "modules" | "ram")))
+fn safe_label(name: &str) -> bool {
+    !name.is_empty() && name.len() <= 128 && !name.chars().any(char::is_control)
 }
 
 fn inventory() -> Result<BTreeMap<String, String>, String> {
@@ -168,10 +79,12 @@ fn inventory() -> Result<BTreeMap<String, String>, String> {
         let Ok(name) = String::from_utf16(&label) else {
             continue;
         };
-        if ram_name(&name) {
+        // The Windows LampArray API does not identify peripheral type reliably.
+        // Present all eligible arrays for deliberate user selection; never guess RAM.
+        if safe_label(&name) {
             found.insert(id, name);
             if found.len() > LIMIT {
-                return Err("Too many RAM lighting interfaces".into());
+                return Err("Too many Windows lighting interfaces".into());
             }
         }
     }
@@ -212,8 +125,8 @@ fn open(active: &Active, id: &str) -> WinResult<LampArray> {
     LampArray::FromIdAsync(&HSTRING::from(id))?.get()
 }
 
-/// Returns available candidates in stable interface-ID order.
-pub fn discover() -> Result<Vec<Device>, String> {
+/// Returns eligible candidates in stable interface-ID order for explicit selection.
+pub fn discover_windows() -> Result<Vec<Device>, String> {
     run(|active| {
         let names = inventory()?;
         active.retain(|id, (d, a)| {
@@ -239,7 +152,7 @@ pub fn discover() -> Result<Vec<Device>, String> {
 }
 
 /// Sends one volatile solid color. Windows may withdraw control at any time.
-pub fn set_color(device: &Device, [r, g, b]: [u8; 3]) -> Result<(), String> {
+pub fn set_windows_color(device: &Device, [r, g, b]: [u8; 3]) -> Result<(), String> {
     if device.name != device.original {
         return Err(CHANGED.into());
     }
@@ -269,7 +182,7 @@ pub fn set_color(device: &Device, [r, g, b]: [u8; 3]) -> Result<(), String> {
                 G: g,
                 B: b,
             })
-            .map_err(|_| "Windows rejected RAM lighting update")?;
+            .map_err(|_| "Windows rejected lighting update")?;
         active.insert(device.id.clone(), (device, array));
         Ok(())
     })
@@ -325,49 +238,12 @@ fn worker_main(rx: mpsc::Receiver<Job>) {
 mod tests {
     use super::*;
     #[test]
-    fn explicit_modules() {
-        for name in [
-            "Brand RGB DRAM",
-            "DIMM A2",
-            "SO-DIMM",
-            "RGB RAM",
-            "RAM RGB",
-            "DDR5-6000 Memory",
-            "DDR4 Module",
-            "RGB UDIMM",
-        ] {
-            assert!(ram_name(name), "{name}");
+    fn labels_are_display_only_not_device_classification() {
+        for label in ["Corsair RGB", "Keyboard", "RAMDisk", ""] {
+            assert_eq!(safe_label(label), !label.is_empty(), "{label}");
         }
-    }
-    #[test]
-    fn reject_ambiguous_and_mixed_surfaces() {
-        for name in [
-            "RAM",
-            "RGB Memory",
-            "DDR5",
-            "DDR4 RGB",
-            "Program RGB",
-            "RGB Chassis",
-            "RAMDisk RGB",
-            "RGB RAM Disk",
-            "RGB DRAM SSD",
-            "DDR5 Memory Keyboard",
-            "DRAM Fan",
-            "DIMM cooler",
-            "RGB RAM Motherboard",
-            "GPU DRAM",
-            "GDDR5 Memory",
-            "RGB RAM Accessory",
-            "DRAM strip",
-            "DIMM dummy",
-            "DRAM + LED",
-            "RGB RAM\0",
-            "HID#DRAM",
-            "DIMM\n",
-            &format!("DRAM {}", "X".repeat(128)),
-        ] {
-            assert!(!ram_name(name), "{name}");
-        }
+        assert!(!safe_label("RGB\nDevice"));
+        assert!(!safe_label(&"x".repeat(129)));
     }
     #[test]
     fn debug_redacts_identity() {

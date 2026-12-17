@@ -129,7 +129,8 @@ def main():
                     message(child(sentinel,71),12,0,c.addressof(color))
                     time.sleep(.1)
                     assert get_text(child(sentinel,40)) == 'Start fans'
-                    assert get_text(child(sentinel,12)) == '39A8FF', 'Fan color changed memory'
+                    assert get_text(child(sentinel,12)) == '00008B', 'Fan color changed memory'
+                    assert child(sentinel,87) and not c.windll.user32.IsWindowEnabled(child(sentinel,87)), 'Silent build exposed RAM writes'
                     message(child(sentinel,41),0xf5)
                     time.sleep(.1)
                     assert 'Orbit' in get_text(child(sentinel,41))

@@ -1340,8 +1340,12 @@ fn strip_plan(wins: &[WinInfo], available: u32, button_width_css: Option<f64>) -
         let pos = match groups.iter().position(|g| g.0 == w.category) { Some(p) => p, None => { groups.push((w.category.clone(), vec![])); groups.len() - 1 } };
         if !groups[pos].1.contains(&w.exe) { groups[pos].1.push(w.exe.clone()); }
     }
+    // A one-executable category already has its normal Explorer taskbar button.
+    // Showing it again in the additive strip creates a duplicate; only categories
+    // with multiple distinct apps should become Dock folders.
+    groups.retain(|(_, exes)| exes.len() > 1);
     let room = if available == u32::MAX { f64::INFINITY } else { available as f64 };
-    let plan = dock_layout::plan_capped(&groups, dock_layout::nominal_room(room, button_width_css), dock_cap());
+    let plan = dock_layout::additive_plan(&groups, dock_layout::nominal_room(room, button_width_css), dock_cap());
     plan_json(&plan)
 }
 fn plan_json(plan: &dock_layout::Plan) -> Value {
@@ -3020,6 +3024,31 @@ fn individual_apps_now() -> usize {
 
 #[cfg(test)]
 mod cap_tests {
+    use super::WinInfo;
+
+    #[test]
+    fn strip_omits_singleton_apps_but_keeps_multi_app_folder_and_menu() {
+        let wins = vec![
+            WinInfo { hwnd: 1, title: "Riot Client".into(), exe: "riot.exe".into(), name: "Riot".into(), category: "Riot".into(), active: false },
+            WinInfo { hwnd: 2, title: "Windscribe".into(), exe: "windscribe.exe".into(), name: "Windscribe".into(), category: "Windscribe".into(), active: false },
+            WinInfo { hwnd: 5, title: "Riot settings".into(), exe: "riot.exe".into(), name: "Riot".into(), category: "Riot".into(), active: false },
+            WinInfo { hwnd: 3, title: "One".into(), exe: "one.exe".into(), name: "One".into(), category: "Browsers".into(), active: false },
+            WinInfo { hwnd: 4, title: "Two".into(), exe: "two.exe".into(), name: "Two".into(), category: "Browsers".into(), active: false },
+        ];
+        let layout = super::strip_plan(&wins, u32::MAX, None);
+        let items = layout["items"].as_array().unwrap();
+        // The user's saved cap may reserve both apps for Explorer.
+        assert!(items.iter().all(|item| item["folder"] == true && item["exes"] == serde_json::json!(["one.exe", "two.exe"])));
+        let categories = vec![("Browsers".to_owned(),vec!["one.exe".to_owned(),"two.exe".to_owned()])];
+        for cap in [None,Some(0),Some(1),Some(2),Some(30)] {
+            for room in [0.0, 24.0, 128.0, 1500.0] {
+                let plan = super::dock_layout::additive_plan(&categories, room, cap);
+                assert!(plan.items.iter().all(|item|item.folder && item.exes.len()>1));
+                if room>=128.0 && cap.is_none(){assert_eq!(plan.items.len(),1);}
+            }
+        }
+    }
+
     #[test]
     fn saved_cap_parses_and_clamps() {
         assert_eq!(super::parse_cap("5"), Some(5));

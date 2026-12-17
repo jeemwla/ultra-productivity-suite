@@ -311,9 +311,11 @@ function render(){
   const html = items.map((it, index) => {
     const ws = state.windows.filter(w => it.exes.includes(w.exe));
     if (!ws.length) return "";
-    ws.forEach(w => shown.add(w.hwnd));
     const cat = it.key, label = it.label || it.key;
     const uniq = it.exes.map(e => ws.find(w => w.exe === e)).filter(Boolean);
+    // A window can close between a layout snapshot and a redraw. Leave its last peer to Windows.
+    if (it.folder && uniq.length < 2) return "";
+    ws.forEach(w => shown.add(w.hwnd));
     const active = ws.some(w => w.active);
     // One app: a folder would only add a click, so show the app itself (never a one-app folder)
     if (!it.folder || uniq.length === 1) return `<div class="group solo" data-cat="${esc(cat)}">${appButton(uniq[0].exe, ws.filter(w => w.exe === uniq[0].exe))}</div>`;

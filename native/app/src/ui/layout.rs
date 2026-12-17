@@ -144,7 +144,8 @@ unsafe fn controls(h: HWND, width: i32, height: i32) {
                 set(REVERSE, right - 398, y + 68, 126, 38);
                 set(FAN, right - 260, y + 68, 150, 38);
                 set(FAN_STOP, right - 100, y + 68, 100, 38);
-                set(5, 26, y + 121, w - 52, 24);
+                set(5, 26, y + 121, w - 248, 24);
+                set(RAM_PAIR, right - 192, y + 112, 192, 34);
                 set(MODULES, 26, y + 149, w - 52, height - 269 - y);
                 let y = height - 112;
                 set(PRIMARY, 26, y, 179, 40);
