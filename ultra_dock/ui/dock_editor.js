@@ -26,6 +26,13 @@ function board(cfg, apps, cap=null){
     groups.get(cat).push(app);
   }
   const order = [...new Set([...(cfg.order || []), ...groups.keys()])];
+  if (cfg.native_folder_buttons && cap === null) {
+    // Explorer combines the whole category, independent of the strip's six-app limit.
+    return singles.concat(order.filter(category => groups.has(category)).map(category => {
+      const apps = groups.get(category);
+      return {category, apps, folder: apps.length > 1};
+    }));
+  }
   return singles.concat(layout.plan(order.map(category=>({category,apps:(groups.get(category)||[]).slice().sort((a,b)=>a.name.toLowerCase().localeCompare(b.name.toLowerCase()))})),cap));
 }
 function group(cfg, apps, files, name, existing=false){

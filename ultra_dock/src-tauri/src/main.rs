@@ -45,6 +45,7 @@ const COLLECTOR: &str = env!("ULTRASUITE_COLLECTOR_URL");
 
 static SURFACES: Mutex<Vec<dock_surface::Surface>> = Mutex::new(Vec::new());
 static PAIRED_PLANS: Mutex<Option<HashMap<isize,dock_layout::PairedPlan>>> = Mutex::new(None);
+static NATIVE_READY: AtomicBool = AtomicBool::new(false);
 static ORGANIZER_READINESS: AtomicU32 = AtomicU32::new(0);
 static ORGANIZER_FAST_STATUS: AtomicU32 = AtomicU32::new(0);
 static WATCHDOG_STATUS: AtomicU32 = AtomicU32::new(0);
@@ -127,7 +128,12 @@ fn write_dock_diagnostics(app: &AppHandle) -> Result<(),String> {
     let readiness=json!({"covered":all_taskbars_covered(),"native_taskbars":native_taskbars(),"guard":guard_running(),"uptime_ms":uptime_millis(),"organizer_mask":ORGANIZER_READINESS.load(Ordering::Acquire),"fast_status":ORGANIZER_FAST_STATUS.load(Ordering::Acquire),"watchdog_mask":WATCHDOG_STATUS.load(Ordering::Acquire)});
     #[cfg(not(windows))]
     let readiness=Value::Null;
+    #[cfg(windows)]
+    let journaled = native_groups::grouped_count();
+    #[cfg(not(windows))]
+    let journaled = 0usize;
     let value = json!({"version":env!("CARGO_PKG_VERSION"),"edition":profile().edition(),"at":now_secs(),"readiness":readiness,
+        "native_folder_buttons":org_config().native_folder_buttons,"journaled_windows":journaled,
         "organize":ORGANIZE.load(Ordering::Acquire),"healthy":HEALTHY.load(Ordering::Acquire),
         "restoring":RESTORATION_PENDING.load(Ordering::Acquire),"switching":"windows-native",
         "foreground_hwnd":foreground,"surfaces":surfaces,"windows":windows,
@@ -670,14 +676,17 @@ fn organizer_loop() {
                     native_wanted.insert(w.hwnd, w.category.clone());
                     grouped.insert(w.exe.clone());
                 }
-            } else {
+            } else if !cfg.native_folder_buttons {
                 cands.push((cfg.order.iter().position(|o| *o == w.category).unwrap_or(98),
                     w.name.clone(), w.category.clone(), w.exe.clone()));
                 grouped.insert(w.exe.clone());
             }
         }
-        if native_mode { snap.clear(); }
+        // During guard recovery, native users should see ordinary Windows buttons,
+        // not a second set of app shortcuts from the optional strip.
+        if cfg.native_folder_buttons { snap.clear(); }
         native_groups::release_unwanted(&native_wanted);
+        NATIVE_READY.store(native_mode, Ordering::Release);
         ORGANIZER_READINESS.store(u32::from(enabled), Ordering::Release);
         let recovery_view = !ORGANIZE.load(Ordering::Acquire) || RESTORATION_PENDING.load(Ordering::Acquire);
         if recovery_view {
@@ -2103,15 +2112,20 @@ fn dock_settings_get() -> Value {
     let covered = all_taskbars_covered();
     #[cfg(not(windows))]
     let covered = false;
+    let native_ready = NATIVE_READY.load(Ordering::Acquire) && ORGANIZE.load(Ordering::Acquire)
+        && !RESTORATION_PENDING.load(Ordering::Acquire) && !STRIP_HIDDEN.load(Ordering::Relaxed);
+    let grouping = if cfg.native_folder_buttons { native_ready } else { covered && HEALTHY.load(Ordering::Relaxed) };
     let note = if STRIP_HIDDEN.load(Ordering::Relaxed) { Some("The Dock is off. Your taskbar shows every button as usual.") }
         else if !ORGANIZE.load(Ordering::Relaxed) { Some("Folders are off: every app keeps its normal taskbar button.") }
+        else if cfg.native_folder_buttons && !native_ready { Some("Waiting for the Dock to reconnect. Windows keeps your app buttons available.") }
+        else if cfg.native_folder_buttons { Some("Windows combines folder members according to your taskbar settings. Pins and Keep apps stay separate.") }
         else if !covered { Some("Windows keeps its buttons while a taskbar is hidden or unavailable. Open the four-square menu to see your folders.") }
         else if !HEALTHY.load(Ordering::Relaxed) { Some("The Dock is reconnecting. Native buttons stay available until every screen is ready.") }
         else { None };
     let individual_apps = individual_apps_now();
     json!({ "config": config, "defaults": defaults, "apps": apps, "cap": dock_cap(), "cap_max": CAP_MAX, "individual_apps": individual_apps,
             "dock_on": !STRIP_HIDDEN.load(Ordering::Relaxed), "organize": ORGANIZE.load(Ordering::Relaxed),
-            "grouping": covered && HEALTHY.load(Ordering::Relaxed), "note": note, "path": org_path().display().to_string() })
+            "grouping": grouping, "note": note, "path": org_path().display().to_string() })
 }
 
 fn write_org(text: &str) -> Result<(), String> {

@@ -78,7 +78,7 @@ details .action[data-action=quit]:hover{color:var(--bad);background:var(--bad-so
 <div id="folders" aria-label="Open apps by folder"></div>
 <div id="actions" class="folder-actions" role="group" aria-label="App actions" hidden></div>
 <button id="grouping" class="grouping" role="switch" aria-checked="true"><span>Group apps into folders</span><span class="switch" aria-hidden="true"></span></button>
-<section class="counter" aria-label="Apps outside folders"><div class="counter-title"><span>Apps outside folders</span><button id="auto" aria-pressed="false">Automatic</button></div>
+<section id="counter" class="counter" aria-label="Apps outside folders"><div class="counter-title"><span>Apps outside folders</span><button id="auto" aria-pressed="false">Automatic</button></div>
 <div class="stepper"><button id="less" aria-label="Show fewer apps individually">−</button><output id="count" aria-live="polite">7</output><button id="more" aria-label="Show more apps individually">+</button></div><div class="hint" id="hint">Other apps stay in folders</div></section>
 <button class="action" data-action="settings"><span class="symbol" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/></svg></span>Dock settings<span class="arrow" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5L10.5 8 6 12.5"/></svg></span></button>
 <button class="action" data-action="edit"><span class="symbol" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1.2"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1.2"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1.2"/><rect x="9" y="9" width="4.5" height="4.5" rx="1.2"/></svg></span>Edit folders<span class="arrow" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5L10.5 8 6 12.5"/></svg></span></button>
@@ -87,6 +87,11 @@ details .action[data-action=quit]:hover{color:var(--bad);background:var(--bad-so
 </main><script src="no_context_menu.js"></script><script>
 const invoke = window.__TAURI__?.core?.invoke;
 const $ = id => document.getElementById(id);
+let nativeFolders = false;
+function syncMode(settings){
+  nativeFolders = settings.config?.native_folder_buttons === true;
+  $('counter').hidden = nativeFolders;
+}
 let cap = null, shown = 0, maximum = 30, organize = true, busy = true;
 function render(){
   const value = cap === null ? shown : cap;
@@ -100,7 +105,7 @@ function render(){
   $('grouping').disabled = busy;
 }
 async function saveCap(value){
-  if(busy) return;
+  if(busy || nativeFolders) return;
   const previous = cap; busy = true; cap = value; render();
   $('status').textContent = ''; $('status').className = '';
   try { if(invoke) await invoke('set_dock_cap',{cap:value}); }
@@ -171,6 +176,7 @@ function appActions(app, button){
   actions.scrollIntoView({block:'nearest'});
 }
 function syncApps(settings){
+  syncMode(settings);
   const apps = settings.apps || [], order = settings.config?.order || [];
   const signature=JSON.stringify([order,apps.map(a=>[a.exe,a.hwnd,a.name,a.category,a.kept,a.pinned])]);
   if(signature===lastList) return;
@@ -256,18 +262,18 @@ async function load(){
         document.querySelector('[data-action="quit"]').textContent = 'Quit Ultra Dock';
       }
       cap = settings.cap; maximum = settings.cap_max || 30; organize = settings.organize;
-      if(settings.apps) syncApps(settings);
+      if(settings.apps) syncApps(settings); else syncMode(settings);
       shown = settings.individual_apps ?? windows.layout?.items?.filter(item=>!item.folder).length ?? 0;
       $('title').textContent = edition.edition === 'Dev' ? 'Ultra Dock (Dev)' : 'Ultra Dock';
       if(edition.edition === 'Dev') document.querySelectorAll('.apps button').forEach(button=>button.title=button.textContent+' (Dev)');
     }
   } catch { $('status').textContent = 'Controls could not load. Reopen to try again.'; $('status').className = 'error'; return; }
-  busy = false; render(); $('less').focus();
+  busy = false; render(); $(nativeFolders ? 'close' : 'less').focus();
 }
 render();load();
 if(invoke) setInterval(refreshApps,900);
 if(invoke) setInterval(async()=>{
-  if(busy || cap !== null) return;
+  if(busy || nativeFolders || cap !== null) return;
   try {
     const info = await invoke('dock_cap_info');
     if(!busy && cap === null){ shown = info.shown ?? 0; render(); }
