@@ -180,15 +180,26 @@ impl Fans {
         unsafe {
             KillTimer(w.h, TIMER);
         }
-        w.set(FAN, "Start fans");
+        // The worker finishes its current transfer before FINISHED arrives.
+        w.set(
+            FAN,
+            if self.worker.is_some() {
+                "Stopping…"
+            } else {
+                "Start fans"
+            },
+        );
     }
     fn settings(&self, w: &Window) -> Result<Scene, String> {
+        let mode = gallery::mode();
+        let info = catalog::info(mode);
         let mut style = Style::new([0x39, 0xa8, 0xff]);
         swatches::apply(&mut style);
         style.rate = SPEEDS[self.speed].1;
-        style.width = SIZES[self.size].1;
+        // Hidden options keep their saved value but do not affect this effect.
+        style.width = if info.size { SIZES[self.size].1 } else { 5. };
         style.light = LIGHTS[self.light].1;
-        style.reverse = self.reverse;
+        style.reverse = self.reverse && info.direction;
         let count = w
             .get(FAN_COUNT)
             .trim()
@@ -198,7 +209,7 @@ impl Fans {
             .ok_or("Setup: use 1 to 256 LEDs per header.")?;
         let epoch = self.scene.map_or_else(Instant::now, |s| s.epoch);
         Ok(Scene {
-            mode: gallery::mode(),
+            mode,
             style,
             count,
             epoch,
@@ -289,7 +300,8 @@ impl Fans {
             w.set(FAN, "Start fans");
             let outcome = worker.result.try_recv().map_err(|e| e.to_string())?;
             if !w.minimized() && unsafe { IsWindowVisible(w.child(PREVIEW)) != 0 } {
-                self.show(w)?;
+                // Report the worker's own result, even if the preview cannot restart.
+                let _ = self.show(w);
                 w.status("Output stopped. The last frame remains on the lights.");
             }
             return outcome;
@@ -307,6 +319,9 @@ impl Fans {
             return self.start(w);
         }
         // Everything else edits the look. Any edit cancels a pending confirmation.
+        if id == WHEEL && !swatches::set_selected(w, picker::color(w)) {
+            return Ok(());
+        }
         let mut relayout = false;
         match id {
             TEMPO => self.speed = (self.speed + 1) % SPEEDS.len(),
@@ -327,11 +342,6 @@ impl Fans {
                     picker::set(w, c);
                 }
                 relayout = swatches::effective() == 0;
-            }
-            WHEEL => {
-                if !swatches::set_selected(w, picker::color(w)) {
-                    return Ok(());
-                }
             }
             _ => (),
         }

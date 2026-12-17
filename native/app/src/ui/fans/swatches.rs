@@ -32,9 +32,10 @@ enum Hit {
 fn range() -> (usize, usize) {
     catalog::info(gallery::mode()).colors
 }
-/// Colors the current effect uses.
+/// Colors the current effect uses, always within its own minimum and maximum.
 pub(super) fn effective() -> usize {
-    COUNT.get().min(range().1)
+    let (min, max) = range();
+    COUNT.get().clamp(min, max)
 }
 fn picked() -> usize {
     PICK.get().min(effective().saturating_sub(1))
@@ -65,7 +66,7 @@ unsafe fn retitle(h: HWND) {
         format!("{n} colors, color {} selected", picked() + 1)
     };
     kit::retitle(h, &title);
-    InvalidateRect(h, null(), 0);
+    kit::redraw(h);
 }
 /// The wheel changed: recolor the ringed circle. Returns whether anything changed.
 pub(super) fn set_selected(w: &Window, c: [u8; 3]) -> bool {
@@ -79,7 +80,7 @@ pub(super) fn set_selected(w: &Window, c: [u8; 3]) -> bool {
     }
     all[i] = c;
     COLORS.set(all);
-    unsafe { InvalidateRect(w.child(SWATCHES), null(), 0) };
+    unsafe { kit::redraw(w.child(SWATCHES)) };
     true
 }
 /// Copy the active colors into an effect style.
@@ -328,13 +329,12 @@ unsafe fn paint(h: HWND, dc: HDC, r: RECT) {
     );
     if GetFocus() == h {
         let cx = g.centers[picked()];
-        let mut f = kit::rect(
+        let f = kit::rect(
             cx - radius - s(7),
             g.cy - radius - s(7),
             cx + radius + s(7),
             g.cy + radius + s(7),
         );
-        InflateRect(&mut f, 0, 0);
         SetDCBrushColor(dc, kit::cref(0xabb4ff));
         FrameRect(dc, &f, GetStockObject(DC_BRUSH) as _);
     }

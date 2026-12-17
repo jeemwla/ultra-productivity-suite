@@ -30,7 +30,7 @@ pub(super) fn build(w: &Window) {
 pub(super) fn restyle(w: &Window, style: Style) {
     if LOOK.replace(Some(style)) != Some(style) {
         unsafe {
-            InvalidateRect(w.child(FAN_MODE), null(), 0);
+            kit::redraw(w.child(FAN_MODE));
         }
     }
 }
@@ -196,7 +196,13 @@ unsafe fn paint(h: HWND, dc: HDC, r: RECT) {
             t.right - s(6),
             t.bottom - s(12),
         );
-        style::text(dc, MODES[*m], name, 13, 600, INK, 0);
+        // Narrow windows: a slightly smaller face keeps names like Northern lights whole.
+        let face = if layout::logical(t.right - t.left) < 104 {
+            12
+        } else {
+            13
+        };
+        style::text(dc, MODES[*m], name, face, 600, INK, 0);
         // Effect thumbnail: the colors this effect would draw right now.
         let strip = kit::rect(
             t.left + s(10),

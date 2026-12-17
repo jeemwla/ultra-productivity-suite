@@ -204,7 +204,7 @@ impl Art {
                 let d = (q - (q as i32) as f32 - 0.5) * sector;
                 let cov = cover((p.half - d.abs()) * p.arc) * p.tip;
                 if cov > 0. {
-                    let shade = 0.80 + 0.22 * (d / p.half).max(-1.).min(1.);
+                    let shade = 0.80 + 0.22 * (d / p.half).clamp(-1., 1.);
                     let lit = 0.10 + 0.14 * p.along;
                     let blade = [
                         BLADE[0] * shade + led[0] * lit,
@@ -237,7 +237,7 @@ fn thousands(v: u32) -> String {
     let s = v.to_string();
     let mut out = String::new();
     for (i, ch) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i) % 3 == 0 {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(ch);

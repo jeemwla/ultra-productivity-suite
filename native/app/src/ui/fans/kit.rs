@@ -139,5 +139,13 @@ pub(super) unsafe fn notify(h: HWND) {
     PostMessageW(GetParent(h), ACTION, GetDlgCtrlID(h) as _, 0);
 }
 pub(super) unsafe fn retitle(h: HWND, s: &str) {
-    SetWindowTextW(h, super::w(s).as_ptr());
+    if !h.is_null() {
+        SetWindowTextW(h, super::w(s).as_ptr());
+    }
+}
+/// Repaint one control. A null handle would repaint every top-level window.
+pub(super) unsafe fn redraw(h: HWND) {
+    if !h.is_null() {
+        InvalidateRect(h, null(), 0);
+    }
 }
