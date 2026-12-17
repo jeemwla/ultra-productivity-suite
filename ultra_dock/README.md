@@ -2,7 +2,7 @@
 
 Keep your most-used apps one click away, even on a busy afternoon. Ultra Dock groups open apps into folders on the Windows taskbar so you can find the right window without closing the others.
 
-[Download Ultra Dock 3.7.2 for Windows x64](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.2/UltraDock-Setup-3.7.2-x64.exe) · [Installation help](../docs/INSTALL.md) · [Compare all apps](../README.md#download-for-windows-x64)
+[Download Ultra Dock 3.7.4 for Windows x64](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.4/UltraDock-Setup-3.7.4-x64.exe) · [Installation help](../docs/INSTALL.md) · [Compare all apps](../README.md#download-for-windows-x64)
 
 ## Make your first folder
 
@@ -18,7 +18,7 @@ Use Move out to separate an app again. If you change your mind about the whole l
 
 - Keep the apps you reach for most. Windows pins keep their normal buttons. Add other favorites to Always keep on the taskbar without having to pin them.
 - Find the right document or conversation. An app with multiple windows shows a count. Select its icon to pick the window by title.
-- Recognize a group at a glance. A folder shows up to four app icons and a count. It holds up to six apps. In 3.7.3, a group with only one app leaves its button to Windows, even if the app has several windows. The folder returns when a second app joins.
+- Recognize a group at a glance. A folder shows up to four app icons and a count. It holds up to six apps. Starting in 3.7.4, a group with only one app leaves its button to Windows, even if the app has several windows. The folder returns when a second app joins.
 - Sort new apps automatically. Start with categories such as Games, Chat and Web. Rename categories, reorder them or change the matching words. Override a single app without changing the rest of the category.
 - Decide how crowded is too crowded. Leave the layout on Automatic or choose how many apps keep separate buttons before the rest go into folders. Pick any number from 0 to 30. Pins and your Keep list don't count toward that limit.
 
