@@ -61,6 +61,16 @@ fn items_for(key: &str, label: &str, exes: &[String], max: usize) -> Vec<Item> {
     out
 }
 
+/// Explorer owns standalone buttons. A manual cap must not add another copy to the strip.
+pub fn additive_plan(groups: &[(String, Vec<String>)], avail: f64, cap: Option<usize>) -> Plan {
+    let mut result = plan_capped(groups, f64::INFINITY, cap);
+    result.items.retain(|item|item.folder && item.exes.len()>1);
+    result.width = width_of(&result.items);
+    if result.width <= avail || result.items.is_empty() { return result; }
+    let folders: Vec<_> = result.items.into_iter().map(|item|(item.key,item.exes)).collect();
+    plan_capped(&folders, avail, None)
+}
+
 fn width_of(items: &[Item]) -> f64 {
     items.iter().map(|i| if i.folder { FOLDER_W } else { APP_W }).sum::<f64>() + MENU_W + SLACK_W
 }
