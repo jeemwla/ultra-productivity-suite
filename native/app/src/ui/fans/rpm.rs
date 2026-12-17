@@ -1,8 +1,7 @@
-//! Read-only sensor fan RPM preview and deterministic fallback simulation.
+//! Read-only fan speed readings for the preview. Each row is one sensor, not one fan.
 
 #[derive(Clone, Debug)]
 pub(super) struct FanReading {
-    pub label: String,
     pub rpm: Option<u32>, // None means unavailable/missing, Some(0) means stopped.
 }
 
@@ -10,7 +9,7 @@ pub(super) struct FanReading {
 pub(super) fn readings(rows: &[String]) -> Vec<FanReading> {
     rows.iter()
         .filter_map(|row| {
-            let (label, value) = row.rsplit_once(':')?;
+            let (_, value) = row.rsplit_once(':')?;
             let value = value.trim();
             if !value.to_ascii_lowercase().contains("rpm") {
                 return None;
@@ -21,10 +20,7 @@ pub(super) fn readings(rows: &[String]) -> Vec<FanReading> {
             } else {
                 digits.parse().ok()
             };
-            Some(FanReading {
-                label: label.trim().to_owned(),
-                rpm,
-            })
+            Some(FanReading { rpm })
         })
         .collect()
 }

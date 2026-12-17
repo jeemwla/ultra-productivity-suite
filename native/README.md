@@ -1,8 +1,10 @@
-# Ultra Suite 4.0.0-alpha.6 for Windows x64
+# Ultra Suite 4.0.0-alpha.7 for Windows x64
 
 **Use the [stable suite](https://github.com/jeemwla/ultra-productivity-suite/releases/latest) for everyday work.** This is a native Rust preview, not an in-place update. It uses Win32 controls without a Python runtime, WebView2 or a bundled web server. It does not replace every feature of 3.7.
 
 ## Try the alpha
+
+**New in alpha.7:** Fan lighting has an effect gallery and color circles that match the chosen effect. The preview shows one fan by default, or the number of fans you chain on each header.
 
 **New in alpha.6:** [Lighting](#lighting-in-pc-sentinel-4-alpha) has a color wheel, separate device tabs and one Memory section for both sticks. In Code Red Alarm, switch to Timer for quick durations.
 
@@ -35,11 +37,20 @@ For standard Windows Dynamic Lighting, choose **Lighting > Find lighting devices
 2. Pick a color on the wheel or choose a preset. Adjust brightness under the wheel. The illustration shows your selection, not a hardware reading.
 3. Choose **Live color** to apply the selection. Approve the Windows prompt once. In the live editor, choose more colors or switch sticks without another confirmation for each edit. Choose **Done** to finish. The session ends after three idle minutes or ten minutes total. Changes are temporary.
 
-**Fans** shows RPM reported by the sensor helper, including GPU fans when available. The average excludes stopped fans and missing readings. The blades animate at a reduced speed for readability. Fan telemetry is not a map of the lighting headers.
+**Fans** works the same way on any PC:
+
+1. Pick an effect from **Simple**, **Motion** or **Scenes**. Each tile previews its colors.
+2. Set the colors. Solid takes one color, Gradient two to four, and motion effects one to four. Choose **+** to add a color, then select a circle and pick its color on the wheel. Scenes such as Rainbow wave use their own colors, so the wheel hides.
+3. Adjust **Speed**, **Size**, **Direction** and **Brightness**. Each option appears only when the effect uses it.
+4. Under **Setup**, set how many fans share each ARGB header and the total LEDs on that header. The preview splits the LEDs across those fans the way a daisy chain does.
+
+The preview draws one fan unless you choose more in Setup. It never counts sensors as fans, because a hub or pump can report a speed without being a lit fan. The speed shown is the average of fans reporting more than 0 RPM, including GPU fans when the sensor helper provides them. The blades turn slower than the real fans so you can see the motion. If no speed is reported, the preview says so.
+
+The preview refreshes 60 times a second while Sentinel is the active window and 20 times a second behind other windows. It stops when you leave Fans or minimize.
 
 The optional Corsair path requires the signed PawnIO driver and `PawnIOLib.dll` in its default location. Place the unmodified `SmbusPIIX4.bin` from [PawnIO.Modules 0.2.12](https://github.com/namazso/PawnIO.Modules/releases/tag/0.2.12) beside `PCSentinel4.exe`. The app requires SHA-256 `91f9b4b1c39e3d399ce48477a89d8f6bd3e58a2241064a4daec3a1513dff56e5`. The module is not bundled. [Module source](https://github.com/namazso/PawnIO.Modules/blob/0.2.12/SmbusPIIX4.p).
 
-Native fan effects are separate, target the Gigabyte B850M EAGLE WIFI6E ICE and require confirmation. Lighting does not change fan speeds.
+Sending an effect to fans requires the Gigabyte B850M EAGLE WIFI6E ICE and one confirmation. Lighting never changes fan speeds.
 
 ## Build and check
 

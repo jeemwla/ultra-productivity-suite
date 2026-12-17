@@ -28,9 +28,21 @@ fn index(i: usize) -> u32 {
     [ACCENT, MINT, CORAL, VIOLET][i.min(3)]
 }
 pub fn is_toggle(id: i32) -> bool {
-    matches!(id, CHECK | MATH | REVERSE) || (DAYS..DAYS + 7).contains(&id)
+    matches!(id, CHECK | MATH) || (DAYS..DAYS + 7).contains(&id)
 }
 const PROPERTY: &[u16] = &[85, 108, 116, 114, 97, 67, 104, 101, 99, 107, 0];
+const LEVEL: &[u16] = &[85, 108, 116, 114, 97, 76, 101, 118, 101, 108, 0];
+fn chip(id: i32) -> bool {
+    matches!(id, TEMPO | SIZE | REVERSE | DIM | CHAIN)
+}
+/// Remember which of `count` steps an option chip is on, for its level dots.
+pub unsafe fn level(h: HWND, level: usize, count: usize) {
+    let packed = ((count.min(255) << 8) | level.min(255)) + 1;
+    if GetPropW(h, LEVEL.as_ptr()) as usize != packed {
+        SetPropW(h, LEVEL.as_ptr(), packed as _);
+        InvalidateRect(h, null(), 0);
+    }
+}
 pub unsafe fn checked(h: HWND) -> bool {
     !GetPropW(h, PROPERTY.as_ptr()).is_null()
 }
@@ -615,7 +627,8 @@ unsafe fn draw(d: &DRAWITEMSTRUCT) {
     let mut buf = [0u16; 256];
     let n = GetWindowTextW(h, buf.as_mut_ptr(), 256);
     let title = String::from_utf16_lossy(&buf[..n as usize]);
-    let nav = matches!(id, SUMMARY | PROCESSES | SENSORS | LIGHTS | RAM_TAB..=DEVICE_TAB | COLOR_A | COLOR_B | BOTH..=TWO);
+    let nav =
+        matches!(id, SUMMARY | PROCESSES | SENSORS | LIGHTS | RAM_TAB..=DEVICE_TAB | BOTH..=TWO);
     let hover = GetWindowLongPtrW(h, GWLP_USERDATA).clamp(0, 100) as u32;
     let pressed = d.itemState & ODS_SELECTED != 0;
     let disabled = d.itemState & ODS_DISABLED != 0;
@@ -656,6 +669,63 @@ unsafe fn draw(d: &DRAWITEMSTRUCT) {
             r,
             GetWindowLongPtrW(h, GWLP_USERDATA).clamp(0, 100) as f64 / 100.,
         );
+    } else if chip(id) {
+        // Option chip: small label, the current value, and one dot per step.
+        let ac = MINT;
+        let bg = if disabled {
+            0x1b2335
+        } else if pressed {
+            blend(PANEL, ac, 30)
+        } else {
+            blend(PANEL, 0x263f58, hover)
+        };
+        rounded(dc, r, 9, bg, blend(EDGE, ac, hover / 2));
+        let (label, value) = title.split_once(": ").unwrap_or(("", &title));
+        let width = layout::logical(r.right);
+        let high = layout::logical(r.bottom);
+        let packed = GetPropW(h, LEVEL.as_ptr()) as usize;
+        let (count, step) = if packed == 0 {
+            (0, 0)
+        } else {
+            ((packed - 1) >> 8, (packed - 1) & 255)
+        };
+        // Narrow chips keep the words and drop the dots.
+        let dots = if count > 2 && width >= 112 {
+            count as i32
+        } else {
+            0
+        };
+        let room = if dots > 0 { dots * 9 + 14 } else { 10 };
+        let mid = high / 2;
+        text(
+            dc,
+            label,
+            bounds(12, mid - 17, width - room, mid),
+            11,
+            500,
+            MUTED,
+            0,
+        );
+        text(
+            dc,
+            value,
+            bounds(12, mid - 2, width - room, mid + 17),
+            14,
+            600,
+            INK,
+            0,
+        );
+        for i in 0..dots {
+            let x = width - room + 4 + i * 9;
+            let lit = i <= step as i32;
+            let old = SelectObject(dc, GetStockObject(DC_BRUSH));
+            let pen = SelectObject(dc, GetStockObject(DC_PEN));
+            SetDCBrushColor(dc, color(if lit { ac } else { EDGE }));
+            SetDCPenColor(dc, color(if lit { ac } else { EDGE }));
+            Ellipse(dc, px(x), px(mid - 3), px(x + 7), px(mid + 4));
+            SelectObject(dc, old);
+            SelectObject(dc, pen);
+        }
     } else if nav {
         let bg = if selected {
             MINT
@@ -895,6 +965,7 @@ unsafe extern "system" fn button(
             if checked(h) {
                 RemovePropW(h, PROPERTY.as_ptr());
             }
+            RemovePropW(h, LEVEL.as_ptr());
             if HOT.get() == h {
                 HOT.set(null_mut());
             }

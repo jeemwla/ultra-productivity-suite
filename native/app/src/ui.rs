@@ -43,11 +43,6 @@ const FAN: i32 = 40;
 const FAN_MODE: i32 = 41;
 const FAN_STOP: i32 = 42;
 const PREVIEW: i32 = 70;
-const FIRST: i32 = 71;
-const LAST: i32 = 72;
-const SPEED: i32 = 73;
-const LIGHT: i32 = 74;
-const PREV: i32 = 75;
 const REVERSE: i32 = 76;
 const FAN_LABEL: i32 = 77;
 mod dashboard;
@@ -60,8 +55,6 @@ const RAM_TAB: i32 = 111;
 const FANS_TAB: i32 = 112;
 const DEVICE_TAB: i32 = 113;
 const SCENE: i32 = 114;
-const COLOR_A: i32 = 115;
-const COLOR_B: i32 = 116;
 const TEMPO: i32 = 117;
 const DIM: i32 = 119;
 const DETAILS: i32 = 120;
@@ -69,6 +62,9 @@ const DONE: i32 = 121;
 const BOTH: i32 = 122;
 const ONE: i32 = 123;
 const TWO: i32 = 124;
+const SWATCHES: i32 = 125;
+const SIZE: i32 = 126;
+const CHAIN: i32 = 127;
 #[cfg(not(feature = "silent-test"))]
 pub(crate) use ram::live;
 const RAM_PAIR: i32 = 87;
@@ -125,10 +121,7 @@ unsafe extern "system" fn procedure(h: HWND, m: u32, a: WPARAM, b: LPARAM) -> LR
             layout::minimum(b);
             return 0;
         }
-        WM_COMMAND
-            if (a >> 16) == EN_CHANGE as usize
-                && matches!((a & 0xffff) as i32, FIRST..=LIGHT | FAN_COUNT) =>
-        {
+        WM_COMMAND if (a >> 16) == EN_CHANGE as usize && (a & 0xffff) as i32 == FAN_COUNT => {
             a & 0xffff
         }
         WM_COMMAND if (a >> 16) == BN_CLICKED as usize => {

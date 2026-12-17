@@ -428,7 +428,7 @@ impl Dashboard {
                 match active {
                     PROCESSES => "Top processes by memory  /  CPU use across all processors",
                     SENSORS => "All available readings  /  Live data from this computer",
-                    LIGHTS => "Fan lighting   /   Gigabyte ARGB   ·   3 mirrored headers",
+                    LIGHTS => "Lighting   /   ARGB fans, RGB memory and Windows lighting devices",
                     _ => "SYSTEM AT A GLANCE",
                 },
             );
@@ -460,6 +460,14 @@ impl Dashboard {
             );
             return Ok(());
         }
+        if id == fans::FINISHED as i32
+            || (self.section == LIGHTS
+                && studio::target() == FANS_TAB
+                && !w.minimized()
+                && fans::owns(id))
+        {
+            return self.fans.command(w, id);
+        }
         if self.section == LIGHTS && !w.minimized() && (WHEEL..=DETAILS).contains(&id) {
             if id == SCENE {
                 unsafe {
@@ -474,19 +482,10 @@ impl Dashboard {
             if id != WHEEL {
                 studio::view(w, true);
             }
-            if studio::target() == FANS_TAB && matches!(id, FANS_TAB | COLOR_A | COLOR_B | DETAILS)
-            {
+            if studio::target() == FANS_TAB && id == FANS_TAB {
                 self.fans.show(w)?;
             }
             return Ok(());
-        }
-        if id == fans::FINISHED as i32
-            || (self.section == LIGHTS
-                && studio::target() == FANS_TAB
-                && !w.minimized()
-                && matches!(id,FAN..=FAN_COUNT|PREVIEW..=REVERSE))
-        {
-            return self.fans.command(w, id);
         }
         if id == TICK as i32 || matches!(id, CHECK | PROCESSES | SUMMARY | SENSORS) {
             if w.minimized() || unsafe { IsWindowVisible(w.h) == 0 } {

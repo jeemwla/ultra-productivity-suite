@@ -150,22 +150,44 @@ unsafe fn controls(h: HWND, width: i32, height: i32) {
                 let x = 26 + left + 16;
                 let width = right - x;
                 let end = height - 72;
-                set(WHEEL, 26, 198, left, (end - 198).min(540));
-                let controls = end - 189;
-                set(PREVIEW, x, 198, width, controls - 206);
                 let half = (width - 8) / 2;
-                set(COLOR_A, x, controls, half, 38);
-                set(COLOR_B, x + half + 8, controls, half, 38);
-                set(PREV, x, controls + 48, 39, 38);
-                set(FAN_MODE, x + 45, controls + 48, width - 156, 38);
-                set(REVERSE, right - 104, controls + 48, 104, 38);
-                let third = (width - 12) / 3;
-                set(TEMPO, x, controls + 96, third, 38);
-                set(DIM, x + third + 6, controls + 96, third, 38);
-                set(DETAILS, x + 2 * third + 12, controls + 96, third, 38);
-                set(FAN_COUNT, x, controls + 146, 62, 38);
-                set(FAN, x + 70, controls + 146, width - 166, 38);
-                set(FAN_STOP, right - 88, controls + 146, 88, 38);
+                if studio::target() == FANS_TAB {
+                    // Left: color circles over the wheel, or one palette card for scenes.
+                    if fans::shown(WHEEL) {
+                        set(SWATCHES, 26, 196, left, 96);
+                        set(WHEEL, 26, 296, left, (end - 296).min(460));
+                    } else {
+                        set(SWATCHES, 26, 198, left, 176.min(end - 198));
+                    }
+                    // Right: preview, gallery, option chips, then start.
+                    let start = end - 40;
+                    let options = start - 48;
+                    let gallery = options - 124;
+                    set(PREVIEW, x, 198, width, gallery - 210);
+                    set(FAN_MODE, x, gallery, width, 114);
+                    let chips = fans::chips();
+                    // Fill the row with up to four chips; fewer keep a natural width.
+                    let n = chips.len().max(3) as i32;
+                    for (i, id) in chips.iter().enumerate() {
+                        let i = i as i32;
+                        set(
+                            *id,
+                            x + (width + 8) * i / n,
+                            options,
+                            (width + 8) / n - 8,
+                            40,
+                        );
+                    }
+                    let chain = width * 42 / 100;
+                    set(CHAIN, x, options, chain, 40);
+                    set(FAN_LABEL, x + chain + 8, options, width - chain - 92, 40);
+                    set(FAN_COUNT, right - 72, options + 1, 72, 38);
+                    set(DETAILS, x, start, 96, 40);
+                    set(FAN, x + 104, start, width - 200, 40);
+                    set(FAN_STOP, right - 88, start, 88, 40);
+                } else {
+                    set(WHEEL, 26, 198, left, (end - 198).min(540));
+                }
                 for i in 0..3 {
                     set(
                         BOTH + i,
