@@ -56,11 +56,12 @@ button:focus-visible{outline:2px solid var(--bar-active);outline-offset:-2px}
 .grp[aria-expanded=true]:hover .collapse-mark::after{background:var(--ink)}
 .grp.now,.grp.now .folder,.grp.now .collapse-mark{transition:none}
 @media(prefers-reduced-motion:reduce){.grp,.grp .folder,.grp .collapse-mark,.tray,.tray.open .win{transition:none!important}}
-/* Phone-style folder tile: up to 4 real app icons in a 2x2 grid, fully opaque, no overlap */
+/* Folder previews scale with the measured icon size, keeping each app recognizable on HiDPI taskbars. */
 .folder{position:relative;width:var(--app-icon-size,24px);height:var(--app-icon-size,24px);border-radius:6px;background:rgba(255,255,255,.14);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);
-  display:grid;grid-template-columns:repeat(2,calc(var(--app-icon-size,24px)*3/8));grid-template-rows:repeat(2,calc(var(--app-icon-size,24px)*3/8));gap:calc(var(--app-icon-size,24px)/12);padding:calc(var(--app-icon-size,24px)/12);place-content:center}
-.folder img,.folder .ph{width:calc(var(--app-icon-size,24px)*3/8);height:calc(var(--app-icon-size,24px)*3/8);border-radius:3px;display:block}
-.folder:not(:has(> :nth-child(3))){grid-template-rows:calc(var(--app-icon-size,24px)*3/8)}
+  display:grid;grid-template-columns:repeat(2,calc(var(--app-icon-size,24px)*5/12));grid-template-rows:repeat(2,calc(var(--app-icon-size,24px)*5/12));gap:calc(var(--app-icon-size,24px)/24);padding:calc(var(--app-icon-size,24px)/24);place-content:center}
+.folder img,.folder .ph{width:calc(var(--app-icon-size,24px)*5/12);height:calc(var(--app-icon-size,24px)*5/12);border-radius:3px;display:block;object-fit:contain}
+.folder.n2{grid-template-rows:calc(var(--app-icon-size,24px)/2);grid-template-columns:repeat(2,1fr);padding:0;gap:0}
+.folder.n2 img,.folder.n2 .ph{width:calc(var(--app-icon-size,24px)/2);height:calc(var(--app-icon-size,24px)/2)}
 .folder.n1{grid-template-columns:var(--app-icon-size,24px);grid-template-rows:var(--app-icon-size,24px);padding:0}.folder.n1 img,.folder.n1 .ph{width:var(--app-icon-size,24px);height:var(--app-icon-size,24px);border-radius:6px}
 .folder .more-n{position:absolute;right:-7px;top:-6px;min-width:14px;height:14px;padding:0 3px;border-radius:7px;background:#3a3a3a;color:#fff;
   font:600 9px/14px var(--font);text-align:center;font-variant-numeric:tabular-nums;box-shadow:0 0 0 2px #1c1c1c}
@@ -321,7 +322,7 @@ function render(){
     if (!it.folder || uniq.length === 1) return `<div class="group solo" data-cat="${esc(cat)}">${appButton(uniq[0].exe, ws.filter(w => w.exe === uniq[0].exe))}</div>`;
     return `<div class="group" data-cat="${esc(cat)}">
       <button class="grp ${active ? "has-active" : ""} ${open === cat ? "now" : ""}" data-cat="${esc(cat)}" data-label="${esc(label)}" aria-expanded="${open === cat}" aria-controls="group-tray-${index}" aria-label="${esc((open === cat ? "Collapse " : "Expand ") + label)}">
-        <span class="folder" aria-hidden="true">${uniq.slice(0, 4).map(w => img(w.exe)).join("")}${uniq.length > 4 ? `<span class="more-n">${uniq.length}</span>` : ""}</span><span class="collapse-mark" aria-hidden="true"></span><span class="runbar"></span></button>
+        <span class="folder n${Math.min(uniq.length, 4)}" aria-hidden="true">${uniq.slice(0, 4).map(w => img(w.exe)).join("")}${uniq.length > 4 ? `<span class="more-n">${uniq.length}</span>` : ""}</span><span class="collapse-mark" aria-hidden="true"></span><span class="runbar"></span></button>
       <div id="group-tray-${index}" class="tray ${open === cat ? "open now" : ""}" aria-hidden="${open !== cat}" ${open !== cat ? "inert" : ""}><div class="inner">${uniq.map(u => appButton(u.exe, ws.filter(w => w.exe === u.exe))).join("")}</div></div></div>`;
   }).join("");
   shownHwnds = [...shown];

@@ -5,10 +5,10 @@
   "categories": {
     "Games": ["riot", "league", "valorant", "steam", "epicgames", "battle.net", "eadesktop", "ealauncher", "ubisoft", "upc.exe", "minecraft", "javaw", "roblox", "hoyoplay", "genshin", "curseforge", "modrinth", "lunar", "prism", "aimlab", "cs2", "fortnite", "overwatch", "aion", "chained", "meccha"],
     "Chat": ["discord", "telegram", "beeper", "kakaotalk", "slack", "teams", "whatsapp", "signal", "messenger", "zoom", "localsend"],
-    "AI": ["chatgpt", "claude", "ollama", "cursor", "comet", "perplexity", "copilot", "codex"],
+    "AI": ["chatgpt", "claude", "ollama", "cursor", "comet", "perplexity", "copilot", "codex", "deepseek", "rho-ui.exe"],
     "Web": ["chrome", "msedge", "firefox", "opera", "brave", "vivaldi", "arc"],
     "Create": ["obs64", "obs32", "resolve", "capcut", "audacity", "clipchamp", "photoshop", "premiere", "figma", "spotify"],
-    "Tools": ["occt", "signalrgb", "icue", "nzxt", "fancontrol", "afterburner", "rtss", "windscribe", "everything", "docker", "windowsterminal", "cmd.exe", "powershell", "code.exe", "trcc", "applicationframehost", "systemsettings", "taskmgr", "notepad", "obsidian", "ultra suite"]
+    "Tools": ["occt", "signalrgb", "icue", "nzxt", "fancontrol", "afterburner", "rtss", "windscribe", "everything", "docker", "windowsterminal", "cmd.exe", "powershell", "code.exe", "trcc", "applicationframehost", "systemsettings", "taskmgr", "notepad", "obsidian", "ultra suite", "ultrasuite4.exe", "pcsentinel4.exe", "coderedalarm4.exe", "ultradock4.exe"]
   },
   "overrides": {}
 }

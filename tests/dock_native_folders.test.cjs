@@ -22,14 +22,16 @@ test('the settings page offers native folder buttons as a switch that starts off
 test('the switch toggles only native_folder_buttons and keeps the rest of the config',()=>{
   const handler=html.match(/\$\("native-folders"\)\.onclick = \(\) => \{([^\n]*)\};/);
   assert.ok(handler,'the switch has a click handler');
-  const calls=[];let renders=0;
+  const calls=[];let renders=0,boards=0;
   const S={config:{keep:['\\a.exe'],inline_window_list:true}};
-  new Function('S','change','renderTop',handler[1])(S,c=>calls.push(c),()=>renders++);
+  const toggle=new Function('S','change','renderTop','renderBoard',handler[1]);
+  toggle(S,c=>calls.push(c),()=>renders++,()=>boards++);
   assert.deepEqual(calls,[{keep:['\\a.exe'],inline_window_list:true,native_folder_buttons:true}]);
   S.config=calls[0];
-  new Function('S','change','renderTop',handler[1])(S,c=>calls.push(c),()=>renders++);
+  toggle(S,c=>calls.push(c),()=>renders++,()=>boards++);
   assert.equal(calls[1].native_folder_buttons,false);
   assert.equal(renders,2);
+  assert.equal(boards,2);
 });
 
 test('the help text says what changes: one taskbar button per folder and Alt+Tab keeps every window',()=>{
