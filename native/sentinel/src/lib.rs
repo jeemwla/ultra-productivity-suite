@@ -52,6 +52,16 @@ impl Monitor {
         rows
     }
 
+    /// Poll the background helper cache without a synchronous system sample on animation frames.
+    pub fn fan_rows(&mut self) -> Vec<String> {
+        #[cfg(windows)]
+        return self.helper.poll(Duration::from_secs(2), |_| {
+            helper::fetch().unwrap_or_default()
+        });
+        #[cfg(not(windows))]
+        Vec::new()
+    }
+
     /// Top eight by working set. Poll on UI ticks; empty while warming up or stale.
     /// CPU is a share of machine time, unavailable until two matching snapshots.
     pub fn sample_processes(&mut self) -> Vec<String> {

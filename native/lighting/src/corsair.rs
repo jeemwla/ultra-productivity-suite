@@ -52,7 +52,23 @@ pub fn pair_present() -> bool {
     let mut buf = vec![0; size as usize];
     (unsafe { GetSystemFirmwareTable(RSMB, 0, Some(&mut buf)) } == size) && matches_inventory(&buf)
 }
-pub fn apply_hex(hex: &str) -> Result<(), String> {
+fn destinations(target: u8) -> Result<&'static [u8], String> {
+    match target {
+        0 => Ok(&crate::dram::ADDRESSES),
+        1 => Ok(&crate::dram::ADDRESSES[..1]),
+        2 => Ok(&crate::dram::ADDRESSES[1..]),
+        _ => Err("Invalid memory selection".into()),
+    }
+}
+#[test]
+fn targets_are_disjoint() {
+    assert_eq!(destinations(0).unwrap(), [0x19, 0x1b]);
+    assert_eq!(destinations(1).unwrap(), [0x19]);
+    assert_eq!(destinations(2).unwrap(), [0x1b]);
+    assert!(destinations(3).is_err());
+}
+pub fn apply_hex(hex: &str, target: u8) -> Result<(), String> {
+    let selected = destinations(target)?;
     let color = crate::dram::parse_hex_color(hex)?;
     use crate::{
         dram,
@@ -107,9 +123,9 @@ pub fn apply_hex(hex: &str) -> Result<(), String> {
         for addr in addresses {
             check(addr)?;
         }
-        for (index, addr) in addresses.into_iter().enumerate() {
+        for (index, addr) in selected.iter().copied().enumerate() {
             bus.block_write(addr, dram::REG_COLOR_BLOCK_1, &packet)
-                .map_err(|e| format!("Only {index} of 2 controllers completed: {e}"))?;
+                .map_err(|e| format!("Completed {index} selected controller(s): {e}"))?;
         }
     }
     Ok(())

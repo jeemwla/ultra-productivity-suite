@@ -220,7 +220,15 @@ fn blend(a: u32, b: u32, t: u32) -> u32 {
     }
     out
 }
-unsafe fn text(dc: HDC, s: &str, mut r: RECT, size: i32, weight: i32, c: u32, align: u32) {
+pub(super) unsafe fn text(
+    dc: HDC,
+    s: &str,
+    mut r: RECT,
+    size: i32,
+    weight: i32,
+    c: u32,
+    align: u32,
+) {
     thread_local! {static CACHE:std::cell::RefCell<std::collections::HashMap<(i32,i32),HFONT>>=std::cell::RefCell::new(std::collections::HashMap::new());}
     let font = CACHE.with_borrow_mut(|fonts| {
         *fonts.entry((px(size), weight)).or_insert_with(|| {
@@ -254,7 +262,7 @@ unsafe fn text(dc: HDC, s: &str, mut r: RECT, size: i32, weight: i32, c: u32, al
     );
     SelectObject(dc, old);
 }
-fn bounds(x: i32, y: i32, r: i32, b: i32) -> RECT {
+pub(super) fn bounds(x: i32, y: i32, r: i32, b: i32) -> RECT {
     RECT {
         left: px(x),
         top: px(y),
@@ -432,6 +440,87 @@ unsafe fn metric(dc: HDC, r: RECT, id: i32, title: &str) {
     }
 }
 
+unsafe fn draw_lights(dc: HDC, r: RECT) {
+    let width = layout::logical(r.right);
+    let height = layout::logical(r.bottom);
+    let [red, green, blue] = studio::shown_rgb();
+    let tint = u32::from_be_bytes([0, red, green, blue]);
+    let pair = ram::active() || studio::target() == RAM_TAB;
+    rounded(dc, r, 16, RAIL, EDGE);
+    let mid = height / 2;
+    let phase = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs_f64()
+        * 1.8;
+    let count = if pair { 2 } else { 1 };
+    let size = (height / 5).clamp(32, 60);
+    for i in 0..count {
+        let tint = if pair {
+            let c = studio::pair()[i as usize];
+            u32::from_be_bytes([0, c[0], c[1], c[2]])
+        } else {
+            tint
+        };
+        let y = mid + (2 * i - count + 1) * (size + 12) / 2 - size / 2;
+        rounded(
+            dc,
+            bounds(20, y, width - 20, y + size),
+            10,
+            blend(PANEL, tint, 15),
+            blend(EDGE, tint, 30),
+        );
+        for j in 0..10 {
+            let x = 26 + j * (width - 52) / 10;
+            let end = 26 + (j + 1) * (width - 52) / 10;
+            let pulse = ((phase - j as f64 * 0.5).cos() + 1.) * 4.;
+            rounded(
+                dc,
+                bounds(x, y + 5, end - 1, y + size / 2),
+                4,
+                blend(tint, INK, pulse as u32),
+                tint,
+            );
+            if pair {
+                fill(
+                    dc,
+                    bounds(x + 3, y + size - 5, end - 3, y + size - 2),
+                    0xb69c66,
+                );
+            }
+        }
+    }
+    text(
+        dc,
+        if pair {
+            "Corsair Vengeance RGB"
+        } else {
+            "Device preview"
+        },
+        bounds(10, 6, width - 10, 38),
+        17,
+        600,
+        INK,
+        DT_CENTER,
+    );
+    text(
+        dc,
+        if pair {
+            match studio::stick() {
+                1 => "Memory 1   ·   Upper preview",
+                2 => "Memory 2   ·   Lower preview",
+                _ => "Both memory sticks",
+            }
+        } else {
+            "Preview   ·   One solid color"
+        },
+        bounds(6, height - 38, width - 6, height - 6),
+        14,
+        450,
+        MUTED,
+        DT_CENTER,
+    );
+}
 unsafe fn draw(d: &DRAWITEMSTRUCT) {
     let id = d.CtlID as i32;
     let h = d.hwndItem;
@@ -526,11 +615,11 @@ unsafe fn draw(d: &DRAWITEMSTRUCT) {
     let mut buf = [0u16; 256];
     let n = GetWindowTextW(h, buf.as_mut_ptr(), 256);
     let title = String::from_utf16_lossy(&buf[..n as usize]);
-    let nav = matches!(id, SUMMARY | PROCESSES | SENSORS | LIGHTS);
+    let nav = matches!(id, SUMMARY | PROCESSES | SENSORS | LIGHTS | RAM_TAB..=DEVICE_TAB | COLOR_A | COLOR_B | BOTH..=TWO);
     let hover = GetWindowLongPtrW(h, GWLP_USERDATA).clamp(0, 100) as u32;
     let pressed = d.itemState & ODS_SELECTED != 0;
     let disabled = d.itemState & ODS_DISABLED != 0;
-    let selected = nav && ACTIVE.get() == id;
+    let selected = nav && (ACTIVE.get() == id || studio::selected(id));
     fill(dc, r, CANVAS);
     if CONTRAST.get() {
         let bg = if selected || pressed {
@@ -546,6 +635,8 @@ unsafe fn draw(d: &DRAWITEMSTRUCT) {
         FillRect(dc, &r, GetSysColorBrush(bg));
         FrameRect(dc, &r, GetSysColorBrush(fg));
         text(dc, &title, r, 16, 600, color(GetSysColor(fg)), DT_CENTER);
+    } else if d.CtlType == ODT_STATIC && id == SCENE {
+        draw_lights(dc, r);
     } else if d.CtlType == ODT_STATIC && id == PREVIEW {
         rounded(dc, r, 14, RAIL, EDGE);
         fans::paint(dc, r, RAIL);
@@ -647,7 +738,8 @@ unsafe fn draw(d: &DRAWITEMSTRUCT) {
     } else {
         let app = layout::kind(GetParent(h));
         let ac = accent(app);
-        let primary = id == FAN
+        let primary = matches!(id, FAN | RAM_PAIR | DONE)
+            || (app == App::Sentinel && id == SECONDARY)
             || id == PRIMARY && app != App::Sentinel
             || id == THIRD && app == App::Alarm && !disabled;
         let on = is_toggle(id) && checked(h);

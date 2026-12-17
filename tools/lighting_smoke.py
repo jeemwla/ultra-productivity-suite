@@ -12,7 +12,8 @@ MOCK = """
 window.calls=[]; window.busy=0; window.peak=0; window.frames=0;
 window.devices=[{id:'native:'+'2'.repeat(24),name:'Gigabyte B850M EAGLE WIFI6E ICE',type:0,
   zones:[48,24,12].map((count,id)=>({id,name:'ARGB_V2_'+(id+1),count,min:1,max:256}))},
-  {id:'dimm:1',name:'Corsair DDR5',type:1,controllable:false,zones:[{name:'DIMM A'}]},
+  {id:'dimm:1',name:'Corsair Vengeance RGB',model:'CMH32GX5M2E6000C36',type:1,controllable:false,zones:[{name:'Memory 1'}]},
+  {id:'dimm:2',name:'Corsair Dominator RGB',model:'CMT32GX5M2X7200C34',type:1,controllable:false,zones:[{name:'Memory 2'}]},
   {id:'led',name:'LED strip',type:0,zones:[{id:0,name:'LED_C',count:1,min:1,max:1}]}];
 window.sync=true;
 window.api=async(path,opts)=>{
@@ -41,6 +42,8 @@ def run(browser):
     assert not errors, errors
     assert page.is_visible('#fan-studio') and not page.is_visible('#rgb-actions')
     assert not ev('calls.length')
+    assert page.locator('#rgb-targets button').nth(1).inner_text().startswith('Memory')
+    assert ev("[...document.querySelectorAll('#rgb-targets button')].filter(b=>b.innerText.startsWith('Memory')).length===1")
     for width in [980, 660, 380, 320, 980]:
         page.set_viewport_size({'width': width, 'height': 820})
         assert ev('document.documentElement.scrollWidth') <= width, width
@@ -66,6 +69,9 @@ def run(browser):
     assert ev('calls.at(-1).body.pixels.length===144')
     page.locator('#rgb-targets button').nth(1).click()
     assert page.is_visible('#rgb-unavailable') and not page.is_visible('#fan-studio')
+    assert ev("document.querySelector('#rgb-unavailable').innerText.includes('Memory 1 · CMH32GX5M2E6000C36') && document.querySelector('#rgb-unavailable').innerText.includes('Memory 2 · CMT32GX5M2X7200C34')")
+    assert page.locator('#rgb-unavailable').inner_text().startswith('Memory 1')
+    assert not page.is_visible('#rgb-actions') and not page.is_visible('#rgb-off')
     before = ev('calls.length')
     page.wait_for_timeout(310)
     assert ev('calls.length') == before

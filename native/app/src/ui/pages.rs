@@ -3,6 +3,13 @@ use ultra_alarm::Engine;
 use ultra_dock::Dock;
 use ultra_sentinel::Monitor;
 
+pub(super) const ALARM_MODE: i32 = 160;
+pub(super) const TIMER_MODE: i32 = 161;
+pub(super) const QUICK_1: i32 = 162;
+pub(super) const QUICK_5: i32 = 163;
+pub(super) const QUICK_10: i32 = 164;
+pub(super) const QUICK_25: i32 = 165;
+
 type Result<T = ()> = std::result::Result<T, String>;
 enum Job {
     Found(Result<Vec<LampDevice>>),
@@ -16,6 +23,7 @@ pub(super) enum Page {
         ringing: Option<String>,
         started: Option<Instant>,
         history: bool,
+        timer_mode: bool,
     },
     Dock(Box<Dock>),
 }
@@ -65,12 +73,13 @@ impl Page {
                     w.control(METRIC + i, "STATIC", "Reading", 13, [0, 0, 0, 0]);
                 }
                 fans::build(w);
+                studio::build(w);
                 w.label(4, "Monitoring pauses when hidden.", [190, 62, 300, 28]);
                 w.check(CHECK, "Gaming mode (10 s)", [493, 59, 205, 30]);
                 w.list(LIST, [22, 97, 676, 156]);
                 w.label(5, "Windows Dynamic Lighting   /   RAM", [22, 268, 675, 27]);
                 w.list(MODULES, [22, 300, 676, 76]);
-                w.button(RAM_PAIR, "Apply to both DIMMs", [0; 4]);
+                w.button(RAM_PAIR, "Live color on both sticks", [0; 4]);
                 unsafe {
                     EnableWindow(
                         w.child(RAM_PAIR),
@@ -80,11 +89,11 @@ impl Page {
                         ),
                     );
                 }
-                w.button(PRIMARY, "Find lighting devices", [22, 389, 184, 38]);
+                w.button(PRIMARY, "Find devices", [22, 389, 184, 38]);
                 w.label(6, "Hex color", [229, 398, 81, 25]);
-                w.edit(INPUT, "39A8FF", [312, 392, 115, 32]);
+                w.edit(INPUT, "00008B", [312, 392, 115, 32]);
                 w.set(INPUT, "00008B");
-                w.button(SECONDARY, "Apply to selected device", [447, 389, 250, 38]);
+                w.button(SECONDARY, "Apply color", [447, 389, 250, 38]);
                 w.label(STATUS,"Windows Dynamic Lighting controls selected compatible devices only. Names are not type detection; confirm the exact target before applying.",[22,443,675,60]);
                 Self::Sentinel(Box::new(Dashboard {
                     fans: Default::default(),
@@ -98,10 +107,20 @@ impl Page {
             App::Alarm => {
                 let engine = Engine::open(&app.data()?)?;
                 w.label(4,"Keep this app running. This alpha does not wake a sleeping PC. Use a backup alarm.",[22,58,675,42]);
+                w.button(ALARM_MODE, "Alarm", [22, 102, 120, 38]);
+                w.button(TIMER_MODE, "Timer", [152, 102, 120, 38]);
                 w.edit(INPUT, "Alarm or timer name", [22, 102, 247, 34]);
                 w.edit(TIME, "HH:MM or seconds", [280, 102, 173, 34]);
                 w.button(PRIMARY, "Set alarm", [465, 99, 103, 39]);
                 w.button(SECONDARY, "Start timer", [578, 99, 120, 39]);
+                for (id, label) in [
+                    (QUICK_1, "1 min"),
+                    (QUICK_5, "5 min"),
+                    (QUICK_10, "10 min"),
+                    (QUICK_25, "25 min"),
+                ] {
+                    w.button(id, label, [22, 143, 100, 34]);
+                }
                 w.label(5, "Repeat", [22, 155, 68, 25]);
                 for (i, name) in ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
                     .iter()
@@ -130,6 +149,7 @@ impl Page {
                     history: false,
                     ringing: None,
                     started: None,
+                    timer_mode: false,
                 }
             }
             App::Dock => {
@@ -203,9 +223,22 @@ impl Page {
                 ringing,
                 started,
                 history,
+                timer_mode,
             } => {
                 let label = w.get(INPUT);
                 match id {
+                    ALARM_MODE => *timer_mode = false,
+                    TIMER_MODE => *timer_mode = true,
+                    QUICK_1 | QUICK_5 | QUICK_10 | QUICK_25 => {
+                        *timer_mode = true;
+                        let minutes = match id {
+                            QUICK_1 => 1,
+                            QUICK_5 => 5,
+                            QUICK_10 => 10,
+                            _ => 25,
+                        };
+                        w.set(TIME, &(minutes * 60).to_string());
+                    }
                     PRIMARY => {
                         let (h, m) = clock(&w.get(TIME))?;
                         let mask = (0..7).fold(0u8, |a, i| a | ((w.checked(DAYS + i) as u8) << i));
@@ -297,6 +330,49 @@ impl Page {
                     },
                 );
                 unsafe {
+                    for control in [
+                        ALARM_MODE,
+                        TIMER_MODE,
+                        QUICK_1,
+                        QUICK_5,
+                        QUICK_10,
+                        QUICK_25,
+                        5,
+                        PHRASE,
+                        MATH,
+                        DAYS,
+                        DAYS + 1,
+                        DAYS + 2,
+                        DAYS + 3,
+                        DAYS + 4,
+                        DAYS + 5,
+                        DAYS + 6,
+                    ] {
+                        let quick = (QUICK_1..=QUICK_25).contains(&control);
+                        visible(w.child(control), !quick || *timer_mode);
+                    }
+                    for control in [
+                        5,
+                        PHRASE,
+                        MATH,
+                        DAYS,
+                        DAYS + 1,
+                        DAYS + 2,
+                        DAYS + 3,
+                        DAYS + 4,
+                        DAYS + 5,
+                        DAYS + 6,
+                    ] {
+                        visible(w.child(control), !*timer_mode);
+                    }
+                    w.set(ALARM_MODE, if !*timer_mode { "● Alarm" } else { "Alarm" });
+                    w.set(TIMER_MODE, if *timer_mode { "● Timer" } else { "Timer" });
+                    visible(w.child(PRIMARY), !*timer_mode);
+                    visible(w.child(SECONDARY), *timer_mode);
+                    w.set(4,if *timer_mode {"Pick a duration or enter seconds, then start your timer."}else{"Enter a local time like 07:30. Leave repeat days blank for a one-time alarm."});
+                    visible(w.child(RESPONSE), ringing.is_some());
+                    visible(w.child(THIRD), ringing.is_some());
+                    visible(w.child(FOURTH), ringing.is_some());
                     EnableWindow(w.child(PAUSE), i32::from(!*history));
                     EnableWindow(w.child(FIFTH), i32::from(!*history));
                     EnableWindow(w.child(ACK), i32::from(*history));
@@ -341,15 +417,6 @@ impl Dashboard {
             let active = self.section;
             unsafe {
                 style::section(w.h, active);
-                for k in [
-                    5, 6, MODULES, PRIMARY, SECONDARY, INPUT, FAN, FAN_MODE, FAN_COUNT, FAN_STOP,
-                    RAM_PAIR,
-                ] {
-                    visible(w.child(k), active == LIGHTS);
-                }
-                for k in PREVIEW..FAN_LABEL + 5 {
-                    visible(w.child(k), active == LIGHTS);
-                }
                 for k in METRIC..METRIC + 6 {
                     visible(w.child(k), active == SUMMARY);
                 }
@@ -365,12 +432,13 @@ impl Dashboard {
                     _ => "SYSTEM AT A GLANCE",
                 },
             );
-            if active != LIGHTS || w.minimized() {
+            studio::view(w, active == LIGHTS && !w.minimized());
+            if active != LIGHTS || w.minimized() || studio::target() != FANS_TAB {
                 self.fans.hide(w);
             }
             if active == LIGHTS {
                 w.timer(None);
-                if !w.minimized() {
+                if !w.minimized() && studio::target() == FANS_TAB {
                     self.fans.show(w)?;
                 }
                 return Ok(());
@@ -379,10 +447,44 @@ impl Dashboard {
                 "Live readings pause while minimized. Gaming mode refreshes every 10 seconds.",
             );
         }
+        if self.section == LIGHTS && studio::target() == RAM_TAB && (BOTH..=TWO).contains(&id) {
+            studio::choose(w, id);
+            w.set(INPUT, &studio::hex(studio::current()));
+            w.set(
+                RAM_PAIR,
+                match id {
+                    ONE => "Live color on Memory 1",
+                    TWO => "Live color on Memory 2",
+                    _ => "Live color on both sticks",
+                },
+            );
+            return Ok(());
+        }
+        if self.section == LIGHTS && !w.minimized() && (WHEEL..=DETAILS).contains(&id) {
+            if id == SCENE {
+                unsafe {
+                    InvalidateRect(w.child(SCENE), null(), 0);
+                }
+                return Ok(());
+            }
+            if matches!(id, RAM_TAB | DEVICE_TAB) {
+                self.fans.hide(w);
+            }
+            studio::change(w, id);
+            if id != WHEEL {
+                studio::view(w, true);
+            }
+            if studio::target() == FANS_TAB && matches!(id, FANS_TAB | COLOR_A | COLOR_B | DETAILS)
+            {
+                self.fans.show(w)?;
+            }
+            return Ok(());
+        }
         if id == fans::FINISHED as i32
             || (self.section == LIGHTS
+                && studio::target() == FANS_TAB
                 && !w.minimized()
-                && matches!(id, FAN..=FAN_COUNT | PREVIEW..=REVERSE))
+                && matches!(id,FAN..=FAN_COUNT|PREVIEW..=REVERSE))
         {
             return self.fans.command(w, id);
         }
@@ -474,16 +576,20 @@ impl Dashboard {
             && !cfg!(feature = "silent-test")
         {
             let color = rgb(&w.get(INPUT))?;
+            let target = studio::stick();
+            let pair = studio::pair();
             if !ultra_lighting::corsair::pair_present() {
                 return Err("No supported Corsair pair detected.".into());
             }
-            if !w.confirm(&format!("Set both Corsair Vengeance RGB DDR5 sticks to #{:02X}{:02X}{:02X}?\n\nThis uses PawnIO and requires administrator approval. It does not save a hardware profile.",color[0],color[1],color[2])){return Ok(());}
+            if studio::target() != RAM_TAB {
+                return Ok(());
+            }
             let (tx, rx) = mpsc::channel();
             let hwnd = w.h as isize;
             std::thread::Builder::new()
                 .name("RAM lighting".into())
                 .spawn(move || {
-                    let _ = tx.send(Job::Sent(ram::request(color)));
+                    let _ = tx.send(Job::Sent(ram::request(color, target, pair)));
                     unsafe {
                         PostMessageW(hwnd as HWND, IO_DONE, 0, 0);
                     }
@@ -504,10 +610,7 @@ impl Dashboard {
                     .ok_or("Find and select a device first.")?
                     .clone();
                 let color = rgb(&w.get(INPUT))?;
-                if !w.confirm(&format!(
-                    "Windows Dynamic Lighting will set #{:02X}{:02X}{:02X} on this selected device:\n\n{}\n\nThis may change every lamp in the device. Continue?",
-                    color[0], color[1], color[2], device.name
-                )) {
+                if studio::target() != DEVICE_TAB || cfg!(feature = "silent-test") {
                     return Ok(());
                 }
                 Some((device, color))

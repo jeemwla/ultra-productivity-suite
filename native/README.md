@@ -1,10 +1,10 @@
-# Ultra Suite 4.0.0-alpha.5 for Windows x64
+# Ultra Suite 4.0.0-alpha.6 for Windows x64
 
 **Use the [stable suite](https://github.com/jeemwla/ultra-productivity-suite/releases/latest) for everyday work.** This is a native Rust preview, not an in-place update. It uses Win32 controls without a Python runtime, WebView2 or a bundled web server. It does not replace every feature of 3.7.
 
 ## Try the alpha
 
-**New in alpha.5:** [PC Sentinel lighting](#lighting-in-pc-sentinel-4-alpha) adds direct color control for a specific Corsair DDR5 pair and separate Windows Dynamic Lighting controls. [Download the preview](https://github.com/jeemwla/ultra-productivity-suite/releases/tag/v4.0.0-alpha.5).
+**New in alpha.6:** [Lighting](#lighting-in-pc-sentinel-4-alpha) has a color wheel, separate device tabs and one Memory section for both sticks. In Code Red Alarm, switch to Timer for quick durations.
 
 **New in alpha.4:** PC Sentinel previews one synchronized pattern across three fan rings. Choose an effect and colors, set speed, direction and brightness, then confirm separately to send lighting to supported hardware. The one-minute alarm starts with a quiet chime, changes to an urgent tone at 20 seconds and reaches full signal at 36 seconds. It never changes the Windows volume slider.
 
@@ -29,7 +29,13 @@ Alarms are local to the alpha. Closing stops delivery. Reminders over 30 minutes
 
 For standard Windows Dynamic Lighting, choose **Lighting > Find lighting devices**, select the exact device, enter a six-digit RGB value and choose **Apply to selected device**. Confirm the device name. A color can affect every lamp on the selected device. Only available, connected peripheral, chassis or unclassified arrays without virtual keys are eligible. A motherboard entry does not identify a RAM module.
 
-**Corsair memory:** the separate **Apply to both DIMMs** action supports one specific configuration: two 16 GB Vengeance RGB DDR5 modules from the `CMH32GX5M2E6000C36` kit on AMD FCH, with two matching Corsair `1B1C:0901` protocol 4 controllers. It requests administrator approval and rechecks the hardware and both checksums. Enter `00008B` for dark blue. The change is temporary. Close other lighting utilities first. If only one stick changes, stop and check the connection before trying again. The stable 3.7 memory list is inventory only.
+**Memory** appears for a supported RGB kit, not just because RAM is installed. The direct control requires two 16 GB Corsair Vengeance RGB DDR5 sticks from the `CMH32GX5M2E6000C36` kit on AMD FCH, with two matching `1B1C:0901` protocol 4 controllers. Close other lighting utilities first.
+
+1. In **Lighting > Memory**, choose **Both**, **Memory 1** or **Memory 2**. These numbers identify the controllers, not physical slot labels.
+2. Pick a color on the wheel or choose a preset. Adjust brightness under the wheel. The illustration shows your selection, not a hardware reading.
+3. Choose **Live color** to apply the selection. Approve the Windows prompt once. In the live editor, choose more colors or switch sticks without another confirmation for each edit. Choose **Done** to finish. The session ends after three idle minutes or ten minutes total. Changes are temporary.
+
+**Fans** shows RPM reported by the sensor helper, including GPU fans when available. The average excludes stopped fans and missing readings. The blades animate at a reduced speed for readability. Fan telemetry is not a map of the lighting headers.
 
 The optional Corsair path requires the signed PawnIO driver and `PawnIOLib.dll` in its default location. Place the unmodified `SmbusPIIX4.bin` from [PawnIO.Modules 0.2.12](https://github.com/namazso/PawnIO.Modules/releases/tag/0.2.12) beside `PCSentinel4.exe`. The app requires SHA-256 `91f9b4b1c39e3d399ce48477a89d8f6bd3e58a2241064a4daec3a1513dff56e5`. The module is not bundled. [Module source](https://github.com/namazso/PawnIO.Modules/blob/0.2.12/SmbusPIIX4.p).
 

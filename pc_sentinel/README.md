@@ -45,9 +45,9 @@ Choose **Lighting > Fans**. Select **All connections** to link the headers, or c
 | --- | --- |
 | Gigabyte B850M EAGLE WIFI6E ICE | Set the three ARGB fan headers together, or change a strip connected to the separate LED_C header. Set the number of LEDs in each chain before applying a color. |
 | Skyloong GK68HE Pro | Send a single color to the keyboard when it's already in Direct mode. The app can't switch modes or confirm the visible color. |
-| Memory modules | The stable app shows detected sticks but does not control their LEDs. Detection does not imply a module has lights. |
+| RGB memory | In 3.7.4, recognized RGB sticks share one Memory panel. Non-RGB memory still appears in system monitoring, not in Lighting. The stable panel is read-only. |
 
-For two Corsair Vengeance RGB DDR5 sticks from the `CMH32GX5M2E6000C36` kit, see [PC Sentinel 4 Alpha](../native/README.md#lighting-in-pc-sentinel-4-alpha). Its **Apply to both DIMMs** action is separate from the Windows Dynamic Lighting device list. It requires compatible controllers and the signed PawnIO components.
+For two Corsair Vengeance RGB DDR5 sticks from the `CMH32GX5M2E6000C36` kit, see [PC Sentinel 4 Alpha](../native/README.md#lighting-in-pc-sentinel-4-alpha). Direct color control requires compatible controllers and the signed PawnIO components.
 
 The last color sent is a record of your selection, not a reading from the lights.
 

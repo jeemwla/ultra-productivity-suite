@@ -62,18 +62,24 @@ class TestLighting(unittest.TestCase):
             rgb.apply(devices[0]['id'],0,'#123456')
         hid.assert_not_called()
 
-    def test_vendor_independent_inventory_does_not_assume_rgb(self):
+    def test_inventory_shows_only_precisely_known_rgb_memory_models(self):
         table = bytearray(8)
-        for handle, manufacturer, size in [(1, 'Kingston', 8192), (2, 'G.Skill', 0x7fff),
-                                           (3, 'empty', 0), (4, 'unknown', 0xffff)]:
+        modules = [(1, 'Kingston', 'EXAMPLE', 8192), (2, 'G.Skill', 'EXAMPLE', 0x7fff),
+                   (3, 'CORSAIR', 'CMK32GX5M2B6000C36', 8192),
+                   (4, 'CORSAIR', 'CMH32GX5M2E6000C36', 8192),
+                   (5, 'CORSAIR', 'CMT32GX5M2X7200C34', 8192),
+                   (6, 'unknown', 'EXAMPLE', 0xffff)]
+        for handle, manufacturer, part, size in modules:
             row = bytearray(32)
             struct.pack_into('<BBH', row, 0, 17, len(row), handle)
             struct.pack_into('<H', row, 12, size)
             struct.pack_into('<I', row, 28, 65536)
             row[23], row[26] = 1, 2
-            table.extend(row + manufacturer.encode() + b'\0EXAMPLE\0\0')
+            table.extend(row + manufacturer.encode() + b'\0' + part.encode() + b'\0\0')
         rows = rgb.memory_info(table)
-        self.assertEqual([d['name'] for d in rows], ['KINGSTON · 8 GB', 'G.SKILL · 64 GB'])
+        self.assertEqual([d['name'] for d in rows], [
+            'Corsair Vengeance RGB · 8 GB', 'Corsair Dominator Platinum RGB · 8 GB'])
+        self.assertEqual([d['model'] for d in rows], [modules[3][2], modules[4][2]])
         self.assertTrue(all(not d['controllable'] and not d['zones'][0]['count'] for d in rows))
         self.assertEqual(rgb.memory_info(table[:24]), [])
 
