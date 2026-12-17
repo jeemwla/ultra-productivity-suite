@@ -47,7 +47,7 @@ running and paused timers with pause, resume and reset.
 
 The Dock settings window has four sections:
 
-- Layout: choose how many apps to keep out of groups. Folders sit alongside Windows buttons by default. Turn on **Native folder buttons** to let Windows combine buttons for grouped apps. Folders hold up to six apps. A single app appears directly.
+- Layout: by default, folder previews sit alongside Windows buttons. Each preview holds up to six apps. Choose how many apps stay outside the folders, or turn on **Native folder buttons** to let Windows combine a whole category instead. Native mode hides the strip's app limit and window list controls without erasing your choices. Single apps keep their Windows buttons.
 - Open apps: each running app with its folder, or a normal taskbar button. Apps pinned in Windows stay as they are.
   Edit turns the list into a grid for making folders.
 - Categories: folder order and the words that sort apps into them; unmatched apps go to Other.

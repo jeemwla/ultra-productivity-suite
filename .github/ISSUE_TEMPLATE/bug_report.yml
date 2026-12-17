@@ -25,7 +25,7 @@ body:
     attributes:
       label: App or bundle version
       description: Check Windows Settings > Apps > Installed apps for the app name or Ultra Suite.
-      placeholder: "3.7.4"
+      placeholder: "3.7.5"
     validations:
       required: true
   - type: dropdown

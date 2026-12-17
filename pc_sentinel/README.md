@@ -2,7 +2,7 @@
 
 When your PC slows down, see what changed before you start closing apps. PC Sentinel puts busy processes, temperatures, fan speeds and network performance in one window.
 
-[Download PC Sentinel 3.7.4 for Windows x64](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.4/PCSentinel-Setup-3.7.4-x64.exe) · [Installation help](../docs/INSTALL.md) · [Compare all apps](../README.md#download-for-windows-x64)
+[Download PC Sentinel 3.7.5 for Windows x64](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.5/PCSentinel-Setup-3.7.5-x64.exe) · [Installation help](../docs/INSTALL.md) · [Compare all apps](../README.md#download-for-windows-x64)
 
 ## Find the cause of a slowdown
 
@@ -45,7 +45,7 @@ Choose **Lighting > Fans**. Select **All connections** to link the headers, or c
 | --- | --- |
 | Gigabyte B850M EAGLE WIFI6E ICE | Set the three ARGB fan headers together, or change a strip connected to the separate LED_C header. Set the number of LEDs in each chain before applying a color. |
 | Skyloong GK68HE Pro | Send a single color to the keyboard when it's already in Direct mode. The app can't switch modes or confirm the visible color. |
-| RGB memory | In 3.7.4, recognized RGB sticks share one Memory panel. Non-RGB memory still appears in system monitoring, not in Lighting. The stable panel is read-only. |
+| RGB memory | In 3.7.5, recognized RGB sticks share one Memory panel. Non-RGB memory still appears in system monitoring, not in Lighting. The stable panel is read-only. |
 
 For two Corsair Vengeance RGB DDR5 sticks from the `CMH32GX5M2E6000C36` kit, see [PC Sentinel 4 Alpha](../native/README.md#lighting-in-pc-sentinel-4-alpha). Direct color control requires compatible controllers and the signed PawnIO components.
 
