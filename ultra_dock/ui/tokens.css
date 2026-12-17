@@ -31,6 +31,12 @@
   /* Motion: short, eased, and zero when the system asks for reduced motion */
   --d-1:120ms; --d-2:180ms; --d-3:320ms;
   --ease:cubic-bezier(.2,.9,.25,1); --ease-inout:cubic-bezier(.4,0,.2,1);
+  /* Motion standard (docs/motion-guidelines.md). New and changed motion uses these; the --d-* and
+     --ease tokens above stay for existing code until each app's owner migrates it. */
+  --motion-dropdown-min:150ms; --motion-dropdown-max:250ms; --motion-standard:200ms;
+  --motion-exit-factor:.8; --motion-stagger:30ms;
+  --motion-ease-enter:ease-out; --motion-ease-move:ease-in-out; --motion-ease-exit:ease-in;
+  --motion-press-scale:.97; --motion-popover-scale:.95; --motion-knob-stretch:1.12;
   /* Disabled controls and the keyboard focus ring */
   --disabled:.4; --focus-w:2px; --focus-gap:2px;
 }
@@ -46,6 +52,7 @@
 }}
 @media (prefers-reduced-motion: reduce){
   :root{--d-1:0ms;--d-2:0ms;--d-3:0ms}
+  :root{--motion-dropdown-min:0ms;--motion-dropdown-max:0ms;--motion-standard:0ms;--motion-stagger:0ms}
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
 }
 /* More contrast (Windows contrast settings or accessibility tools): stronger lines and secondary text */
