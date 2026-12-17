@@ -28,9 +28,13 @@ Check the Sound card for a speaker warning. Choose your output and press Test. K
 
 Choose Set up sensors and approve the Windows permission prompt to add supported temperature, fan and power readings. You don't need a separate monitoring app. Some laptops manage fans without reporting speeds. [Hide Cooling when no fans are reported](SETTINGS.md) if you'd rather skip an empty page.
 
+## I see the same app twice
+
+If an app appears both on the Windows taskbar and in a Dock folder, the folder is an extra shortcut to the same window. Open **Ultra Dock > Layout** and turn on **Native folder buttons** to remove the extra shortcuts. Windows controls whether each group appears as one button. If you still see separate buttons, check **Combine taskbar buttons and hide labels** in Windows taskbar settings.
+
 ## I want my regular taskbar buttons back
 
-In 3.7.1, turn off **Native folder buttons** in Layout to keep separate Windows buttons alongside your folders. Seeing an app both in a folder and on the taskbar is expected. The folder is another way to reach the same window.
+To keep your Windows buttons and add folder previews next to them, turn off **Native folder buttons** in Layout. This also brings back the app limit and window list controls.
 
 To turn off the groups entirely, choose **Show all** in Ultra Dock. If the taskbar is crowded, open Settings from the notification area. Choose **Organize** to return to your groups.
 
