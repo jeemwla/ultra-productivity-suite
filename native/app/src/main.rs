@@ -158,8 +158,8 @@ fn main() {
     let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
     #[cfg(not(feature = "silent-test"))]
     if let [flag, hex] = env::args().skip(1).collect::<Vec<_>>().as_slice() {
-        if flag == "--corsair-pair" && stem.eq_ignore_ascii_case("PCSentinel4") {
-            if let Err(message) = ultra_lighting::corsair::apply_hex(hex) {
+        if flag == "--live-memory" && stem.eq_ignore_ascii_case("PCSentinel4") {
+            if let Err(message) = ui::live(hex) {
                 ui::error(&message);
                 std::process::exit(1);
             }

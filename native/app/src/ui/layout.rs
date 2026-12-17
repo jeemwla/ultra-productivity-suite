@@ -93,6 +93,19 @@ unsafe fn controls(h: HWND, width: i32, height: i32) {
     };
     let set = |id, x, y, cx, cy| place(h, id, off + x, base + y, cx, cy);
     let right = w - 26;
+    if ram::active() {
+        set(9, 26, 20, w - 258, 42);
+        set(8, right - 192, 30, 192, 28);
+        set(WHEEL, 26, 90, w / 2 - 44, height - 180);
+        set(SCENE, w / 2, 152, w / 2 - 26, height - 317);
+        let step = (w / 2 - 14) / 3;
+        for i in 0..3 {
+            set(BOTH + i, w / 2 + step * i, 94, step - 10, 40);
+        }
+        set(DONE, w / 2, height - 133, w / 2 - 26, 44);
+        set(STATUS, 26, height - 68, w - 52, 55);
+        return;
+    }
     if app == App::Suite {
         let hero = if height > 720 { 148 } else { 114 };
         set(9, 26, 22, w - 52, hero);
@@ -128,47 +141,80 @@ unsafe fn controls(h: HWND, width: i32, height: i32) {
                     );
                 }
                 set(LIST, 26, 178, w - 52, height - 255);
-                let y = 288 + (height - 604).min(134);
-                set(PREVIEW, 26, 171, w - 52, y - 180);
-                let step = (w - 42) / 5;
-                for (i, id) in [FIRST, LAST, SPEED, LIGHT, FAN_COUNT]
-                    .into_iter()
-                    .enumerate()
-                {
-                    let x = 26 + i as i32 * step;
-                    set(FAN_LABEL + i as i32, x, y, step - 8, 23);
-                    set(id, x, y + 23, step - 10, 35);
+                let n = if studio::has_memory() { 3 } else { 2 };
+                let tab = (w - 44) / n;
+                set(FANS_TAB, 26, 144, tab - 8, 38);
+                set(RAM_TAB, 26 + tab, 144, tab - 8, 38);
+                set(DEVICE_TAB, 26 + (n - 1) * tab, 144, tab - 8, 38);
+                let left = ((w - 68) * 43 / 100).clamp(280, 480);
+                let x = 26 + left + 16;
+                let width = right - x;
+                let end = height - 72;
+                set(WHEEL, 26, 198, left, (end - 198).min(540));
+                let controls = end - 189;
+                set(PREVIEW, x, 198, width, controls - 206);
+                let half = (width - 8) / 2;
+                set(COLOR_A, x, controls, half, 38);
+                set(COLOR_B, x + half + 8, controls, half, 38);
+                set(PREV, x, controls + 48, 39, 38);
+                set(FAN_MODE, x + 45, controls + 48, width - 156, 38);
+                set(REVERSE, right - 104, controls + 48, 104, 38);
+                let third = (width - 12) / 3;
+                set(TEMPO, x, controls + 96, third, 38);
+                set(DIM, x + third + 6, controls + 96, third, 38);
+                set(DETAILS, x + 2 * third + 12, controls + 96, third, 38);
+                set(FAN_COUNT, x, controls + 146, 62, 38);
+                set(FAN, x + 70, controls + 146, width - 166, 38);
+                set(FAN_STOP, right - 88, controls + 146, 88, 38);
+                for i in 0..3 {
+                    set(
+                        BOTH + i,
+                        x + (width + 6) * i / 3,
+                        198,
+                        (width + 6) / 3 - 6,
+                        38,
+                    );
                 }
-                set(PREV, 26, y + 68, 44, 38);
-                set(FAN_MODE, 78, y + 68, w - 511, 38);
-                set(REVERSE, right - 398, y + 68, 126, 38);
-                set(FAN, right - 260, y + 68, 150, 38);
-                set(FAN_STOP, right - 100, y + 68, 100, 38);
-                set(5, 26, y + 121, w - 248, 24);
-                set(RAM_PAIR, right - 192, y + 112, 192, 34);
-                set(MODULES, 26, y + 149, w - 52, height - 269 - y);
-                let y = height - 112;
-                set(PRIMARY, 26, y, 179, 40);
-                set(6, 219, y + 10, 76, 25);
-                set(INPUT, 295, y + 1, 115, 38);
-                set(SECONDARY, 423, y, right - 423, 40);
+                if studio::target() == RAM_TAB {
+                    set(SCENE, x, 247, width, end - 305);
+                } else {
+                    set(SCENE, x, 198, width, (end - 198) / 2);
+                }
+                set(RAM_PAIR, x, end - 46, width, 44);
+                let list_y = 206 + (end - 198) / 2;
+                set(MODULES, x, list_y, width, end - list_y - 51);
+                set(PRIMARY, x, end - 42, half, 40);
+                set(SECONDARY, x + half + 8, end - 42, half, 40);
                 set(STATUS, 26, height - 60, w - 52, 52);
             }
             App::Alarm => {
                 set(4, 26, 80, w - 52, 28);
-                set(INPUT, 26, 116, w - 496, 36);
-                set(TIME, right - 433, 116, 172, 36);
-                set(PRIMARY, right - 248, 115, 115, 38);
-                set(SECONDARY, right - 123, 115, 123, 38);
-                set(5, 26, 174, 75, 27);
+                set(pages::ALARM_MODE, 26, 116, 112, 38);
+                set(pages::TIMER_MODE, 146, 116, 112, 38);
+                set(INPUT, 26, 164, w - 500, 36);
+                set(TIME, right - 435, 164, 172, 36);
+                set(PRIMARY, right - 125, 163, 125, 38);
+                set(SECONDARY, right - 125, 163, 125, 38);
+                for (i, id) in [
+                    pages::QUICK_1,
+                    pages::QUICK_5,
+                    pages::QUICK_10,
+                    pages::QUICK_25,
+                ]
+                .iter()
+                .enumerate()
+                {
+                    set(*id, 26 + i as i32 * 108, 208, 98, 34);
+                }
+                set(5, 26, 258, 75, 27);
                 let dw = (w - 129) / 7;
                 for i in 0..7 {
-                    set(DAYS + i, 103 + i * dw, 166, dw - 6, 34);
+                    set(DAYS + i, 103 + i * dw, 250, dw - 6, 34);
                 }
-                set(PHRASE, 26, 212, w - 248, 36);
-                set(MATH, right - 184, 212, 184, 36);
+                set(PHRASE, 26, 296, w - 248, 36);
+                set(MATH, right - 184, 296, 184, 36);
                 let y = height - 210;
-                set(LIST, 26, 263, w - 52, y - 276);
+                set(LIST, 26, 340, w - 52, y - 353);
                 set(PROMPT, 26, y, w - 52, 43);
                 set(RESPONSE, 26, y + 48, w - 464, 38);
                 set(THIRD, right - 399, y + 48, 110, 38);
@@ -181,14 +227,14 @@ unsafe fn controls(h: HWND, width: i32, height: i32) {
                 set(STATUS, 26, y + 151, w - 52, 54);
             }
             App::Dock => {
-                set(4, 26, 86, w - 52, 30);
-                let y = height - 130;
-                set(LIST, 26, 128, w - 52, y - 146);
-                set(PRIMARY, 26, y, 110, 40);
-                set(INPUT, 149, y, w - 481, 40);
-                set(SECONDARY, right - 294, y, 156, 40);
-                set(THIRD, right - 126, y, 126, 40);
-                set(STATUS, 26, y + 58, w - 52, 60);
+                set(4, 26, 86, w - 52, 44);
+                let y = height - 145;
+                set(LIST, 26, 142, w - 52, y - 160);
+                set(PRIMARY, 26, y, 120, 42);
+                set(INPUT, 160, y, w - 514, 42);
+                set(SECONDARY, right - 334, y, 178, 42);
+                set(THIRD, right - 146, y, 146, 42);
+                set(STATUS, 26, y + 58, w - 52, 68);
             }
             _ => (),
         }

@@ -6,14 +6,11 @@ use std::sync::{
 };
 use ultra_lighting::effects::{self, Style, MODES, SOLID};
 mod preview;
+mod rpm;
 pub(super) use preview::paint;
 pub const FINISHED: u32 = WM_APP + 19;
 pub const TIMER: usize = 2;
 const PERIOD: Duration = Duration::from_millis(125);
-const EDITORS: [i32; 8] = [
-    FIRST, LAST, SPEED, LIGHT, FAN_COUNT, FAN_MODE, PREV, REVERSE,
-];
-
 pub fn build(w: &Window) {
     w.control(
         PREVIEW,
@@ -64,6 +61,7 @@ impl Scene {
     }
 }
 struct Worker {
+    live: Arc<std::sync::Mutex<Scene>>,
     cancel: Arc<AtomicBool>,
     thread: std::thread::Thread,
     result: Receiver<Result<(), String>>,
@@ -120,7 +118,7 @@ impl Fans {
     fn schedule(&self, w: &Window) -> Result<(), String> {
         unsafe {
             KillTimer(w.h, TIMER);
-            let interval = if self.scene.is_some_and(Scene::moving) {
+            let interval = if self.scene.is_some() {
                 16
             } else if self.armed.is_some() {
                 250
@@ -134,7 +132,7 @@ impl Fans {
         Ok(())
     }
     pub fn show(&mut self, w: &Window) -> Result<(), String> {
-        if self.worker.is_some() || self.armed.is_some() {
+        if self.armed.is_some() {
             return Ok(());
         }
         let scene = match self.settings(w) {
@@ -146,6 +144,19 @@ impl Fans {
                 return Err(e);
             }
         };
+        if let Some(worker) = &self.worker {
+            let mut live = worker
+                .live
+                .lock()
+                .map_err(|_| "Lighting worker unavailable")?;
+            if scene.count != live.count {
+                return Err("Stop output before changing LED count.".into());
+            }
+            *live = scene;
+            self.scene = Some(scene);
+            preview::update(w, self.scene);
+            return Ok(());
+        }
         self.scene = Some(scene);
         preview::update(w, self.scene);
         w.status(if scene.mode == SOLID {
@@ -178,7 +189,7 @@ impl Fans {
                 w.status("Confirmation expired. No fan output started.");
                 self.schedule(w)?;
             }
-            if self.scene.is_some_and(Scene::moving) {
+            if self.scene.is_some() {
                 preview::update(w, self.scene);
             }
             return Ok(());
@@ -187,7 +198,7 @@ impl Fans {
             let Some(worker) = self.worker.take() else {
                 return Ok(());
             };
-            for k in EDITORS {
+            for k in [FAN_COUNT, DETAILS] {
                 unsafe {
                     EnableWindow(w.child(k), 1);
                 }
@@ -209,13 +220,15 @@ impl Fans {
             w.set(FAN, "Start fans");
             return self.show(w);
         }
-        if self.worker.is_some() {
-            w.status("Stop the active effect before starting another.");
+        if self.worker.is_some() && id == FAN {
+            w.status("Fan lighting is live. Choose a new color or press Stop.");
             return Ok(());
         }
         if id != FAN {
             self.armed = None;
-            w.set(FAN, "Start fans");
+            if self.worker.is_none() {
+                w.set(FAN, "Start fans");
+            }
             if matches!(id, FAN_MODE | PREV) {
                 let step = if id == PREV { MODES.len() - 1 } else { 1 };
                 self.mode = (self.mode + step) % MODES.len();
@@ -241,22 +254,25 @@ impl Fans {
         let (tx, rx) = mpsc::channel();
         let cancel = Arc::new(AtomicBool::new(false));
         let signal = cancel.clone();
+        let live = Arc::new(std::sync::Mutex::new(scene));
+        let source = live.clone();
         let target = w.h as isize;
         let handle = std::thread::Builder::new()
             .name("ARGB effect".into())
             .spawn(move || {
-                let _ = tx.send(output(scene, &signal));
+                let _ = tx.send(output(&source, &signal));
                 unsafe {
                     PostMessageW(target as HWND, FINISHED, 0, 0);
                 }
             })
             .map_err(|e| e.to_string())?;
         self.worker = Some(Worker {
+            live,
             cancel,
             thread: handle.thread().clone(),
             result: rx,
         });
-        for k in EDITORS {
+        for k in [FAN_COUNT, DETAILS] {
             unsafe {
                 EnableWindow(w.child(k), 0);
             }
@@ -278,9 +294,10 @@ fn next_slot(due: Instant, now: Instant) -> Instant {
     let remainder = Duration::from_nanos((late.as_nanos() % PERIOD.as_nanos()) as u64);
     now + (PERIOD - remainder)
 }
-fn output(scene: Scene, cancel: &AtomicBool) -> Result<(), String> {
+fn output(source: &std::sync::Mutex<Scene>, cancel: &AtomicBool) -> Result<(), String> {
     let mut controller = ultra_lighting::board::Controller::open()?;
     let mut due = Instant::now();
+    let mut last = None;
     while !cancel.load(Ordering::Acquire) {
         let ready = controller.ready_at()?.unwrap_or(due).max(due);
         let now = Instant::now();
@@ -288,14 +305,17 @@ fn output(scene: Scene, cancel: &AtomicBool) -> Result<(), String> {
             std::thread::park_timeout(ready - now);
             continue;
         }
+        let scene = *source.lock().map_err(|_| "Lighting worker unavailable")?;
+        if !scene.moving() && last == Some(scene) {
+            due = next_slot(due, now);
+            continue;
+        }
         let frame = scene.frame(now);
         if cancel.load(Ordering::Acquire) {
             break;
         }
         controller.send(-1, &frame)?;
-        if !scene.moving() {
-            break;
-        }
+        last = Some(scene);
         due = next_slot(due, Instant::now());
     }
     Ok(())

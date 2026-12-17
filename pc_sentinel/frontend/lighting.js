@@ -24,8 +24,8 @@
       const fan=(device.type===0 && /argb|d_led|addr_led|addressable|digital led/i.test(zone.name)) ||
         (/^fan(?:s|\b|\d)/i.test(zone.name) && ![1,5].includes(device.type));
       const kind=fan?'fans':device.type===1?'memory':device.type===5?'keyboard':'other';
-      const id=fan?'fans:'+device.id:device.id;
-      const name=fan?'Fans':device.label||(kind==='keyboard'?'Keyboard':device.name);
+      const id=fan?'fans:'+device.id:kind==='memory'?'memory':device.id;
+      const name=fan?'Fans':kind==='memory'?'Memory':device.label||(kind==='keyboard'?'Keyboard':device.name);
       if(!map.has(id)) map.set(id,{id,name,kind,items:[]});
       map.get(id).items.push({device,zone});
     }
@@ -131,6 +131,18 @@
       window.fanStudio.select({name:'Simulated fans',count:48,note:'No supported fan controller found. Preview only.'});return;
     }
     const device=group.items[0].device;
+    if(group.kind==='memory'){
+      $('actions').hidden=true;$('off').hidden=true;$('expert').hidden=true;
+      $('zone').hidden=true;document.getElementById('fan-studio').hidden=true;
+      $('device-note').textContent='Detected RGB memory · Read-only in stable PC Sentinel. Supported kits can be controlled in native 4 Alpha.';
+      $('unavailable').hidden=false;$('unavailable').replaceChildren();
+      const list=document.createElement('ul');
+      group.items.forEach(({device:item},i)=>{
+        const row=document.createElement('li');
+        row.textContent=`Memory ${i+1} · ${item.model||item.name}`;list.append(row);
+      });
+      $('unavailable').append(list);return;
+    }
     const supported=device.controllable!==false;
     $('actions').hidden=!supported||fan;$('off').hidden=!supported;
     $('expert').hidden=!supported||fan;
@@ -153,7 +165,7 @@
       $('targets').replaceChildren(...groups.map(g=>{
         const button=document.createElement('button'),device=g.items[0]?.device;
         const title=document.createElement('span'),detail=document.createElement('small');
-        button.type='button';title.textContent=g.name;detail.textContent=g.preview?'Preview only':g.kind==='fans'?g.items.length+' ARGB connections':device.name;
+        button.type='button';title.textContent=g.name;detail.textContent=g.preview?'Preview only':g.kind==='fans'?g.items.length+' ARGB connections':g.kind==='memory'?g.items.length+' RGB sticks':device.name;
         if(device?.controllable===false)detail.textContent+=' · Detected only';
         title.append(detail);button.append(icon(g.kind),title);button.onclick=()=>choose(g);return button;
       }));

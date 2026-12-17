@@ -1,4 +1,4 @@
-# Ultra Suite 4.0.0-alpha.5 for Windows x64
+# Ultra Suite 4.0.0-alpha.6 for Windows x64
 
 **Use the [stable suite](https://github.com/jeemwla/ultra-productivity-suite/releases/latest) for everyday work.** This is a native Rust preview, not an in-place update. It uses Win32 controls without a Python runtime, WebView2 or a bundled web server. It does not replace every feature of 3.7.
 

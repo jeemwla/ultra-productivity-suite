@@ -52,7 +52,25 @@ const REVERSE: i32 = 76;
 const FAN_LABEL: i32 = 77;
 mod dashboard;
 mod fans;
+mod picker;
 mod ram;
+mod studio;
+const WHEEL: i32 = 110;
+const RAM_TAB: i32 = 111;
+const FANS_TAB: i32 = 112;
+const DEVICE_TAB: i32 = 113;
+const SCENE: i32 = 114;
+const COLOR_A: i32 = 115;
+const COLOR_B: i32 = 116;
+const TEMPO: i32 = 117;
+const DIM: i32 = 119;
+const DETAILS: i32 = 120;
+const DONE: i32 = 121;
+const BOTH: i32 = 122;
+const ONE: i32 = 123;
+const TWO: i32 = 124;
+#[cfg(not(feature = "silent-test"))]
+pub(crate) use ram::live;
 const RAM_PAIR: i32 = 87;
 mod layout;
 const SUMMARY: i32 = 51;
@@ -163,7 +181,9 @@ impl Window {
     fn new(app: App) -> Result<Self, String> {
         unsafe {
             SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_SYSTEM_AWARE);
-            let prefix = if cfg!(feature = "silent-test") {
+            let prefix = if ram::active() {
+                "UltraSentinelRamEditor"
+            } else if cfg!(feature = "silent-test") {
                 "UltraSuite4SilentTest"
             } else {
                 "UltraSuite4Alpha"

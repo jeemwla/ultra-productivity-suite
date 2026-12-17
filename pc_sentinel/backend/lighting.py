@@ -9,6 +9,7 @@ from ctypes import wintypes as wt
 import hashlib
 import json
 import os
+import re
 import struct
 import tempfile
 import threading
@@ -220,11 +221,12 @@ def memory_info(data):
             if mb:
                 label = f'Memory {len(result)+1}'
                 token = data[pos+2:pos+4].hex()
-                known = maker == 'CORSAIR' and part.startswith('CMH')
-                name = 'Corsair Vengeance RGB' if known else (maker or 'Memory module')
-                # SMBIOS is inventory, not evidence of LEDs, pixel count or a writable address.
-                reason = ('RGB memory detected. No verified direct lighting connection.' if known else
-                          'Memory detected. This module may not have lights or a supported controller.')
+            # Only RGB-specific Corsair part-number families: Vengeance RGB (CMH)
+            # and Dominator Platinum RGB (CMT). Do not infer lighting from vendor.
+            known = maker == 'CORSAIR' and re.fullmatch(r'CM[HT]\d{2}GX[45]M\d[A-Z0-9]+', part)
+            if known:
+                name = 'Corsair Vengeance RGB' if part.startswith('CMH') else 'Corsair Dominator Platinum RGB'
+                reason = 'RGB memory detected. No verified direct lighting connection.'
                 result.append({'id':'dimm:'+token, 'type':1, 'mode':'Detected', 'controllable':False,
                                'name':f'{name} · {mb/1024:g} GB', 'model':part,
                                'label':label, 'reason':reason,

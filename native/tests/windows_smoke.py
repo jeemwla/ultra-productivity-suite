@@ -134,8 +134,28 @@ def main():
                     message(child(sentinel,41),0xf5)
                     time.sleep(.1)
                     assert 'Orbit' in get_text(child(sentinel,41))
+                    def shown(k):
+                        return bool(c.windll.user32.IsWindowVisible(child(sentinel,k)))
+                    assert shown(110) and not any(shown(k) for k in (71,72,73,74,12,87))
+                    if shown(111):
+                        message(child(sentinel,111),0xf5)
+                        time.sleep(.2)
+                        assert all(shown(i) for i in [110,114,122,123,124,87]) and not shown(70)
+                        for stick in [123,124,122]:
+                            message(child(sentinel,stick),0xf5)
+                            time.sleep(.06)
+                            assert not c.windll.user32.IsWindowEnabled(child(sentinel,87))
+                    message(child(sentinel,113),0xf5)
+                    time.sleep(.15)
+                    assert shown(19) and shown(110) and not any(shown(k) for k in (87,122,123,124))
             print('Status-only hub, separate app windows, six Sentinel cards and isolated lighting passed.')
             # Exercise persistence, timer creation and removal far from a ring.
+            message(child(alarm,161),0xf5)
+            time.sleep(.1)
+            assert c.windll.user32.IsWindowVisible(child(alarm,163))
+            message(child(alarm,163),0xf5)
+            time.sleep(.1)
+            assert get_text(child(alarm,20))=='300'
             field = c.create_unicode_buffer('86400')
             message(child(alarm, 20), 12, 0, c.addressof(field))
             message(child(alarm, 15), 0xf5)
