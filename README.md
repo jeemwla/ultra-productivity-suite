@@ -53,7 +53,9 @@ If you send feedback, it includes your message, category, app and Windows versio
 
 ## Testing the next version
 
-[Download the 4.0 alpha.4 preview](https://github.com/jeemwla/ultra-productivity-suite/releases/tag/v4.0.0-alpha.4) to try the native Rust apps. The dashboard shows PC usage, alarms and timers, and Dock groups. Select a card to open its app. Lighting is inside PC Sentinel.
+[Download the 4.0 alpha.5 preview](https://github.com/jeemwla/ultra-productivity-suite/releases/tag/v4.0.0-alpha.5) to try the native Rust apps. The dashboard shows PC usage, alarms and timers, and Dock groups. Select a card to open its app.
+
+**Looking for RAM lighting?** PC Sentinel 4 Alpha supports one Corsair DDR5 kit on a specific AMD configuration. It also lists eligible Windows Dynamic Lighting devices. [Check the hardware and driver requirements](native/README.md#lighting-in-pc-sentinel-4-alpha) before installing. The stable app lists memory but cannot change its color.
 
 Keep 3.7 for important alarms and taskbar folders. The preview uses separate data. Its Dock groups windows inside the app and its alarm requires an awake PC. [Read the preview guide](native/README.md) before installing.
 
