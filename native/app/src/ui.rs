@@ -6,7 +6,8 @@ use std::{
     sync::mpsc::{self, Receiver},
     time::Instant,
 };
-use ultra_lighting::Device;
+#[cfg(windows)]
+use ultra_lighting::lamp::Device as LampDevice;
 use windows_sys::Win32::{
     Foundation::*,
     Graphics::Gdi::*,
@@ -51,6 +52,8 @@ const REVERSE: i32 = 76;
 const FAN_LABEL: i32 = 77;
 mod dashboard;
 mod fans;
+mod ram;
+const RAM_PAIR: i32 = 87;
 mod layout;
 const SUMMARY: i32 = 51;
 const SENSORS: i32 = 52;

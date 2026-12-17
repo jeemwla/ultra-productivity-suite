@@ -5,7 +5,7 @@ use ultra_sentinel::Monitor;
 
 type Result<T = ()> = std::result::Result<T, String>;
 enum Job {
-    Found(Result<Vec<Device>>),
+    Found(Result<Vec<LampDevice>>),
     Sent(Result),
 }
 pub(super) enum Page {
@@ -24,7 +24,7 @@ pub(super) struct Dashboard {
     section: i32,
     monitor: Monitor,
     warmup: u8,
-    devices: Vec<Device>,
+    devices: Vec<LampDevice>,
     job: Option<Receiver<Job>>,
 }
 impl Page {
@@ -68,18 +68,24 @@ impl Page {
                 w.label(4, "Monitoring pauses when hidden.", [190, 62, 300, 28]);
                 w.check(CHECK, "Gaming mode (10 s)", [493, 59, 205, 30]);
                 w.list(LIST, [22, 97, 676, 156]);
-                w.label(
-                    5,
-                    "RGB memory   /   Optional OpenRGB connection",
-                    [22, 268, 675, 27],
-                );
+                w.label(5, "Windows Dynamic Lighting   /   RAM", [22, 268, 675, 27]);
                 w.list(MODULES, [22, 300, 676, 76]);
-                w.button(PRIMARY, "Find RGB memory", [22, 389, 184, 38]);
+                w.button(RAM_PAIR, "Apply to both DIMMs", [0; 4]);
+                unsafe {
+                    EnableWindow(
+                        w.child(RAM_PAIR),
+                        i32::from(
+                            !cfg!(feature = "silent-test")
+                                && ultra_lighting::corsair::pair_present(),
+                        ),
+                    );
+                }
+                w.button(PRIMARY, "Find lighting devices", [22, 389, 184, 38]);
                 w.label(6, "Hex color", [229, 398, 81, 25]);
                 w.edit(INPUT, "39A8FF", [312, 392, 115, 32]);
-                w.set(INPUT, "39A8FF");
-                w.button(SECONDARY, "Apply to selected module", [447, 389, 250, 38]);
-                w.label(STATUS,"Fans use native control on supported Gigabyte boards. Memory uses an optional OpenRGB connection.",[22,443,675,60]);
+                w.set(INPUT, "00008B");
+                w.button(SECONDARY, "Apply to selected device", [447, 389, 250, 38]);
+                w.label(STATUS,"Windows Dynamic Lighting controls selected compatible devices only. Names are not type detection; confirm the exact target before applying.",[22,443,675,60]);
                 Self::Sentinel(Box::new(Dashboard {
                     fans: Default::default(),
                     section: SUMMARY,
@@ -337,6 +343,7 @@ impl Dashboard {
                 style::section(w.h, active);
                 for k in [
                     5, 6, MODULES, PRIMARY, SECONDARY, INPUT, FAN, FAN_MODE, FAN_COUNT, FAN_STOP,
+                    RAM_PAIR,
                 ] {
                     visible(w.child(k), active == LIGHTS);
                 }
@@ -448,20 +455,44 @@ impl Dashboard {
             };
             match rx.try_recv().map_err(|e| e.to_string())? {
                 Job::Found(result) => {
-                    self.devices = result.map_err(|e| format!("OpenRGB unavailable: {e}"))?;
+                    self.devices = result?;
                     w.rows(
                         MODULES,
                         self.devices.iter().map(|d| d.name.clone()).collect(),
                         false,
                     );
-                    w.status(if self.devices.is_empty(){"No compatible memory found. Set supported RAM to Direct mode in OpenRGB."}else{"Select one module and choose a color. Do not rescan in OpenRGB during a change."});
+                    w.status(if self.devices.is_empty(){"No eligible Windows Dynamic Lighting devices found."}else{"Select the intended device carefully; Windows may revoke control at any time."});
                 }
                 Job::Sent(result) => {
                     result?;
-                    w.status("Color request sent. Check the module visually; the server does not confirm application.");
+                    w.status("Color sent. Check the lights visually.");
                 }
             }
-        } else if (id == PRIMARY || id == SECONDARY) && self.job.is_none() {
+        } else if id == RAM_PAIR
+            && self.section == LIGHTS
+            && self.job.is_none()
+            && !cfg!(feature = "silent-test")
+        {
+            let color = rgb(&w.get(INPUT))?;
+            if !ultra_lighting::corsair::pair_present() {
+                return Err("No supported Corsair pair detected.".into());
+            }
+            if !w.confirm(&format!("Set both Corsair Vengeance RGB DDR5 sticks to #{:02X}{:02X}{:02X}?\n\nThis uses PawnIO and requires administrator approval. It does not save a hardware profile.",color[0],color[1],color[2])){return Ok(());}
+            let (tx, rx) = mpsc::channel();
+            let hwnd = w.h as isize;
+            std::thread::Builder::new()
+                .name("RAM lighting".into())
+                .spawn(move || {
+                    let _ = tx.send(Job::Sent(ram::request(color)));
+                    unsafe {
+                        PostMessageW(hwnd as HWND, IO_DONE, 0, 0);
+                    }
+                })
+                .map_err(|e| e.to_string())?;
+            self.job = Some(rx);
+            w.status("Waiting for the two memory controllers...");
+        } else if (id == PRIMARY || id == SECONDARY) && self.job.is_none() && self.section == LIGHTS
+        {
             let request = if id == PRIMARY {
                 self.devices.clear();
                 w.rows(MODULES, vec![], false);
@@ -470,11 +501,11 @@ impl Dashboard {
                 let device = self
                     .devices
                     .get(w.selected(MODULES)?)
-                    .ok_or("Find and select memory first.")?
+                    .ok_or("Find and select a device first.")?
                     .clone();
                 let color = rgb(&w.get(INPUT))?;
                 if !w.confirm(&format!(
-                    "Send #{:02X}{:02X}{:02X} to {} through OpenRGB?",
+                    "Windows Dynamic Lighting will set #{:02X}{:02X}{:02X} on this selected device:\n\n{}\n\nThis may change every lamp in the device. Continue?",
                     color[0], color[1], color[2], device.name
                 )) {
                     return Ok(());
@@ -484,11 +515,11 @@ impl Dashboard {
             let (tx, rx) = mpsc::channel();
             let hwnd = w.h as isize;
             std::thread::Builder::new()
-                .name("OpenRGB request".into())
+                .name("Windows lighting request".into())
                 .spawn(move || {
                     let result = match request {
-                        None => Job::Found(ultra_lighting::discover()),
-                        Some((d, c)) => Job::Sent(ultra_lighting::set_color(&d, c)),
+                        None => Job::Found(ultra_lighting::lamp::discover_windows()),
+                        Some((d, c)) => Job::Sent(ultra_lighting::lamp::set_windows_color(&d, c)),
                     };
                     let _ = tx.send(result);
                     unsafe {
@@ -502,7 +533,7 @@ impl Dashboard {
                     EnableWindow(w.child(i), 0);
                 }
             }
-            w.status("Contacting OpenRGB on this PC...");
+            w.status("Querying Windows Dynamic Lighting devices...");
         }
         Ok(())
     }

@@ -62,6 +62,21 @@ class TestLighting(unittest.TestCase):
             rgb.apply(devices[0]['id'],0,'#123456')
         hid.assert_not_called()
 
+    def test_vendor_independent_inventory_does_not_assume_rgb(self):
+        table = bytearray(8)
+        for handle, manufacturer, size in [(1, 'Kingston', 8192), (2, 'G.Skill', 0x7fff),
+                                           (3, 'empty', 0), (4, 'unknown', 0xffff)]:
+            row = bytearray(32)
+            struct.pack_into('<BBH', row, 0, 17, len(row), handle)
+            struct.pack_into('<H', row, 12, size)
+            struct.pack_into('<I', row, 28, 65536)
+            row[23], row[26] = 1, 2
+            table.extend(row + manufacturer.encode() + b'\0EXAMPLE\0\0')
+        rows = rgb.memory_info(table)
+        self.assertEqual([d['name'] for d in rows], ['KINGSTON · 8 GB', 'G.SKILL · 64 GB'])
+        self.assertTrue(all(not d['controllable'] and not d['zones'][0]['count'] for d in rows))
+        self.assertEqual(rgb.memory_info(table[:24]), [])
+
     def test_busy_board_does_not_hide_keyboard(self):
         with patch.object(rgb, 'board_devices', side_effect=PermissionError()), patch.object(rgb, 'memory_devices', return_value=[]), patch('pc_sentinel.backend.skyloong.devices',return_value=[{'id':'test'}]):
             self.assertEqual(rgb.list_devices(),[{'id':'test'}])

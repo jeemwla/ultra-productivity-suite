@@ -1,4 +1,4 @@
-# Ultra Suite 4.0.0-alpha.4 for Windows x64
+# Ultra Suite 4.0.0-alpha.5 for Windows x64
 
 **Use the [stable suite](https://github.com/jeemwla/ultra-productivity-suite/releases/latest) for everyday work.** This is a native Rust preview, not an in-place update. It uses Win32 controls without a Python runtime, WebView2 or a bundled web server. It does not replace every feature of 3.7.
 
@@ -23,18 +23,15 @@ Choose one standalone installer or the suite, not both. The unsigned installers 
 
 Alarms are local to the alpha. Closing stops delivery. Reminders over 30 minutes late go into **Missed reminders** instead of ringing. The list retains the most recent 100 records; select a row to mark it as seen. Paused timers keep their remaining time across restarts. Sound stops after a minute; dismissal is separate. A phrase is stored in plain text, so do not use a password. Restart after changing time zones. The 3.7 app can still ring independently.
 
-## Set a solid color on supported RGB memory
+## Lighting in PC Sentinel 4 Alpha
 
-In PC Sentinel, the **Overview** opens first. Use **Processes**, **Sensors** or **Lighting** for details. Lighting controls are never shown in the suite or on the monitoring overview. Native fan effects are limited to compatible Gigabyte B850M EAGLE WIFI6E ICE hardware and require explicit confirmation. RAM support is separate.
+For standard Windows Dynamic Lighting, choose **Lighting > Find lighting devices**, select the exact device, enter a six-digit RGB value and choose **Apply to selected device**. Confirm the device name. A color can affect every lamp on the selected device. Only available, connected peripheral, chassis or unclassified arrays without virtual keys are eligible. A motherboard entry does not identify a RAM module.
 
-1. Use a trusted local [OpenRGB](https://openrgb.org/) installation. Confirm it recognizes each stick separately as DRAM. Select **Direct** mode for the memory and start its SDK server on this PC (port `6742`). Do not expose the server to other machines.
-2. In **PC Sentinel 4 Alpha**, click **Find RGB memory**. Discovery is manual. No server is required for the rest of the monitor.
-3. Select one module by its name and location. Enter a six-digit RGB color like `39A8FF`, choose **Apply to selected module**, and check the target in the confirmation prompt.
-4. Check the LEDs visually. The SDK does not acknowledge physical changes. Do not rescan or change devices in OpenRGB while applying a color. To return control to another profile, choose it in OpenRGB.
+**Corsair memory:** the separate **Apply to both DIMMs** action supports one specific configuration: two 16 GB Vengeance RGB DDR5 modules from the `CMH32GX5M2E6000C36` kit on AMD FCH, with two matching Corsair `1B1C:0901` protocol 4 controllers. It requests administrator approval and rechecks the hardware and both checksums. Enter `00008B` for dark blue. The change is temporary. Close other lighting utilities first. If only one stick changes, stop and check the connection before trying again. The stable 3.7 memory list is inventory only.
 
-Support depends on the controller, not just the brand. The client accepts SDK v2-compatible descriptors, one uniquely located module per controller, one zone, a matching LED layout and an active per-LED Direct mode. It excludes ambiguous, grouped or unsupported devices. The target is rechecked before sending, but the OpenRGB protocol uses a device index, so a concurrent rescan can still change the target. This is an optional OpenRGB integration, not a universal memory driver. No SMBus writes, voltage controls, clock changes or raw RAM access are implemented in this client.
+The optional Corsair path requires the signed PawnIO driver and `PawnIOLib.dll` in its default location. Place the unmodified `SmbusPIIX4.bin` from [PawnIO.Modules 0.2.12](https://github.com/namazso/PawnIO.Modules/releases/tag/0.2.12) beside `PCSentinel4.exe`. The app requires SHA-256 `91f9b4b1c39e3d399ce48477a89d8f6bd3e58a2241064a4daec3a1513dff56e5`. The module is not bundled. [Module source](https://github.com/namazso/PawnIO.Modules/blob/0.2.12/SmbusPIIX4.p).
 
-[OpenRGB protocol reference](https://gitlab.com/CalcProgrammer1/OpenRGB/-/blob/master/Documentation/OpenRGBSDK.md) · [Controller definitions](https://github.com/CalcProgrammer1/OpenRGB/blob/release_0.9/RGBController/RGBController.h)
+Native fan effects are separate, target the Gigabyte B850M EAGLE WIFI6E ICE and require confirmation. Lighting does not change fan speeds.
 
 ## Build and check
 
