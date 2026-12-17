@@ -42,6 +42,10 @@ pub struct Style {
     pub reverse: bool,
     /// Ripple origin around the ring, 0..1.
     pub origin: f64,
+    /// Colors between `first` and `last`, used only when `stops` is 3 or 4.
+    pub middle: [[u8; 3]; 2],
+    /// How many user colors the effect blends, 1..=4. Two is the 3.7 behavior.
+    pub stops: u8,
 }
 impl Style {
     /// The 3.7 panel defaults, with `first` as the primary color.
@@ -54,7 +58,28 @@ impl Style {
             light: 100.,
             reverse: false,
             origin: 0.,
+            middle: [[0x57, 0xea, 0xd2], [0xff, 0x6f, 0xb5]],
+            stops: 2,
         }
+    }
+    /// The user colors in order, `first` to `last`.
+    pub fn palette(&self) -> Vec<[u8; 3]> {
+        match self.stops {
+            0 | 1 => vec![self.first],
+            2 => vec![self.first, self.last],
+            3 => vec![self.first, self.middle[0], self.last],
+            _ => vec![self.first, self.middle[0], self.middle[1], self.last],
+        }
+    }
+    /// Position `q` (0..=1) along the user colors. Two stops is exactly `mix(first, last, q)`.
+    fn shade(&self, q: f64) -> [f64; 3] {
+        let p = self.palette();
+        if p.len() == 1 {
+            return f(p[0]);
+        }
+        let pos = q.clamp(0., 1.) * (p.len() - 1) as f64;
+        let i = (pos.floor() as usize).min(p.len() - 2);
+        mix(f(p[i]), f(p[i + 1]), pos - i as f64)
     }
 }
 
@@ -108,6 +133,12 @@ pub fn frame(mode: usize, n: usize, t: f64, s: &Style) -> Vec<[u8; 3]> {
                 "Breathing" => {
                     q = wave(phase);
                     v = 0.06 + 0.94 * q;
+                    // Three or four colors take turns, changing at the dimmest point.
+                    if s.stops >= 3 {
+                        let p = s.palette();
+                        let k = phase.round().rem_euclid(p.len() as f64) as usize;
+                        c = Some(f(p[k.min(p.len() - 1)]));
+                    }
                 }
                 "Firelight" => {
                     c = Some(mix([255., 34., 0.], [255., 185., 35.], spark * 0.75));
@@ -154,8 +185,14 @@ pub fn frame(mode: usize, n: usize, t: f64, s: &Style) -> Vec<[u8; 3]> {
                 _ => c = Some(a),
             }
             // JavaScript Math.round: halves round up.
-            c.unwrap_or_else(|| mix(a, b, q))
-                .map(|ch| (ch * v * s.light / 100. + 0.5).floor().clamp(0., 255.) as u8)
+            c.unwrap_or_else(|| {
+                if s.stops == 2 {
+                    mix(a, b, q)
+                } else {
+                    s.shade(q)
+                }
+            })
+            .map(|ch| (ch * v * s.light / 100. + 0.5).floor().clamp(0., 255.) as u8)
         })
         .collect()
 }
@@ -185,6 +222,7 @@ mod tests {
                 light: p[7].parse().unwrap(),
                 reverse: p[8] == "1",
                 origin: p[9].parse().unwrap(),
+                ..Style::new([0; 3])
             };
             let n: usize = p[1].parse().unwrap();
             let got = frame(mode, n, p[2].parse().unwrap(), &s);
@@ -216,5 +254,62 @@ mod tests {
         }
         assert_eq!(frame(SOLID, 3, 9., &s), vec![[0, 0xd7, 0xcf]; 3]);
         assert!(frame(0, 0, 0., &s).is_empty());
+    }
+
+    fn mode(name: &str) -> usize {
+        MODES.iter().position(|m| *m == name).unwrap()
+    }
+
+    #[test]
+    fn one_color_effects_only_change_brightness() {
+        let mut s = Style::new([0, 0, 200]);
+        s.stops = 1;
+        for name in ["Ripple", "Comet", "Orbit", "Sparkle"] {
+            for c in frame(mode(name), 24, 0.7, &s) {
+                assert_eq!([c[0], c[1]], [0, 0], "{name} leaked another hue: {c:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn extra_stops_reach_every_user_color() {
+        let mut s = Style::new([255, 0, 0]);
+        s.middle = [[0, 255, 0], [0, 0, 255]];
+        s.last = [255, 255, 255];
+        for stops in [3u8, 4] {
+            s.stops = stops;
+            assert_eq!(s.palette().len(), stops as usize);
+            let ring = frame(mode("Gradient"), 96, 0., &s);
+            for want in s.palette() {
+                let near = ring
+                    .iter()
+                    .any(|c| (0..3).all(|i| c[i].abs_diff(want[i]) <= 12));
+                assert!(near, "{stops} stops: missing {want:?}");
+            }
+        }
+        // Two stops stay the 3.7 blend.
+        s.stops = 2;
+        let two = frame(mode("Gradient"), 8, 0., &s);
+        let legacy = Style {
+            middle: [[9, 9, 9]; 2],
+            ..s
+        };
+        assert_eq!(two, frame(mode("Gradient"), 8, 0., &legacy));
+    }
+
+    #[test]
+    fn breathing_with_three_colors_takes_turns() {
+        let mut s = Style::new([255, 0, 0]);
+        s.middle[0] = [0, 255, 0];
+        s.last = [0, 0, 255];
+        s.stops = 3;
+        s.rate = 40.; // one breath per second
+        let peaks: Vec<[u8; 3]> = (0..4)
+            .map(|k| frame(mode("Breathing"), 1, k as f64, &s)[0])
+            .collect();
+        assert_eq!(
+            peaks,
+            vec![[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 0, 0]]
+        );
     }
 }

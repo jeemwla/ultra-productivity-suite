@@ -125,17 +125,45 @@ def main():
                     message(child(sentinel,40),0xf5)
                     time.sleep(.1)
                     assert get_text(child(sentinel,40)) == 'Confirm start'
-                    color = c.create_unicode_buffer('FFEEDD')
-                    message(child(sentinel,71),12,0,c.addressof(color))
+                    # Any edit, here the Speed chip, cancels a pending start.
+                    message(child(sentinel,117),0xf5)
                     time.sleep(.1)
                     assert get_text(child(sentinel,40)) == 'Start fans'
+                    assert get_text(child(sentinel,117)) == 'Speed: Fast'
                     assert get_text(child(sentinel,12)) == '00008B', 'Fan color changed memory'
                     assert child(sentinel,87) and not c.windll.user32.IsWindowEnabled(child(sentinel,87)), 'Silent build exposed RAM writes'
-                    message(child(sentinel,41),0xf5)
-                    time.sleep(.1)
-                    assert 'Orbit' in get_text(child(sentinel,41))
                     def shown(k):
                         return bool(c.windll.user32.IsWindowVisible(child(sentinel,k)))
+                    def key(k, vk, times=1):
+                        for _ in range(times):
+                            message(child(sentinel,k),0x100,vk)
+                        time.sleep(.15)
+                    gallery, circles = 41, 125
+                    assert shown(gallery) and shown(circles) and shown(110)
+                    assert get_text(child(sentinel,gallery)) == 'Ripple'
+                    key(gallery, 0x27)
+                    assert get_text(child(sentinel,gallery)) == 'Orbit'
+                    assert get_text(child(sentinel,circles)).startswith('2 colors')
+                    key(circles, 0x6B)
+                    assert get_text(child(sentinel,circles)).startswith('3 colors'), 'Plus did not add a color'
+                    # Scenes bring their own palette: no circles, no wheel, no size; speed stays.
+                    key(gallery, 0x27, 6)
+                    assert get_text(child(sentinel,gallery)) == 'Rainbow wave'
+                    assert get_text(child(sentinel,circles)) == 'Built-in colors'
+                    assert not shown(110) and not shown(126) and shown(117) and shown(76)
+                    key(gallery, 0x25, 6)
+                    assert get_text(child(sentinel,gallery)) == 'Orbit'
+                    assert shown(110) and get_text(child(sentinel,circles)).startswith('3 colors')
+                    # Setup swaps the chips for fan count and LED count.
+                    message(child(sentinel,120),0xf5)
+                    time.sleep(.15)
+                    assert shown(127) and shown(43) and not shown(117)
+                    message(child(sentinel,127),0xf5)
+                    time.sleep(.1)
+                    assert get_text(child(sentinel,127)) == 'Fans per header: 2'
+                    message(child(sentinel,120),0xf5)
+                    time.sleep(.15)
+                    assert shown(117) and not shown(127)
                     assert shown(110) and not any(shown(k) for k in (71,72,73,74,12,87))
                     if shown(111):
                         message(child(sentinel,111),0xf5)

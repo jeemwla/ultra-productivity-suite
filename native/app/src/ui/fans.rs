@@ -1,43 +1,86 @@
-//! One scene and monotonic clock for the three mirrored headers and the editor.
+//! Fan lighting editor: effect gallery, color circles that follow the effect, a hero
+//! fan preview and effect-aware chips. One scene and monotonic clock drive the preview
+//! and the mirrored ARGB headers, so what you see is what the fans get.
 use super::*;
+use std::cell::Cell;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc,
 };
-use ultra_lighting::effects::{self, Style, MODES, SOLID};
+use ultra_lighting::effects::{self, Style, MODES};
+mod catalog;
+mod gallery;
+mod kit;
 mod preview;
 mod rpm;
+mod swatches;
 pub(super) use preview::paint;
 pub const FINISHED: u32 = WM_APP + 19;
 pub const TIMER: usize = 2;
 const PERIOD: Duration = Duration::from_millis(125);
-pub fn build(w: &Window) {
-    w.control(
-        PREVIEW,
-        "STATIC",
-        "Three synchronized ARGB headers",
-        13,
-        [0; 4],
-    );
-    for (i, (id, label, value)) in [
-        (FIRST, "Color A · hex", "39A8FF"),
-        (LAST, "Color B · hex", "995EFF"),
-        (SPEED, "Speed · 1–20", "8"),
-        (LIGHT, "Light · 1–100%", "100"),
-        (FAN_COUNT, "LEDs / header", "48"),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        w.label(FAN_LABEL + i as i32, label, [0; 4]);
-        w.edit(id, value, [0; 4]);
-        w.set(id, value);
+
+const SPEEDS: [(&str, f64); 4] = [("Slow", 4.), ("Steady", 8.), ("Fast", 13.), ("Rapid", 19.)];
+const SIZES: [(&str, f64); 3] = [("Small", 3.), ("Medium", 5.), ("Large", 8.)];
+const LIGHTS: [(&str, f64); 4] = [("25%", 25.), ("50%", 50.), ("75%", 75.), ("100%", 100.)];
+const CHIPS: [i32; 4] = [TEMPO, SIZE, REVERSE, DIM];
+/// Every control this editor owns, for routing and visibility.
+pub const CONTROLS: [i32; 12] = [
+    PREVIEW, FAN_MODE, SWATCHES, TEMPO, SIZE, REVERSE, DIM, DETAILS, CHAIN, FAN_LABEL, FAN_COUNT,
+    FAN,
+];
+thread_local! {
+    static SETUP: Cell<bool> = const { Cell::new(false) };
+    static PACE: Cell<u32> = const { Cell::new(0) };
+}
+fn frame_interval(w: &Window) -> u32 {
+    if unsafe { GetForegroundWindow() } == w.root {
+        16
+    } else {
+        50
     }
-    w.button(PREV, "‹", [0; 4]);
-    w.button(FAN_MODE, "Ripple   ›", [0; 4]);
-    w.check(REVERSE, "Reverse", [0; 4]);
+}
+
+pub fn build(w: &Window) {
+    w.control(PREVIEW, "STATIC", "Fan preview", 13, [0; 4]);
+    gallery::build(w);
+    swatches::build(w);
+    for id in [TEMPO, SIZE, REVERSE, DIM, CHAIN] {
+        w.button(id, "", [0; 4]);
+    }
+    w.button(DETAILS, "Setup", [0; 4]);
+    // Right-aligned and vertically centered beside its field.
+    w.control(FAN_LABEL, "STATIC", "LEDs per header", 0x282, [0; 4]);
+    w.edit(FAN_COUNT, "48", [0; 4]);
+    w.set(FAN_COUNT, "48");
     w.button(FAN, "Start fans", [0; 4]);
     w.button(FAN_STOP, "Stop", [0; 4]);
+    Fans::default().label(w);
+}
+/// Whether a fan control belongs on screen for the current effect and setup state.
+pub fn shown(id: i32) -> bool {
+    let info = catalog::info(gallery::mode());
+    let setup = SETUP.get();
+    match id {
+        TEMPO => !setup && info.moving,
+        SIZE => !setup && info.size,
+        REVERSE => !setup && info.direction,
+        DIM => !setup,
+        CHAIN | FAN_LABEL | FAN_COUNT => setup,
+        WHEEL => swatches::effective() > 0,
+        PREVIEW | FAN_MODE | SWATCHES | DETAILS | FAN | FAN_STOP => true,
+        _ => false,
+    }
+}
+/// Visible option chips, left to right.
+pub fn chips() -> Vec<i32> {
+    CHIPS.into_iter().filter(|&id| shown(id)).collect()
+}
+/// The ringed color circle, for the wheel.
+pub fn selected_color() -> Option<[u8; 3]> {
+    swatches::selected()
+}
+pub fn owns(id: i32) -> bool {
+    CONTROLS.contains(&id) || matches!(id, FAN_STOP | WHEEL)
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -57,7 +100,7 @@ impl Scene {
         )
     }
     fn moving(self) -> bool {
-        self.mode != SOLID && MODES[self.mode] != "Gradient"
+        catalog::info(self.mode).moving
     }
 }
 struct Worker {
@@ -66,14 +109,60 @@ struct Worker {
     thread: std::thread::Thread,
     result: Receiver<Result<(), String>>,
 }
-#[derive(Default)]
 pub(super) struct Fans {
-    mode: usize,
     scene: Option<Scene>,
     worker: Option<Worker>,
     armed: Option<(Instant, Scene)>,
+    speed: usize,
+    size: usize,
+    light: usize,
+    reverse: bool,
+}
+impl Default for Fans {
+    fn default() -> Self {
+        Self {
+            scene: None,
+            worker: None,
+            armed: None,
+            speed: 1,
+            size: 1,
+            light: 3,
+            reverse: false,
+        }
+    }
+}
+fn chip(w: &Window, id: i32, label: &str, value: &str, level: usize, count: usize) {
+    let text = format!("{label}: {value}");
+    if w.get(id) != text {
+        w.set(id, &text);
+    }
+    unsafe { style::level(w.child(id), level, count) };
 }
 impl Fans {
+    fn label(&self, w: &Window) {
+        chip(
+            w,
+            TEMPO,
+            "Speed",
+            SPEEDS[self.speed].0,
+            self.speed,
+            SPEEDS.len(),
+        );
+        chip(w, SIZE, "Size", SIZES[self.size].0, self.size, SIZES.len());
+        let way = if self.reverse { "Reverse" } else { "Forward" };
+        chip(w, REVERSE, "Direction", way, usize::from(self.reverse), 2);
+        chip(
+            w,
+            DIM,
+            "Brightness",
+            LIGHTS[self.light].0,
+            self.light,
+            LIGHTS.len(),
+        );
+        let n = preview::chain();
+        chip(w, CHAIN, "Fans per header", &n.to_string(), n - 1, 3);
+        w.set(DETAILS, if SETUP.get() { "Done" } else { "Setup" });
+    }
     fn stop(&mut self) {
         self.armed = None;
         if let Some(worker) = &self.worker {
@@ -87,29 +176,40 @@ impl Fans {
         }
         self.stop();
         self.scene = None;
+        preview::update(w, None);
         unsafe {
             KillTimer(w.h, TIMER);
         }
-        w.set(FAN, "Start fans");
+        // The worker finishes its current transfer before FINISHED arrives.
+        w.set(
+            FAN,
+            if self.worker.is_some() {
+                "Stopping…"
+            } else {
+                "Start fans"
+            },
+        );
     }
     fn settings(&self, w: &Window) -> Result<Scene, String> {
-        let number = |id, max, error: &str| {
-            w.get(id)
-                .trim()
-                .parse::<usize>()
-                .ok()
-                .filter(|n| (1..=max).contains(n))
-                .ok_or_else(|| error.to_owned())
-        };
-        let mut style = Style::new(rgb(&w.get(FIRST))?);
-        style.last = rgb(&w.get(LAST))?;
-        style.rate = number(SPEED, 20, "Speed must be 1 to 20.")? as f64;
-        style.light = number(LIGHT, 100, "Brightness must be 1 to 100%.")? as f64;
-        style.reverse = w.checked(REVERSE);
-        let count = number(FAN_COUNT, 256, "Use 1 to 256 LEDs per fan header.")?;
+        let mode = gallery::mode();
+        let info = catalog::info(mode);
+        let mut style = Style::new([0x39, 0xa8, 0xff]);
+        swatches::apply(&mut style);
+        style.rate = SPEEDS[self.speed].1;
+        // Hidden options keep their saved value but do not affect this effect.
+        style.width = if info.size { SIZES[self.size].1 } else { 5. };
+        style.light = LIGHTS[self.light].1;
+        style.reverse = self.reverse && info.direction;
+        let count = w
+            .get(FAN_COUNT)
+            .trim()
+            .parse::<usize>()
+            .ok()
+            .filter(|n| (1..=256).contains(n))
+            .ok_or("Setup: use 1 to 256 LEDs per header.")?;
         let epoch = self.scene.map_or_else(Instant::now, |s| s.epoch);
         Ok(Scene {
-            mode: self.mode,
+            mode,
             style,
             count,
             epoch,
@@ -119,7 +219,7 @@ impl Fans {
         unsafe {
             KillTimer(w.h, TIMER);
             let interval = if self.scene.is_some() {
-                16
+                frame_interval(w)
             } else if self.armed.is_some() {
                 250
             } else {
@@ -128,6 +228,7 @@ impl Fans {
             if SetTimer(w.h, TIMER, interval, None) == 0 {
                 return Err("Could not schedule the fan preview.".into());
             }
+            PACE.set(interval);
         }
         Ok(())
     }
@@ -144,13 +245,14 @@ impl Fans {
                 return Err(e);
             }
         };
+        gallery::restyle(w, scene.style);
         if let Some(worker) = &self.worker {
             let mut live = worker
                 .live
                 .lock()
                 .map_err(|_| "Lighting worker unavailable")?;
             if scene.count != live.count {
-                return Err("Stop output before changing LED count.".into());
+                return Err("Stop output before changing the LED count.".into());
             }
             *live = scene;
             self.scene = Some(scene);
@@ -159,22 +261,12 @@ impl Fans {
         }
         self.scene = Some(scene);
         preview::update(w, self.scene);
-        w.status(if scene.mode == SOLID {
-            "Preview only. Solid uses color A. Start fans requires confirmation."
-        } else if matches!(
-            MODES[scene.mode],
-            "Rainbow wave"
-                | "Firelight"
-                | "Ocean"
-                | "Prism"
-                | "Sunrise"
-                | "Lava"
-                | "Northern lights"
-                | "Color cycle"
-        ) {
-            "Preview only. This effect uses its own palette. Start fans requires confirmation."
+        w.status(if SETUP.get() {
+            "Preview only. Match your hardware: fans chained on one header and that header's total LEDs."
+        } else if swatches::effective() == 0 {
+            "Preview only. This scene brings its own colors. Start fans asks you to confirm once."
         } else {
-            "Preview only. Use ‹ and › to change effects. Start fans requires confirmation."
+            "Preview only. Select a color circle, then pick its color on the wheel. Start fans asks you to confirm once."
         });
         self.schedule(w)
     }
@@ -191,6 +283,10 @@ impl Fans {
             }
             if self.scene.is_some() {
                 preview::update(w, self.scene);
+                // 60 fps while you are using Sentinel, 20 fps behind other windows.
+                if PACE.get() != frame_interval(w) {
+                    self.schedule(w)?;
+                }
             }
             return Ok(());
         }
@@ -198,15 +294,14 @@ impl Fans {
             let Some(worker) = self.worker.take() else {
                 return Ok(());
             };
-            for k in [FAN_COUNT, DETAILS] {
-                unsafe {
-                    EnableWindow(w.child(k), 1);
-                }
+            unsafe {
+                EnableWindow(w.child(FAN_COUNT), 1);
             }
             w.set(FAN, "Start fans");
             let outcome = worker.result.try_recv().map_err(|e| e.to_string())?;
             if !w.minimized() && unsafe { IsWindowVisible(w.child(PREVIEW)) != 0 } {
-                self.show(w)?;
+                // Report the worker's own result, even if the preview cannot restart.
+                let _ = self.show(w);
                 w.status("Output stopped. The last frame remains on the lights.");
             }
             return outcome;
@@ -220,21 +315,50 @@ impl Fans {
             w.set(FAN, "Start fans");
             return self.show(w);
         }
-        if self.worker.is_some() && id == FAN {
-            w.status("Fan lighting is live. Choose a new color or press Stop.");
+        if id == FAN {
+            return self.start(w);
+        }
+        // Everything else edits the look. Any edit cancels a pending confirmation.
+        if id == WHEEL && !swatches::set_selected(w, picker::color(w)) {
             return Ok(());
         }
-        if id != FAN {
-            self.armed = None;
-            if self.worker.is_none() {
-                w.set(FAN, "Start fans");
+        let mut relayout = false;
+        match id {
+            TEMPO => self.speed = (self.speed + 1) % SPEEDS.len(),
+            SIZE => self.size = (self.size + 1) % SIZES.len(),
+            DIM => self.light = (self.light + 1) % LIGHTS.len(),
+            REVERSE => self.reverse = !self.reverse,
+            CHAIN => preview::set_chain(preview::chain() % 3 + 1),
+            DETAILS => {
+                SETUP.set(!SETUP.get());
+                relayout = true;
             }
-            if matches!(id, FAN_MODE | PREV) {
-                let step = if id == PREV { MODES.len() - 1 } else { 1 };
-                self.mode = (self.mode + step) % MODES.len();
-                w.set(FAN_MODE, &format!("{}   ›", MODES[self.mode]));
+            FAN_MODE => {
+                swatches::refresh(w);
+                relayout = true;
             }
-            return self.show(w);
+            SWATCHES => {
+                if let Some(c) = swatches::selected() {
+                    picker::set(w, c);
+                }
+                relayout = swatches::effective() == 0;
+            }
+            _ => (),
+        }
+        self.label(w);
+        self.armed = None;
+        if self.worker.is_none() {
+            w.set(FAN, "Start fans");
+        }
+        if relayout {
+            studio::view(w, true);
+        }
+        self.show(w)
+    }
+    fn start(&mut self, w: &Window) -> Result<(), String> {
+        if self.worker.is_some() {
+            w.status("Fan lighting is live. Edits apply as you make them, or press Stop.");
+            return Ok(());
         }
         let armed = self.armed.take();
         w.set(FAN, "Start fans");
@@ -244,7 +368,7 @@ impl Fans {
             self.armed = Some((Instant::now(), scene));
             self.schedule(w)?;
             w.set(FAN, "Confirm start");
-            w.status(&format!("{} on all 3 ARGB headers, {} LEDs each. Close other RGB tools first. Confirm within 15 seconds or choose Stop.",MODES[self.mode],scene.count));
+            w.status(&format!("{} on all 3 ARGB headers, {} LEDs each. Close other RGB tools first. Confirm within 15 seconds or choose Stop.",MODES[scene.mode],scene.count));
             return Ok(());
         }
         self.schedule(w)?;
@@ -272,13 +396,11 @@ impl Fans {
             thread: handle.thread().clone(),
             result: rx,
         });
-        for k in [FAN_COUNT, DETAILS] {
-            unsafe {
-                EnableWindow(w.child(k), 0);
-            }
+        unsafe {
+            EnableWindow(w.child(FAN_COUNT), 0);
         }
         w.set(FAN, "Running");
-        w.status("Fan lighting active. Stop holds the last frame; leaving the page stops output.");
+        w.status("Fan lighting active. Edits apply live; Stop holds the last frame; leaving the page stops output.");
         Ok(())
     }
 }
@@ -352,4 +474,13 @@ fn native_animation_frames() {
             }
         }
     }
+}
+#[test]
+fn chips_follow_the_effect() {
+    let solid = catalog::info(catalog::index("Solid"));
+    assert!(!solid.moving && !solid.size && !solid.direction);
+    let comet = catalog::info(catalog::index("Comet"));
+    assert!(comet.moving && comet.size && comet.direction);
+    // Default effect is Ripple: speed, size, direction and brightness.
+    assert_eq!(chips(), vec![TEMPO, SIZE, REVERSE, DIM]);
 }

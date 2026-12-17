@@ -3,16 +3,14 @@ use super::*;
 use std::cell::Cell;
 thread_local! {
     static TARGET:Cell<i32>=const{Cell::new(FANS_TAB)};
-    static SLOT:Cell<i32>=const{Cell::new(COLOR_A)};
     static RAM:Cell<bool>=const{Cell::new(false)};
-    static ADV:Cell<bool>=const{Cell::new(false)};
     static COLOR:Cell<[u8;3]>=const{Cell::new([0,0,139])};
     static OTHER:Cell<[u8;3]>=const{Cell::new([56,220,190])};
     static MEMORY:Cell<[[u8;3];2]>=const{Cell::new([[0,0,139];2])};
     static STICK:Cell<i32>=const{Cell::new(BOTH)};
 }
 pub fn selected(id: i32) -> bool {
-    TARGET.get() == id || SLOT.get() == id || STICK.get() == id
+    TARGET.get() == id || STICK.get() == id
 }
 pub fn has_memory() -> bool {
     RAM.get()
@@ -67,11 +65,6 @@ pub fn build(w: &Window) {
         (FANS_TAB, "Fans"),
         (RAM_TAB, "Memory"),
         (DEVICE_TAB, "Other devices"),
-        (COLOR_A, "Main color"),
-        (COLOR_B, "Accent color"),
-        (TEMPO, "Speed: steady"),
-        (DETAILS, "Set LED count"),
-        (DIM, "Light: full"),
     ] {
         w.button(id, title, [0; 4]);
     }
@@ -84,53 +77,20 @@ pub fn paint_color(w: &Window, c: [u8; 3]) {
         InvalidateRect(w.child(SCENE), null(), 0);
     }
 }
-fn fan_field() -> i32 {
-    if SLOT.get() == COLOR_A {
-        FIRST
-    } else {
-        LAST
-    }
-}
 pub fn change(w: &Window, id: i32) {
     match id {
         RAM_TAB if RAM.get() => TARGET.set(id),
         FANS_TAB | DEVICE_TAB => TARGET.set(id),
-        COLOR_A | COLOR_B => SLOT.set(id),
-        DETAILS => ADV.set(!ADV.get()),
-        TEMPO => {
-            let (s, t) = match w.get(SPEED).as_str() {
-                "4" => ("10", "steady"),
-                "16" => ("4", "slow"),
-                _ => ("16", "fast"),
-            };
-            w.set(SPEED, s);
-            w.set(TEMPO, &format!("Speed: {t}"));
-        }
-        DIM => {
-            let (s, t) = match w.get(LIGHT).as_str() {
-                "35" => ("65", "medium"),
-                "65" => ("100", "full"),
-                _ => ("35", "soft"),
-            };
-            w.set(LIGHT, s);
-            w.set(DIM, &format!("Light: {t}"));
-        }
-        WHEEL => {
+        // The fan editor owns the wheel while Fans is open; see `fans::command`.
+        WHEEL if TARGET.get() != FANS_TAB => {
             let c = picker::color(w);
-            match TARGET.get() {
-                RAM_TAB => store(c),
-                DEVICE_TAB => OTHER.set(c),
-                _ => {
-                    let k = fan_field();
-                    if w.get(k) != hex(c) {
-                        w.set(k, &hex(c));
-                    }
-                    return;
-                }
+            if TARGET.get() == RAM_TAB {
+                store(c)
+            } else {
+                OTHER.set(c)
             }
             paint_color(w, c);
             w.set(INPUT, &hex(c));
-            return;
         }
         _ => {}
     }
@@ -147,15 +107,13 @@ pub fn view(w: &Window, enabled: bool) {
                 ShowWindow(h, if on { SW_SHOWNA } else { SW_HIDE });
             }
         };
-        for k in [4, 5, 6, INPUT, FIRST, LAST, SPEED, LIGHT] {
+        for k in [4, 5, 6, INPUT] {
             show(k, false);
         }
-        for k in FAN_LABEL..FAN_LABEL + 5 {
-            show(k, false);
-        }
-        for k in [FANS_TAB, DEVICE_TAB, WHEEL] {
+        for k in [FANS_TAB, DEVICE_TAB] {
             show(k, enabled);
         }
+        show(WHEEL, enabled && (!fans || fans::shown(WHEEL)));
         show(RAM_TAB, enabled && RAM.get());
         show(SCENE, memory || other);
         show(RAM_PAIR, memory);
@@ -165,13 +123,10 @@ pub fn view(w: &Window, enabled: bool) {
         for k in [MODULES, PRIMARY, SECONDARY] {
             show(k, other);
         }
-        for k in [
-            PREVIEW, FAN, FAN_MODE, FAN_STOP, PREV, REVERSE, COLOR_A, COLOR_B, TEMPO, DIM, DETAILS,
-        ] {
-            show(k, fans);
+        for k in fans::CONTROLS.into_iter().chain([FAN_STOP]) {
+            show(k, fans && fans::shown(k));
         }
-        show(FAN_COUNT, fans && ADV.get());
-        for k in [FANS_TAB, RAM_TAB, DEVICE_TAB, COLOR_A, COLOR_B] {
+        for k in [FANS_TAB, RAM_TAB, DEVICE_TAB] {
             InvalidateRect(w.child(k), null(), 0);
         }
         if !enabled {
@@ -190,8 +145,10 @@ pub fn view(w: &Window, enabled: bool) {
         current()
     } else if other {
         OTHER.get()
+    } else if let Some(c) = fans::selected_color() {
+        c
     } else {
-        rgb(&w.get(fan_field())).unwrap_or([0, 0, 0])
+        return;
     };
     picker::set(w, c);
     paint_color(w, c);
