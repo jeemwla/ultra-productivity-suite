@@ -2,7 +2,7 @@
 
 Ever clicked Stop and gone straight back to sleep? Make tomorrow's alarm ask you to type a phrase or solve a sum. For a tea break, a simple timer will do. You choose how hard each reminder is to dismiss and which speaker it uses.
 
-[Download Code Red Alarm 3.7.2 for Windows x64](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.2/CodeRedAlarm-Setup-3.7.2-x64.exe) · [Installation help](../docs/INSTALL.md) · [Compare all apps](../README.md#download-for-windows-x64)
+[Download Code Red Alarm 3.7.4 for Windows x64](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.4/CodeRedAlarm-Setup-3.7.4-x64.exe) · [Installation help](../docs/INSTALL.md) · [Compare all apps](../README.md#download-for-windows-x64)
 
 ## Hear it where you want
 

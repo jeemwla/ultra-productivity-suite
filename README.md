@@ -6,10 +6,10 @@ Find out why your PC slowed down, hear your alarm on the right speaker, or bring
 
 | Choose an app | What it helps you do | Installer |
 | --- | --- | --- |
-| <img src="core/static/icons/sentinel.png" width="32" alt=""> [PC Sentinel](pc_sentinel/README.md) | Spot the apps using the most resources and see whether heat, memory or your connection could explain a slowdown. | [Download PC Sentinel 3.7.2](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.2/PCSentinel-Setup-3.7.2-x64.exe) |
-| <img src="core/static/icons/alarm.png" width="32" alt=""> [Code Red Alarm](code_red_alarm/README.md) | Wake up to your chosen speaker, set repeat reminders and run several timers at once. | [Download Code Red Alarm 3.7.2](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.2/CodeRedAlarm-Setup-3.7.2-x64.exe) |
-| <img src="core/static/icons/dock.png" width="32" alt=""> [Ultra Dock](ultra_dock/README.md) | Group open apps into taskbar folders while keeping your everyday favorites one click away. | [Download Ultra Dock 3.7.2](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.2/UltraDock-Setup-3.7.2-x64.exe) |
-| <img src="ultra_dock/src-tauri/icons/32x32.png" width="32" alt=""> [Ultra Productivity Suite](#all-three-in-one-place) | Open all three tools from one hub, see your next alarm and check on your PC at a glance. | [Download Ultra Suite 3.7.2](https://github.com/jeemwla/ultra-productivity-suite/releases/download/v3.7.2/UltraSuite-Setup-3.7.2-x64.exe) |
+| <img src="core/static/icons/sentinel.png" width="32" alt=""> [PC Sentinel](pc_sentinel/README.md) | Spot the apps using the most resources and see whether heat, memory or your connection could explain a slowdown. | [Download PC Sentinel 3.7.4](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.4/PCSentinel-Setup-3.7.4-x64.exe) |
+| <img src="core/static/icons/alarm.png" width="32" alt=""> [Code Red Alarm](code_red_alarm/README.md) | Wake up to your chosen speaker, set repeat reminders and run several timers at once. | [Download Code Red Alarm 3.7.4](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.4/CodeRedAlarm-Setup-3.7.4-x64.exe) |
+| <img src="core/static/icons/dock.png" width="32" alt=""> [Ultra Dock](ultra_dock/README.md) | Group open apps into taskbar folders while keeping your everyday favorites one click away. | [Download Ultra Dock 3.7.4](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.4/UltraDock-Setup-3.7.4-x64.exe) |
+| <img src="ultra_dock/src-tauri/icons/32x32.png" width="32" alt=""> [Ultra Productivity Suite](#all-three-in-one-place) | Open all three tools from one hub, see your next alarm and check on your PC at a glance. | [Download Ultra Suite 3.7.4](https://github.com/jeemwla/ultra-productivity-suite/releases/download/v3.7.4/UltraSuite-Setup-3.7.4-x64.exe) |
 
 Already have Ultra Suite? Use the full suite installer to update. Choose either the bundle or individual apps on a PC. [Back up before switching](docs/INSTALL.md#switching-formats).
 
@@ -53,7 +53,7 @@ If you send feedback, it includes your message, category, app and Windows versio
 
 ## Testing the next version
 
-[Download the 4.0 alpha.5 preview](https://github.com/jeemwla/ultra-productivity-suite/releases/tag/v4.0.0-alpha.5) to try the native Rust apps. The dashboard shows PC usage, alarms and timers, and Dock groups. Select a card to open its app.
+[Download the 4.0 alpha.7 preview](https://github.com/jeemwla/ultra-productivity-suite/releases/tag/v4.0.0-alpha.7) to try the native Rust apps, including the redesigned fan lighting editor. The dashboard shows PC usage, alarms and timers, and Dock groups. Select a card to open its app.
 
 **Looking for RAM lighting?** PC Sentinel 4 Alpha supports one Corsair DDR5 kit on a specific AMD configuration. It also lists eligible Windows Dynamic Lighting devices. [Check the hardware and driver requirements](native/README.md#lighting-in-pc-sentinel-4-alpha) before installing. The stable app lists memory but cannot change its color.
 

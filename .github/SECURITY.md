@@ -21,7 +21,7 @@ The maintainer works on this project alone and in spare time, so there is no fix
 
 ## Verifying downloads
 
-Compare the [download hash](../docs/INSTALL.md#verify-and-run) with the release notes. A GitHub build attestation identifies the build workflow, not a Windows publisher signature. The four stable 3.7.2 installers have GitHub build attestations. The native alpha.4 preview was built locally. To check an attested file with GitHub CLI:
+Compare the [download hash](../docs/INSTALL.md#verify-and-run) with the release notes. A GitHub build attestation identifies the build workflow, not a Windows publisher signature. The four stable 3.7.4 installers have GitHub build attestations. The native alpha.7 preview was built locally and has no attestation. To check an attested file with GitHub CLI:
 
 ```
 gh attestation verify <installer.exe> --repo jeemwla/ultra-productivity-suite

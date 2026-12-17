@@ -2,7 +2,7 @@
 
 When your PC slows down, see what changed before you start closing apps. PC Sentinel puts busy processes, temperatures, fan speeds and network performance in one window.
 
-[Download PC Sentinel 3.7.2 for Windows x64](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.2/PCSentinel-Setup-3.7.2-x64.exe) · [Installation help](../docs/INSTALL.md) · [Compare all apps](../README.md#download-for-windows-x64)
+[Download PC Sentinel 3.7.4 for Windows x64](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.4/PCSentinel-Setup-3.7.4-x64.exe) · [Installation help](../docs/INSTALL.md) · [Compare all apps](../README.md#download-for-windows-x64)
 
 ## Find the cause of a slowdown
 
