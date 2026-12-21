@@ -226,7 +226,7 @@ async def broadcast_state():
     now = local_now()
     remaining_sec = 0
     if ring_state.is_ringing and ring_state.expires_at:
-        remaining_sec = max(0, int((ring_state.expires_at - now).total_seconds()))
+        remaining_sec = max(0, math.ceil((ring_state.expires_at - now).total_seconds()))
         if remaining_sec == 0:
             log_event(ring_state.alarm, "expired", "rang for its full length without being stopped")
             # Someone who slept through the whole ring gets the next snooze automatically, if the alarm has one left.
@@ -284,7 +284,8 @@ async def _ring_helper(alarm_dict: dict, duration: int):
     try:
         async with httpx.AsyncClient(timeout=2.5, headers=BRIDGE_HEADERS) as client:
             r = await client.post(f"{HOST_AUDIO_BRIDGE_URL}/trigger", json={
-                "alarm_id": alarm_dict["id"], "duration_sec": duration, "code_red": bool(alarm_dict["code_red"])})
+                "alarm_id": alarm_dict["id"], "duration_sec": duration, "code_red": bool(alarm_dict["code_red"]),
+                "preview": bool(alarm_dict.get("is_test"))})
         data = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
         if r.status_code == 200 and data.get("started"):
             return True, str(data.get("output") or data.get("device") or "chosen output")
@@ -316,7 +317,7 @@ async def trigger_alarm_now(alarm_dict: dict):
         ring_state.math_question = None
         ring_state.math_solution = None
 
-    # Tell the speaker helper to ring on the chosen output (forced to 100% and unmuted while ringing), and check
+    # Tell the speaker helper to start the gradual ring on the chosen output, and check
     # that it really started. If not (busy with a preview, briefly unreachable), stop it and try once more.
     started, detail = await _ring_helper(alarm_dict, duration)
     if not started and not alarm_dict.get("is_test"):

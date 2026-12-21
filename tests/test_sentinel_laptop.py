@@ -201,9 +201,7 @@ class CoolingAndSettings(unittest.TestCase):
         for bad in (1, "yes", None):
             with self.assertRaises(ValueError):
                 prefs.validate({"hide_cooling_without_fans": bad})
-        from unittest.mock import patch
-        # Router extras are Dev-only; this test checks that saving one keeps the other settings.
-        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, {"ULTRASUITE_OWNER_FEATURES": "1"}):
+        with tempfile.TemporaryDirectory() as d:
             f = os.path.join(d, "p.json")
             prefs.save({"router_vpn": True}, _test_path=f)
             self.assertFalse(prefs.load(_test_path=f)["hide_cooling_without_fans"], "older files without the key stay off")

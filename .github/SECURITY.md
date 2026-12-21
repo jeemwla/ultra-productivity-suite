@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Security fixes go into the latest public release on the [releases page](https://github.com/jeemwla/ultra-productivity-suite/releases/latest). Older installers do not receive separate patches; the in-app updater and the releases page provide the fixed version.
+Use [Releases](https://github.com/jeemwla/ultra-productivity-suite/releases) to check your installation format. GitHub Latest tracks the Ultra Suite bundle. Standalone apps have a separate release. Check for updates manually if your app does not show an update notice. Older installers do not receive separate patches.
 
 ## Reporting a vulnerability
 
@@ -10,7 +10,7 @@ Please report security problems privately through [Report a vulnerability](https
 
 A useful report includes:
 
-- the app and version (shown in the hub, or in Windows Settings > Apps > Installed apps)
+- the app or bundle name and version from Windows Settings > Apps > Installed apps
 - what an attacker can do, and what access they need first (local user, same network, a web page in a browser)
 - steps or a small proof of concept
 - whether the problem needs the Public or the Dev edition
@@ -21,7 +21,7 @@ The maintainer works on this project alone and in spare time, so there is no fix
 
 ## Verifying downloads
 
-Installers built by the on-demand GitHub Actions build carry a signed build provenance attestation. It can be checked with the GitHub CLI:
+Compare the [download hash](../docs/INSTALL.md#verify-and-run) with the release notes. A GitHub build attestation identifies the build workflow, not a Windows publisher signature. The four stable 3.7.5 installers have GitHub build attestations. The native alpha.7 preview was built locally and has no attestation. To check an attested file with GitHub CLI:
 
 ```
 gh attestation verify <installer.exe> --repo jeemwla/ultra-productivity-suite

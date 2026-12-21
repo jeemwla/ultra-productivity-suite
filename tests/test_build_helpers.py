@@ -1,8 +1,8 @@
 """Behavior tests for tools/build_helpers.ps1 under Windows PowerShell 5.1.
 
-They run real child commands (cmd.exe, Python) and real directory junctions in a throwaway folder under D:\\claude.
+They run real child commands (cmd.exe, Python) and real directory junctions in a throwaway folder under the temporary directory.
 Nothing touches the repository build output, an installed app or any install directory. Skipped off Windows, when
-Windows PowerShell 5.1 is missing, or when D:\\claude does not exist.
+Windows PowerShell 5.1 is missing, or when the temporary directory does not exist.
 Each disposable PowerShell test session uses RemoteSigned for locally authored code. No persistent policy is changed;
 Group Policy still takes precedence. See Microsoft Learn: about_Execution_Policies, 'Set a different policy for one session'.
 Run from the repo root:  python -W ignore -m unittest tests.test_build_helpers -v
@@ -18,7 +18,7 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HELPERS = os.path.join(ROOT, "tools", "build_helpers.ps1")
 POWERSHELL = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
-SCRATCH_PARENT = r"D:\claude"
+SCRATCH_PARENT = tempfile.gettempdir()
 
 
 def ps_quote(value):
@@ -89,7 +89,7 @@ class NativeCommands(unittest.TestCase):
 
 @unittest.skipUnless(os.name == "nt" and os.path.isfile(POWERSHELL), "needs Windows PowerShell 5.1")
 @unittest.skipUnless(os.path.isfile(HELPERS), "tools/build_helpers.ps1 is missing")
-@unittest.skipUnless(os.path.isdir(SCRATCH_PARENT), "scratch fixtures must live under D:\\claude")
+@unittest.skipUnless(os.path.isdir(SCRATCH_PARENT), "scratch fixtures must live under the temporary directory")
 class SafeDeletion(unittest.TestCase):
     def setUp(self):
         self.base = tempfile.mkdtemp(prefix="ultrasuite-buildhelpers-test-", dir=SCRATCH_PARENT)
@@ -201,7 +201,7 @@ class SafeDeletion(unittest.TestCase):
 
 @unittest.skipUnless(os.name == "nt" and os.path.isfile(POWERSHELL), "needs Windows PowerShell 5.1")
 @unittest.skipUnless(os.path.isfile(HELPERS), "tools/build_helpers.ps1 is missing")
-@unittest.skipUnless(os.path.isdir(SCRATCH_PARENT), "scratch fixtures must live under D:\\claude")
+@unittest.skipUnless(os.path.isdir(SCRATCH_PARENT), "scratch fixtures must live under the temporary directory")
 class FreshArtifact(unittest.TestCase):
     def setUp(self):
         self.base = tempfile.mkdtemp(prefix="ultrasuite-buildhelpers-test-", dir=SCRATCH_PARENT)

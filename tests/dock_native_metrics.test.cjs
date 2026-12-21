@@ -23,6 +23,16 @@ test('a folder tile is exactly one native icon in size',()=>{
   assert.match(folder,/width:var\(--app-icon-size,24px\)/);assert.match(folder,/height:var\(--app-icon-size,24px\)/);
   assert.doesNotMatch(folder,/\*4\/3/);
 });
+test('folder app previews are larger while two-app folders use the available tile clearly',()=>{
+  assert.match(rule('.folder.n2 img,.folder.n2 .ph'),/width:calc\(var\(--app-icon-size,24px\)\/2\)/);
+  assert.match(rule('.folder img,.folder .ph'),/\*5\/12/);
+  assert.match(rule('.folder.n2'),/grid-template-rows:calc\(var\(--app-icon-size,24px\)\/2\)/);
+  assert.match(html,/class="folder n\$\{Math\.min\(uniq\.length, 4\)\}" aria-hidden="true"/);
+});
+test('folder preview count badge remains available for groups larger than four',()=>{
+  assert.match(html,/uniq\.length > 4 \? `<span class="more-n">\$\{uniq\.length\}<\/span>`/);
+  assert.match(rule('.folder .more-n'),/font-variant-numeric:tabular-nums/);
+});
 // Owner item 7: Dock buttons use the measured native button pitch.
 test('app, folder and waffle buttons all use the native button width',()=>{
   for(const sel of ['.win','.grp','.more']) assert.match(rule(sel),/width:var\(--app-button-width,44px\)/,sel);

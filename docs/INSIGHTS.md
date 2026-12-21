@@ -1,9 +1,8 @@
 # Ultra Suite Insights
 
 Insights is the maintainer's dashboard. It is not one of the public apps and it does not run on users' PCs. The
-dashboard is an owner extra that runs only in the Dev edition. The Public edition runs only the collector, and only
-when `ULTRASUITE_OWNER=1` is set in settings.env (the owner's PC, which Tailscale Funnel points at). The Dev
-collector is a local sandbox with its own ports and database that never receives public events.
+suite core loads it only when `ULTRASUITE_OWNER=1` is set in settings.env, or in the Dev edition, where it is a local
+sandbox with its own ports and database that never receives public events.
 
 ## Parts
 
@@ -24,10 +23,7 @@ answer. Each identifier may send 30 events an hour and each sender address 120. 
 rate limiting only and never written to the database. Uvicorn resolves the address from the local Funnel proxy's
 `X-Forwarded-For`, so a value a sender writes into that header can't choose the rate-limit key.
 
-The dashboard (Dev 18301) is private and answers only local requests. On a PC that also runs the Public collector,
-the header has a data source switch: "Every user" reads the Public collector's database read-only, and "This
-edition's own database" reads the Dev sandbox. The choice is remembered and applies to every card, the CSV export
-and Remove.
+The dashboard (127.0.0.1:8301, Dev 18301) is private and answers only local requests.
 
 ## The dashboard page
 

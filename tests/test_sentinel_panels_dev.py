@@ -1,11 +1,9 @@
-"""PC Sentinel panels, PSU check, console decoding, install finders, owner-extra gating and the Dev feedback inbox.
+"""PC Sentinel panels, PSU check, console decoding, install finders and the feedback inbox.
 
 Run from the repo root:  python -W ignore -m unittest tests.test_sentinel_panels_dev -v
 """
 import os
-import sqlite3
 import sys
-import tempfile
 import time
 import unittest
 from pathlib import Path
@@ -17,8 +15,6 @@ sys.path.insert(0, str(ROOT / "core"))
 sys.path.insert(0, str(ROOT / "tests"))
 
 from backend import console_text, display_details, hardware_info, lhm_collector, native_sensors, preferences, psu_check, system_tools  # noqa: E402
-import edition_runtime  # noqa: E402
-import editions  # noqa: E402
 
 
 class PsuVerdict(unittest.TestCase):
@@ -225,69 +221,10 @@ class HardwareSummary(unittest.TestCase):
         self.assertIsNone(capped[0]["memory_bytes"], "a 4 GB cap is not a real size")
 
 
-class OwnerExtras(unittest.TestCase):
-    def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temp.cleanup)
-        self.file = Path(self.temp.name) / "preferences.json"
-        preferences._cache.clear()
-        self.addCleanup(preferences._cache.clear)
-
-    def test_public_hides_and_refuses_router_extras_even_from_an_older_file(self):
-        with patch.dict(os.environ, {"ULTRASUITE_OWNER_FEATURES": "1"}):
-            preferences.save({"router_vpn": True, "router_ping": True}, _test_path=self.file)
-        with patch.dict(os.environ, {"ULTRASUITE_OWNER_FEATURES": "0"}):
-            value = preferences.load(_test_path=self.file)
-            self.assertEqual((value["router_vpn"], value["router_ping"], value["owner_extras"]), (False, False, False))
-            with self.assertRaises(ValueError):
-                preferences.save({"router_vpn": True}, _test_path=self.file)
-            self.assertFalse(preferences.save({"router_ping": False}, _test_path=self.file)["router_vpn"])
-
-    def test_dev_keeps_them(self):
-        with patch.dict(os.environ, {"ULTRASUITE_OWNER_FEATURES": "1"}):
-            value = preferences.save({"router_vpn": True}, _test_path=self.file)
-            self.assertTrue(value["router_vpn"])
-            self.assertTrue(value["owner_extras"])
-        self.assertFalse(preferences.owner_extras_enabled({}))
-        self.assertTrue(preferences.owner_extras_enabled({"ULTRASUITE_OWNER_FEATURES": "1"}))
-
-    def test_vpn_routes_are_404_in_public(self):
-        from fastapi.testclient import TestClient
-        from backend import main
-        client = TestClient(main.app, base_url="http://127.0.0.1:8084")
-        with patch.dict(os.environ, {"ULTRASUITE_OWNER_FEATURES": "0"}):
-            self.assertEqual(client.get("/api/vpn/status").status_code, 404)
-            self.assertEqual(client.post("/api/vpn/toggle", json={"on": True}).status_code, 404)
+from test_insights import InsightsCase  # noqa: E402
 
 
-class EditionOwnerFeatures(unittest.TestCase):
-    def test_only_dev_gets_owner_features_and_the_production_database(self):
-        public, dev = editions.get_profile("Public"), editions.get_profile("Dev")
-        self.assertFalse(edition_runtime.owner_features(public))
-        self.assertTrue(edition_runtime.owner_features(dev))
-        roaming, local = r"C:\Users\pat\AppData\Roaming", r"C:\Users\pat\AppData\Local"
-        env = {"APPDATA": roaming, "LOCALAPPDATA": local}
-        dev_data = str(dev.paths(roaming, local).data)
-        self.assertIsNone(edition_runtime.production_insights_db(public, str(public.paths(roaming, local).data), env))
-        prod = edition_runtime.production_insights_db(dev, dev_data, env)
-        self.assertEqual(prod, os.path.join(str(public.paths(roaming, local).data), "insights.db"))
-        self.assertNotEqual(os.path.dirname(prod), dev_data)
-
-    def test_environment_and_describe(self):
-        public, dev = editions.get_profile("Public"), editions.get_profile("Dev")
-        self.assertEqual(edition_runtime.edition_environment(public, "c", "d")["ULTRASUITE_OWNER_FEATURES"], "0")
-        self.assertEqual(edition_runtime.edition_environment(public, "c", "d")["ULTRASUITE_INSIGHTS_PRODUCTION_DB"], "")
-        env = edition_runtime.edition_environment(dev, "c", "d")
-        self.assertEqual(env["ULTRASUITE_OWNER_FEATURES"], "1")
-        self.assertTrue(env["ULTRASUITE_INSIGHTS_PRODUCTION_DB"].endswith("insights.db"))
-        self.assertTrue(edition_runtime.describe(dev, "c", "d")["owner_features"])
-        self.assertFalse(edition_runtime.describe(public, "c", "d")["owner_features"])
-
-
-from test_insights import LOCAL, InsightsCase  # noqa: E402
-
-
-class DevFeedbackInbox(InsightsCase):
+class FeedbackInbox(InsightsCase):
     def test_collector_stores_the_sender_edition(self):
         for edition in ("Public", "Dev", "Nonsense"):
             self.assertEqual(self.collector.post("/v1/event", json={"type": "feedback", "reason": "alarm:bug", "message": "m",
@@ -312,7 +249,6 @@ class DevFeedbackInbox(InsightsCase):
         self.add("feedback", now, reason="sentinel:idea", message="")  # empty text is not a message
         self.add("install", now)
         d = self.dash.get("/api/feedback").json()
-        self.assertEqual(d["source"], "local")
         self.assertEqual([i["message"] for i in d["items"]], ["Not needed", "Great dock", "Fan doesn't spin", "Snooze button"])
         self.assertEqual(d["all"], 4)
         self.assertEqual({a["app"]: a["count"] for a in d["apps"]}, {"uninstall": 1, "dock": 1, "sentinel": 1, "alarm": 1})
@@ -321,40 +257,6 @@ class DevFeedbackInbox(InsightsCase):
         self.assertEqual(self.dash.get("/api/feedback?q=SNOOZE").json()["items"][0]["app"], "alarm")
         page = self.dash.get("/api/feedback?limit=1&offset=1").json()
         self.assertEqual((page["total"], [i["message"] for i in page["items"]]), (4, ["Great dock"]))
-
-    def test_dev_reads_the_public_database_read_only(self):
-        prod = os.path.join(self._tmp.name, "public", "insights.db")
-        os.makedirs(os.path.dirname(prod))
-        c = sqlite3.connect(prod)  # an older Public schema without the edition column
-        c.execute("CREATE TABLE events(id INTEGER PRIMARY KEY, ts REAL, type TEXT, version TEXT, os TEXT, reason TEXT, message TEXT, anon TEXT)")
-        c.execute("INSERT INTO events(ts,type,reason,message,anon) VALUES(?,?,?,?,?)", (time.time(), "feedback", "hub:idea", "From a user", "u1"))
-        c.commit()
-        c.close()
-        self.add("feedback", reason="alarm:bug", message="Local test")
-        with patch.dict(os.environ, {"ULTRASUITE_INSIGHTS_PRODUCTION_DB": prod, "ULTRASUITE_EDITION": "Dev"}):
-            s = self.dash.get("/api/sources").json()
-            self.assertEqual((s["default"], [x["name"] for x in s["sources"]]), ("production", ["production", "local"]))
-            d = self.dash.get("/api/feedback").json()
-            self.assertEqual((d["source"], [i["message"] for i in d["items"]]), ("production", ["From a user"]))
-            self.assertEqual((d["items"][0]["edition"], d["items"][0]["edition_inferred"]), ("Public", True))
-            self.assertEqual([i["message"] for i in self.dash.get("/api/feedback?source=local").json()["items"]], ["Local test"])
-            self.assertEqual(self.dash.get("/api/feedback?source=elsewhere").status_code, 400)
-            self.assertEqual(self.dash.get("/api/stats?source=production").json()["alltime"].get("feedback"), 1)
-            with self.m.reader("production") as rc, self.assertRaises(sqlite3.OperationalError):
-                rc.execute("DELETE FROM events")
-        c = sqlite3.connect(prod)
-        try:
-            columns = {row[1] for row in c.execute("PRAGMA table_info(events)")}
-            self.assertNotIn("edition", columns, "reading never migrates the Public database")
-            self.assertEqual(c.execute("SELECT COUNT(*) FROM events").fetchone()[0], 1)
-        finally:
-            c.close()
-
-    def test_without_a_public_database_only_the_local_one_is_offered(self):
-        with patch.dict(os.environ, {"ULTRASUITE_INSIGHTS_PRODUCTION_DB": os.path.join(self._tmp.name, "missing.db")}):
-            s = self.dash.get("/api/sources").json()
-        self.assertEqual((s["default"], [x["name"] for x in s["sources"]]), ("local", ["local"]))
-        self.assertEqual(LOCAL, "http://127.0.0.1:8301")
 
 
 if __name__ == "__main__":

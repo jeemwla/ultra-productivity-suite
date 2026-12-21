@@ -448,6 +448,107 @@ table.wr td .btn{height:30px;padding:0 10px}
 .legend .cv{margin-left:auto;display:flex;align-items:baseline;gap:8px;white-space:nowrap}
 .legend .cv b{font:700 15px/1.2 var(--font-display);color:var(--ink)}
 .legend .cv span{font-size:12.5px;font-weight:600;color:var(--ink-2)}
+body{--font:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;--font-display:var(--font);font-family:var(--font);font-optical-sizing:auto}
+button,select,input,textarea{font-family:inherit}
+.top>div:first-child{flex:1;min-width:0}.top h1{overflow-wrap:anywhere}
+#p-lighting{container-type:inline-size;font:400 14px/1.5 var(--font);color:var(--ink)}
+#p-lighting [hidden]{display:none!important}
+#p-lighting :is(input,select,button){font:inherit;min-width:0;max-width:100%}
+#p-lighting .btn,#p-lighting label,#p-lighting h2{font-weight:600}
+#p-lighting h2{font-size:16px;letter-spacing:0}
+#p-lighting :focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+#fan-studio{display:grid;gap:16px;min-width:0;margin-top:14px}
+.fx-display{position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 105%,#133144,#081420 72%);border:1px solid #21374a;border-radius:15px;color:#c9dcea;padding:12px 16px}
+#fx-canvas{display:block;width:min(100%,680px);height:auto;margin:auto;cursor:crosshair}
+.fx-head,.fx-buttons,.fx-color{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.fx-head{justify-content:space-between;font-size:12px;font-weight:550;letter-spacing:.02em}
+#fx-scene{color:#f3ffff;font-weight:650;font-size:15px}
+#fx-state{font-size:12px;overflow-wrap:anywhere;color:#acd4e2}
+#fx-state[data-live=yes]{color:#62efc4}
+.fx-fields,.fx-sliders{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));min-width:0}
+.fx-fields label,.fx-sliders label{display:grid;gap:7px;min-width:0;font-size:13px}
+#p-lighting :is(.fx-fields select,#rgb-zone,.fx-color){height:40px;border:1px solid var(--line-strong);background:var(--surface-2);color:var(--ink);padding:6px 10px;border-radius:10px;max-width:100%}
+.fx-fields select{width:100%}.fx-color{cursor:pointer;flex-wrap:nowrap;font:500 12px Consolas,monospace}
+.fx-color input[type=color]{padding:0;width:24px;height:24px;cursor:pointer;background:none;border:0}
+.fx-color input::-webkit-color-swatch-wrapper{padding:0}.fx-color input::-webkit-color-swatch{border:0;border-radius:7px}
+.fx-sliders label{grid-template-columns:1fr auto}.fx-sliders input{grid-column:1/-1;width:100%;margin:4px 0;cursor:pointer}
+#fan-studio input{accent-color:var(--accent)}.fx-sliders output{color:var(--ink-2);font-variant-numeric:tabular-nums}
+.fx-buttons label{margin-right:auto;display:flex;align-items:center;gap:6px}.fx-buttons button:disabled{opacity:.48}
+#fx-note,#rgb-device-note{font-size:12px;color:var(--ink-2);margin:0;line-height:1.5}
+#rgb-editor>.rgb-line{margin-bottom:8px}#rgb-editor .rgb-line h2{margin-right:auto}#rgb-zone{min-width:0}
+@media(prefers-reduced-motion:no-preference){#rgb-targets button,.fx-buttons button{transition:background-color .16s,border-color .16s,opacity .16s}}
+#rgb-bar,.rgb-line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#rgb-bar{padding:0 0 16px}#rgb-status{flex:1 1 180px;color:var(--ink-2);overflow-wrap:anywhere}
+#rgb-controls{border:0;min-width:0;margin:0;padding:0;display:grid;grid-template-columns:clamp(168px,22cqw,240px) minmax(0,1fr);gap:18px}
+#rgb-targets{display:grid;gap:4px;margin-top:12px}
+#rgb-targets button{display:flex;align-items:center;text-align:left;gap:12px;min-height:48px;background:transparent;color:var(--ink);border:1px solid transparent;padding:10px 12px;border-radius:9px;overflow-wrap:anywhere}
+#rgb-targets button:hover{background:var(--surface-2)}#rgb-targets button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);font-weight:600}
+#rgb-targets svg{width:22px;height:22px;flex:none}#rgb-targets button[aria-pressed=true] svg{color:var(--accent)}
+#rgb-editor{min-width:0;padding:clamp(16px,3cqw,28px);border-radius:14px;background:var(--surface);border:1px solid var(--line)}
+#rgb-hero{display:flex;gap:20px;align-items:center;margin:16px 0 22px;min-height:106px}
+#rgb-picture{flex:none;width:clamp(82px,14cqw,128px);color:var(--light);filter:drop-shadow(0 0 9px color-mix(in srgb,var(--light) 25%,transparent))}
+#p-lighting #rgb-wheel{position:relative;flex:none;width:min(45%,200px);aspect-ratio:1;border:0;border-radius:50%;touch-action:none;cursor:crosshair;background:radial-gradient(circle closest-side,white,transparent),conic-gradient(red,yellow,lime,cyan,blue,magenta,red)}
+#rgb-cursor{display:block;position:absolute;left:50%;top:50%;width:15px;height:15px;transform:translate(-50%,-50%);border-radius:50%;border:2px solid white;box-shadow:0 0 0 1.5px #161619,0 1px 5px #0008;pointer-events:none}
+#rgb-hero>div{min-width:0}#rgb-hero #rgb-picture{width:52px;margin-bottom:5px}
+#rgb-picture svg{display:block;width:100%;height:auto}#rgb-sample{font-size:20px;font-weight:600;overflow-wrap:anywhere}
+#rgb-caption,#rgb-help,#rgb-result,#rgb-model{color:var(--ink-2);font-size:13px;overflow-wrap:anywhere}
+#rgb-swatches{display:flex;flex-wrap:wrap;gap:12px;margin:12px 0 20px}
+#rgb-swatches button,#rgb-custom{width:34px;height:34px;border-radius:50%;border:1px solid var(--line-strong);cursor:pointer;position:relative;display:grid;place-items:center;background:var(--swatch)}
+#rgb-swatches [aria-pressed=true]{box-shadow:0 0 0 3px var(--surface),0 0 0 5px var(--accent)}
+#rgb-custom{background:conic-gradient(#f66,#fd6,#5d9,#5bf,#c8f,#f66)}#rgb-custom:focus-within{outline:2px solid var(--accent);outline-offset:3px}
+#rgb-custom input{opacity:0;width:100%;height:100%;position:absolute;inset:0;cursor:pointer}
+#rgb-level{width:100%;margin:10px 0 12px;accent-color:var(--accent)}#rgb-percent{font-variant-numeric:tabular-nums}
+#rgb-result{min-height:22px}#rgb-help,#rgb-expert{border-top:1px solid var(--line);margin-top:16px;padding-top:14px}#p-lighting summary{cursor:pointer;color:var(--ink-2);font-weight:600}
+#rgb-expert select,#rgb-expert input{display:block;color:var(--ink);background:var(--surface-2);border:1px solid var(--line-strong);border-radius:7px;padding:6px;margin:5px 0 10px}
+#rgb-expert label{display:block;margin-top:12px}#rgb-help p{margin-top:8px;max-width:72ch}
+@container (max-width:620px){#rgb-controls{grid-template-columns:minmax(0,1fr);gap:16px}#rgb-targets{grid-template-columns:repeat(auto-fit,minmax(min(128px,100%),1fr))}#rgb-targets button{gap:6px;padding:7px;font-size:13px!important}#rgb-hero{gap:12px;min-height:72px;margin:12px 0}#rgb-editor{padding:14px}#rgb-swatches{gap:10px}}
+#pf-tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+#pf-tabs a{padding:8px 14px;border-radius:10px;color:var(--ink-2);font-weight:600}
+#pf-tabs a:hover{background:var(--surface-2)}#pf-tabs [aria-current=page]{color:var(--accent-ink);background:var(--accent)}
+#pf-stats{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+#pf-stats>div{flex:1;min-width:125px;padding:15px}#pf-stats strong{display:block;font-size:24px;margin-top:4px}
+#p-performance [hidden]{display:none!important}#p-performance[data-focus] .g2.mt{grid-template-columns:1fr;margin-top:0}
+#pf-app-host .ch{flex-wrap:wrap;gap:10px}#pf-app-host .seg{display:none}
+.tile:hover,.tile:focus-visible{border-color:var(--accent)}
+#installed-version{font-size:12px;padding:0 9px;color:var(--ink-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+#upd{align-items:flex-start;flex-wrap:wrap}#upd>div:nth-child(2){flex:1 1 220px;min-width:0;overflow-wrap:anywhere}
+#upd-details{margin-top:9px;font-size:13px}#upd-details summary{color:var(--accent);font-weight:600;cursor:pointer}
+#upd-notes{white-space:pre-wrap;max-height:32vh;overflow:auto;line-height:1.6;padding:10px 0}
+@media(max-width:700px){.top{flex-wrap:wrap;gap:6px}}
+.quick-display{border-top:1px solid var(--line);padding:12px 0;overflow-wrap:anywhere}.quick-display .seg{margin-top:7px;flex-wrap:wrap;max-width:100%}
+#line-report{padding-block:14px;border-top:1px solid var(--line);font-size:14px;overflow-wrap:anywhere}
+#line-report table{width:100%;border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums;margin:10px 0}
+#line-report :is(td,th){text-align:right;padding:8px 2px;border-bottom:1px solid var(--line);font-size:13px}
+#line-report :is(td,th):first-child{text-align:left;width:31%}#line-report summary{cursor:pointer;font-weight:600}
+#line-report p{margin-top:8px;color:var(--ink-2)}
+.fm-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}.fm-tools label{margin-right:auto}.fm-tools input{accent-color:var(--accent)}
+.fm-info{margin:12px 0;color:var(--ink-2);font-size:13px}.fm-info summary{cursor:pointer;font-weight:600;color:var(--ink)}.fm-info p{margin:10px 0;max-width:72ch}
+#fm-warning{color:var(--ink);background:var(--warning-soft);padding:12px;margin-bottom:8px;border-radius:10px}
+.fan .nm{flex-wrap:wrap;gap:5px}.fan .nm button{opacity:1}.fm-state{font-size:13px;color:var(--ink-2);overflow-wrap:anywhere}
+#cfg-dialog{margin:auto;width:min(470px,94vw);max-height:85vh;overflow:auto;padding:22px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);font:14px/1.55 var(--font)}
+#cfg-dialog::backdrop{background:#0008}#cfg-body{padding:0;border:0;margin:0;min-width:0}#cfg-dialog h2{font-size:18px;overflow-wrap:anywhere}#cfg-dialog p{margin:12px 0;color:var(--ink-2)}
+#cfg-dialog label{display:block;margin:12px 0}#cfg-name{display:block;width:100%;background:var(--surface-2);color:var(--ink);border:1px solid var(--line-strong);padding:10px;border-radius:8px;margin-top:5px}
+.cfg-row{display:flex;gap:12px;align-items:center;margin-bottom:10px}.cfg-row>:first-child{text-align:left;background:var(--surface-2);border:1px solid var(--line);border-radius:9px;flex:1;padding:10px;min-width:0;overflow-wrap:anywhere;color:var(--ink)}.cfg-row small{display:block;color:var(--ink-2)}#cfg-status{white-space:normal;overflow-wrap:anywhere}
+@media(max-width:850px){.top{flex-wrap:wrap;gap:6px}.top>div:first-child{flex-basis:100%}.top .btn{padding-inline:9px}}
+#fg-card :is(input,select){min-width:0;max-width:100%;color:var(--ink);font:inherit;accent-color:var(--accent)}
+#fg-card :is(input[type=number],input:not([type]),select){display:block;width:100%;padding:7px 9px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface-2)}
+.fg-grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));margin:14px 0;align-items:center}
+.fg-grid label,#fg-reading{min-width:0;font-weight:600}#fg-reading{font-size:18px}#fg-plot{width:100%;fill:var(--ink-2);font:13px var(--font)}
+.fg-point{display:grid;grid-template-columns:72px 25px minmax(0,1fr) 42px;gap:6px;align-items:center;margin-bottom:6px}
+#fg-fans{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}#fg-fans label{padding:8px;background:var(--surface-2);border-radius:8px;overflow-wrap:anywhere}#fg-fans input{margin-right:6px}
+.fg-link{background:none;border:0;color:var(--accent);font:13px var(--font);text-align:left;cursor:pointer;overflow-wrap:anywhere}
+#p-cooling .ch{flex-wrap:wrap;gap:8px}#cool-sub{flex:1 1 120px}
+.fg-studio{margin:16px 0;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}
+.fg-tools{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}.fg-tools output{font-weight:600;font-size:15px;font-variant-numeric:tabular-nums}
+.fg-studio summary{margin-top:12px;cursor:pointer;font-weight:600}.fg-studio .fg-point{margin-top:8px}
+#fg-plot{display:block;max-width:880px;margin:8px auto;touch-action:none;user-select:none;cursor:crosshair;overflow:visible;font-size:10px}
+#fg-plot [data-index]{cursor:grab}#fg-plot.moving,#fg-plot.moving *{cursor:grabbing}
+#fg-plot:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:6px}
+#fg-plot .handle{fill:var(--surface);stroke:var(--accent);stroke-width:1.8}#fg-plot .picked .handle,#fg-plot g:hover .handle{fill:var(--accent);stroke:var(--ink)}
+#fg-plot .guide{stroke:var(--ink-3);stroke-width:.7;stroke-dasharray:3 3;pointer-events:none}
+@media(max-width:550px){.fg-studio{padding:8px}#fg-plot{font-size:13px}.fg-tools .btn{height:32px;padding:0 9px}}
+#rgb-targets small{display:block;font-size:12px;font-weight:400;color:var(--ink-2);margin-top:2px}
+#rgb-targets span{min-width:0}#rgb-unavailable{margin-top:18px;padding:14px;border-radius:10px;background:var(--surface-2)}#rgb-device-note{margin:8px 0;font-size:13px}
 </style>
 </head>
 <body>
@@ -461,11 +562,11 @@ table.wr td .btn{height:30px;padding:0 10px}
     <div class="foot"><span class="chip" id="live" title="Connection"><span class="dot"></span>Connecting…</span><span data-theme-slot></span><button class="nav gear" id="nav-settings" data-p="settings" aria-label="Settings / Extras" title="Settings / Extras"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
   </aside>
   <main class="main" id="main" tabindex="-1">
-    <div class="top"><div><h1 id="pg-title" tabindex="-1">Overview</h1><p id="pg-sub"></p></div><button class="btn" id="fb-open" type="button">Feedback</button></div>
+    <div class="top"><div><h1 id="pg-title" tabindex="-1">Overview</h1><p id="pg-sub"></p></div><button class="btn" id="installed-version" title="Check for updates" hidden></button><button class="btn" id="fb-open" type="button">Feedback</button></div>
     <div class="content">
       <div class="banner warning" id="conn" hidden role="status"><div class="ic">!</div><div><div class="t" id="conn-t">Live data paused</div><div class="s" id="conn-s"></div></div></div>
-      <div class="banner info" id="upd" hidden><div class="ic">↑</div><div><div class="t" id="upd-t">Update available</div><div class="s" id="upd-s"></div></div><div class="act"><button class="btn" id="upd-later">Later</button><button class="btn primary" id="upd-go">Update now</button></div></div>
-      <div class="banner warning" id="basic" hidden><div class="ic">i</div><div><div class="t" id="basic-t">Basic sensor mode</div><div class="s" id="basic-s"></div></div><div class="act"><button class="btn primary" id="lhm-go">Set up full sensors</button><button class="btn primary" id="sensor-retry" type="button" hidden>Try again</button></div></div>
+      <div class="banner info" id="upd" hidden><div class="ic">↑</div><div><div class="t" id="upd-t">Update available</div><div class="s" id="upd-s"></div><details id="upd-details"><summary>What's new</summary><div id="upd-notes" tabindex="0"></div></details></div><div class="act"><button class="btn" id="upd-later">Later</button><button class="btn primary" id="upd-go">Update now</button></div></div>
+      <div class="banner warning" id="basic" hidden><div class="ic">i</div><div><div class="t" id="basic-t">Basic sensor mode</div><div class="s" id="basic-s"></div></div><div class="act"><button class="btn primary" id="sensor-retry" hidden>Set up sensors</button><button class="btn primary" id="lhm-go">Set up full sensors</button></div></div>
 
       <!-- OVERVIEW -->
       <section class="page" id="p-overview">
@@ -479,7 +580,7 @@ table.wr td .btn{height:30px;padding:0 10px}
             <div id="qc-disp"></div></div></section>
           <section class="card ov-item" data-card="drives" data-label="Drives"><div class="ch"><h2>Drives</h2><a class="sub" href="#storage">Details</a></div><div class="cb" id="ov-drives"></div></section>
           <section class="card ov-item" data-card="net" data-label="Network"><div class="ch"><h2>Network</h2><a class="sub" href="#network">Details</a></div><div class="cb" id="ov-net"></div></section>
-          <section class="card ov-item" data-card="cool" data-label="Cooling"><div class="ch"><h2>Cooling</h2><a class="sub" href="#cooling">Details</a></div><div class="cb" id="ov-cool"></div></section>
+          <section class="card ov-item" data-card="cool" data-label="Cooling"><div class="ch"><h2>Cooling</h2><a class="sub" id="quick-lights" href="#lighting">Lighting</a><a class="sub" href="#cooling">Fans</a></div><div class="cb" id="ov-cool"></div></section>
           <section class="card ov-item" data-card="battery" data-label="Battery"><div class="ch"><h2>Battery</h2><a class="sub" href="#battery">Details</a></div><div class="cb" id="ov-bat"></div></section>
         </div>
         <div class="sr-only" aria-live="polite" id="ov-live"></div>
@@ -487,6 +588,8 @@ table.wr td .btn{height:30px;padding:0 10px}
 
       <!-- PERFORMANCE -->
       <section class="page" id="p-performance">
+        <nav id="pf-tabs" aria-label="Performance view"><a href="#performance">All</a><a href="#performance/cpu">CPU</a><a href="#performance/gpu">GPU</a><a href="#performance/ram">Memory</a></nav>
+        <div id="pf-stats" hidden></div>
         <section class="card"><div class="ch"><h2 id="pf-cpu-name">Processor</h2><span class="sub" id="pf-cpu-sub"></span></div><div class="cb">
           <div class="legend"><span><i style="background:var(--series)"></i>CPU load %</span><span class="muted">last 2 minutes · hover the graph for any moment</span></div>
           <div class="chart" data-chart="cpu"><svg viewBox="0 0 800 170" preserveAspectRatio="none" role="img"></svg></div>
@@ -497,14 +600,96 @@ table.wr td .btn{height:30px;padding:0 10px}
           <section class="card"><div class="ch"><h2>Memory</h2><span class="sub" id="pf-mem-sub"></span></div><div class="cb">
             <div class="legend"><span><i style="background:var(--series-3)"></i>Memory in use %</span></div><div class="chart" data-chart="ram"><svg viewBox="0 0 800 170" preserveAspectRatio="none" role="img"></svg></div></div></section>
         </div>
+        <section class="card mt" id="pf-app-host" hidden></section>
         <section class="card mt" id="pf-temps-card"><div class="ch"><h2>Temperatures</h2><span class="sub">CPU and GPU, °C</span></div><div class="cb">
           <div class="grid g2" id="pf-temps"><div><div class="legend"><span><i style="background:var(--series)"></i>CPU °C</span></div><div class="chart" data-chart="cput"><svg viewBox="0 0 800 170" preserveAspectRatio="none" role="img"></svg></div></div>
           <div><div class="legend"><span><i style="background:var(--series-2)"></i>GPU °C</span></div><div class="chart" data-chart="gput"><svg viewBox="0 0 800 170" preserveAspectRatio="none" role="img"></svg></div></div></div>
           <div class="empty" id="pf-temps-empty" hidden>Temperatures need LibreHardwareMonitor on this PC. Use "Set up full sensors" above.</div></div></section>
       </section>
 
+      <section class="page" id="p-lighting">
+        <div id="rgb-bar"><span id="rgb-status" role="status">Looking for lights...</span><button class="btn" id="rgb-refresh">Refresh</button></div>
+        <fieldset id="rgb-controls" hidden>
+          <section><h2>Lights</h2><div id="rgb-targets" aria-label="Choose lights"></div></section>
+          <section id="rgb-editor">
+            <div class="rgb-line"><h2 id="rgb-name"></h2><select id="rgb-zone" aria-label="Lighting connection"></select><button class="btn" id="rgb-off">Turn off</button></div>
+            <p class="muted" id="rgb-device-note"></p><p id="rgb-unavailable" hidden></p>
+            <section id="fan-studio" aria-label="Fan lighting" hidden>
+              <div class="fx-display">
+                <div class="fx-head"><span id="fx-scene">Ripple</span><span id="fx-state" role="status">Preview only</span></div>
+                <canvas id="fx-canvas" width="1360" height="380" aria-label="Synchronized fan preview. Click a ring to shift the light pattern."></canvas>
+                <div class="fx-head"><span id="fx-scope"></span><span>Click a ring to reposition</span></div>
+              </div>
+              <div class="fx-fields">
+                <label>Effect<select id="fx-mode"></select></label>
+                <label>Primary<span class="fx-color"><input type="color" id="fx-first" value="#20e6d0"><span id="fx-first-code"></span></span></label>
+                <label>Accent<span class="fx-color"><input type="color" id="fx-last" value="#8966ff"><span id="fx-last-code"></span></span></label>
+              </div>
+              <div class="fx-sliders">
+                <label>Speed <output id="fx-rate-text"></output><input id="fx-rate" type="range" min="1" max="20" value="8"></label>
+                <label>Brightness <output id="fx-light-text"></output><input id="fx-light" type="range" min="1" max="100" value="65"></label>
+                <label>Spread <output id="fx-width-text"></output><input id="fx-width" type="range" min="1" max="10" value="6"></label>
+              </div>
+              <div class="fx-buttons">
+                <label><input type="checkbox" id="fx-reverse"> Reverse</label>
+                <button class="btn" id="fx-play" type="button">Animate preview</button>
+                <button class="btn primary" id="fx-send" type="button" disabled>Start on fans</button>
+                <button class="btn" id="fx-stop" type="button" disabled>Stop</button>
+              </div>
+              <p id="fx-note"></p>
+            </section>
+            <div id="rgb-actions"><div id="rgb-hero"><button type="button" id="rgb-wheel" aria-label="Color wheel. Drag to preview, release to apply. Use arrow keys to adjust and Enter to apply."><span id="rgb-cursor"></span></button><div><div id="rgb-picture" aria-hidden="true"></div><div id="rgb-sample"></div><div id="rgb-caption"></div></div></div>
+            <label for="rgb-color">Color</label><div id="rgb-swatches"></div>
+            <div class="rgb-line"><label for="rgb-level">Brightness</label><output id="rgb-percent" for="rgb-level"></output></div>
+            <input type="range" id="rgb-level" min="1" max="100" value="60">
+            </div>
+            <div id="rgb-result" role="status"></div>
+            <details id="rgb-expert"><summary>Advanced settings</summary><p id="rgb-model"></p>
+              <div id="rgb-size" hidden><label>LEDs on this connection<input id="rgb-count" type="number" step="1"></label>
+              <p>Use the length from the fan manual. Resizing may reset other lights on this controller.</p><button class="btn" id="rgb-resize">Set length and color</button></div>
+              <p>Choosing a color can replace the current lighting effect.</p>
+            </details>
+          </section>
+        </fieldset>
+        <details id="rgb-help"><summary>Lights not changing?</summary>
+          <p>Close other lighting utilities and select Refresh. Fan lighting requires a supported motherboard connection.</p>
+          <p>For fans connected to a hub, enable motherboard sync on the hub. If only one light turns on, open Advanced settings and select the affected connection.</p>
+        </details>
+      </section>
+
       <!-- COOLING -->
-      <section class="page" id="p-cooling"><section class="card"><div class="ch"><h2>Fans</h2><span class="sub" id="cool-sub"></span></div><div class="cb"><div class="rows" id="fans" style="gap:8px"></div></div></section></section>
+      <section class="page" id="p-cooling"><section class="card"><div class="ch"><h2>Fans</h2><span class="sub" id="cool-sub"></span><button class="btn" id="cfg-save" title="Save cooling configuration">Save</button><button class="btn" id="cfg-load" title="Load cooling configuration">Load</button><button type="button" id="fm-test" class="btn primary">Calibrate fans</button></div><div class="cb"><div id="fm-test-info" hidden style="margin-bottom:16px"><h3>Measure full speed</h3>
+          <p>Test one motherboard fan at a time. Windows will ask for permission, then you choose the fan. Nothing changes until you press Start in the test window.</p>
+          <p style="margin:10px 0">The fan will get louder for up to 15 seconds. Close other fan controllers first. Do not select pumps. Graphics card fans and fans without a matching control are not tested.</p>
+          <button type="button" class="btn primary" id="fm-start">Open fan test</button> <button class="btn" id="fm-dismiss">Close</button></div>
+          <div id="fm-progress" role="status" style="margin-bottom:10px"></div><button class="btn" id="fm-setup" hidden>Set up sensors</button>
+          <div class="fm-tools">
+            <label><input type="checkbox" id="fm-idle"> Hide stopped fans and missing readings</label>
+            <button class="btn" id="fm-show" hidden>Show hidden</button><button class="btn" id="fm-restore" hidden>Restore all</button>
+          </div>
+          <details class="fm-info"><summary>Learn speeds in the background · <span id="fm-summary"></span></summary>
+            <p>Background learning only watches the readings. Select Calibrate fans above to start a full-speed test.</p>
+            <p>To measure now, use your existing fan controller's full-speed setting for a known fan until the reading is saved, then restore its usual profile. Leave pumps and unknown connections alone.</p>
+            <div class="fm-tools"><label><input type="checkbox" id="fm-learn"> Learn full speeds while Sentinel is open</label><button class="btn" id="fm-reset">Reset learned speeds</button></div>
+          </details><div id="fm-warning" role="status" hidden></div><div id="fm-notice" role="status"></div>
+          <div class="rows" id="fans" style="gap:8px"></div></div></section><section id="fg-card" class="card mt">
+        <div class="ch"><h2>Fan graphs</h2><button class="btn primary" id="fg-new">Add graph</button></div>
+        <div class="cb"><p class="muted" id="fg-empty">Choose a temperature, power or usage reading and preview how one or more fans would respond.</p>
+          <select aria-label="Saved graphs" id="fg-pick" hidden></select>
+          <div id="fg-editor" hidden>
+            <div class="fg-grid"><label>Graph name<input id="fg-name" maxlength="50"></label><label>Follow this sensor<select id="fg-source"></select></label></div>
+            <p id="fg-reading"></p><p class="muted">Preview only. The line shows the requested fan setting, not the actual speed. This does not change your fan controller.</p>
+            <div class="fg-studio">
+              <div class="fg-tools"><output id="fg-value">Choose a point</output><div><button class="btn" id="fg-minus" disabled>Remove point</button> <button class="btn" id="fg-undo" disabled>Undo</button></div></div>
+              <svg id="fg-plot" viewBox="0 0 470 200" tabindex="0" role="group" aria-label="Edit fan graph" aria-describedby="fg-help"></svg>
+              <p id="fg-help" class="muted">Click to add a point. Drag a dot to move it. Right-click a dot to remove it. Arrow keys fine-tune the selected point.</p>
+              <details><summary>Exact values</summary><div id="fg-points"></div></details>
+            </div>
+            <div class="rgb-line"><h3>Fans using this graph</h3><button class="btn" id="fg-all">Assign all fans</button></div>
+            <div id="fg-fans"></div><p id="fg-assigned" class="muted"></p>
+            <div class="rgb-line mt"><span id="fg-status" role="status"></span><button class="btn" id="fg-remove">Delete graph</button></div>
+          </div></div></section>
+        <details class="mt"><summary style="cursor:pointer">Quick presets and individual fan previews</summary><div id="fan-curves" class="mt"></div></details></section>
 
       <!-- POWER -->
       <section class="page" id="p-power">
@@ -566,13 +751,11 @@ table.wr td .btn{height:30px;padding:0 10px}
           <div class="grid" style="align-content:start">
             <section class="card"><div class="ch"><h2>Throughput</h2><span class="sub">This PC right now</span></div><div class="cb"><div class="grid g2"><div><div class="muted">Download</div><div class="num big" id="nt-down">–</div></div><div><div class="muted">Upload</div><div class="num big" id="nt-up">–</div></div></div></div></section>
             <section class="card" id="vpn-card" hidden><div class="ch"><h2>VPN</h2><span class="sub" id="vpn-router"></span></div><div class="cb"><div style="display:flex;justify-content:space-between;align-items:center;gap:14px"><div><div style="font-weight:600" id="vpn-title">Router VPN</div><div class="muted" id="vpn-sub">Checking…</div></div><label class="big-switch" id="vpn-switch"><input type="checkbox" id="vpn-cb" aria-label="VPN on or off"><span></span></label></div><div class="muted mt" id="vpn-msg"></div></div></section>
-            <section class="card"><div class="ch"><h2>Speed test</h2><a class="sub" href="#speed">Run one</a></div><div class="cb" id="nt-speed"></div></section>
+            <section class="card"><div class="ch"><h2>Speed test</h2><a class="sub" href="#speed">Open speed test</a></div><div class="cb" id="nt-speed"></div></section>
           </div>
         </div>
-      </section>
-
       <!-- SPEED TEST -->
-      <section class="page" id="p-speed"><section class="card"><div class="ch"><h2>Speed test</h2><span class="sub" id="st-sub">About 25 seconds · ping, download, upload</span></div><div class="cb st">
+      <section class="mt" id="p-speed" style="scroll-margin-top:100px"><section class="card"><div class="ch"><h2>Speed test</h2><span class="sub" id="st-sub">About 25 seconds · ping, download, upload</span></div><div class="cb st">
         <div class="gauge-wrap"><svg id="gauge" viewBox="0 0 310 262" role="img" aria-label="Speed gauge"></svg>
           <div class="g-center"><div class="g-val num" id="g-val">0</div><div class="g-unit">Mbps</div><div class="g-phase" id="g-phase"><span class="pd"></span><span id="g-phase-t">Ready</span></div></div>
           <button type="button" class="go" id="st-go">START</button></div>
@@ -584,10 +767,12 @@ table.wr td .btn{height:30px;padding:0 10px}
             <div class="res" id="r-jitter"><div class="l">Jitter</div><div class="v"><span class="num">–</span><small>ms</small></div><div class="x">variation</div></div>
             <div class="res" id="r-down"><div class="l"><i style="background:var(--series)"></i>Download</div><div class="v"><span class="num">–</span><small>Mbps</small></div><div class="x" id="x-down"></div></div>
             <div class="res" id="r-up"><div class="l"><i style="background:var(--series-2)"></i>Upload</div><div class="v"><span class="num">–</span><small>Mbps</small></div><div class="x" id="x-up"></div></div></div>
-          <div class="extras" id="extras"></div>
+          <div id="line-report" hidden></div><div class="extras" id="extras"></div>
           <div class="legend"><span><i style="background:var(--series)"></i>Download</span><span><i style="background:var(--series-2)"></i>Upload</span></div>
           <div class="chart" data-chart="speed"><svg id="st-chart" viewBox="0 0 800 150" preserveAspectRatio="none" style="height:150px"></svg></div>
           <div class="muted" id="st-meta" style="margin-top:8px"></div><div id="history" class="mt" hidden></div></div></div></section></section>
+
+      </section>
 
       <!-- SENSORS -->
       <section class="page" id="p-sensors"><section class="card"><div class="cb">
@@ -601,7 +786,7 @@ table.wr td .btn{height:30px;padding:0 10px}
             <p class="muted">Settings / Extras always stays available. Keep at least one page visible. Hiding a page does not disable hardware monitoring or stop an active speed test.</p>
             <div id="settings-pages"></div>
           </div></section>
-          <section class="card"><div class="ch"><h2><span class="sic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 16.5h.01M12 13V8M8.5 9.5a5 5 0 017 0"/></svg></span>Optional router features</h2><span class="sub">Off by default</span></div><div class="cb">
+          <section class="card" id="owner-router" hidden><div class="ch"><h2><span class="sic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 16.5h.01M12 13V8M8.5 9.5a5 5 0 017 0"/></svg></span>Optional router features</h2><span class="sub">Off by default</span></div><div class="cb">
             <p class="muted">These controls are for a separately configured router. A normal Windows VPN does not need them. Enabling controls does not turn a VPN connection on or off.</p>
             <div class="settings-row"><label for="extra-vpn">Show router VPN controls<br><span class="muted">Enables status polling and the optional router controls.</span></label><input type="checkbox" id="extra-vpn"></div>
             <div class="settings-row"><label for="extra-router-ping">Monitor router latency<br><span class="muted">Includes the configured router among latency targets.</span></label><input type="checkbox" id="extra-router-ping"></div>
@@ -645,6 +830,16 @@ table.wr td .btn{height:30px;padding:0 10px}
   <div class="seg" id="fb-kind" style="margin-bottom:10px"><button data-k="idea" aria-pressed="true">Idea</button><button data-k="bug" aria-pressed="false">Bug</button><button data-k="love" aria-pressed="false">Love it</button></div>
   <textarea id="fb-msg" maxlength="1000" placeholder="What should be better?" aria-label="Your feedback" aria-describedby="fb-st"></textarea>
   <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px"><span class="muted" id="fb-st" role="status">Anonymous</span><div style="display:flex;gap:8px"><button class="btn" id="fb-cancel">Cancel</button><button class="btn primary" id="fb-send">Send</button></div></div></div></div>
+<dialog id="cfg-dialog" aria-labelledby="cfg-title">
+  <div class="cfg-row"><h2 id="cfg-title">Configurations</h2><button class="btn" id="cfg-close">Close</button></div>
+  <fieldset id="cfg-body">
+    <div id="cfg-edit"><label>Configuration name<input id="cfg-name" placeholder="Quiet evening" maxlength="60" autocomplete="off"></label>
+      <p>Save fan graphs, assignments, previews, learned speeds, fan names and hidden fan cards on this PC.</p><button class="btn primary" id="cfg-save-now">Save</button></div>
+    <div id="cfg-list" hidden><div id="cfg-items"></div><button class="btn" id="cfg-undo" hidden>Undo last load</button></div>
+    <div id="cfg-review" hidden><p>Restore this cooling setup? This refreshes Sentinel without changing fan speeds, lighting, alerts or dashboard settings. You can undo the last load.</p>
+      <button class="btn" id="cfg-back">Back</button> <button class="btn primary" id="cfg-restore">Load configuration</button></div>
+  </fieldset><p id="cfg-status" role="status"></p>
+</dialog>
 <div class="modal-bg" id="rn-bg" role="dialog" aria-modal="true" aria-labelledby="rn-h"><div class="modal">
   <h3 id="rn-h">Name this fan</h3><p>For example: Front intake, AIO pump, Rear exhaust. Leave empty to use the original name.</p>
   <input type="text" id="rn-in" maxlength="40" aria-label="Fan name">
@@ -700,11 +895,11 @@ const PAGES = [
   ["power", "Power", "System power, power plans and display refresh rates", '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>'],
   ["hardware", "Hardware", "Every display, graphics card, memory module, drive and network adapter", '<rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/>'],
   ["storage", "Storage", "Drive health, wear and space", '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 15h.01M11 15h6"/>'],
-  ["network", "Network", "Latency, throughput and VPN", '<path d="M5 12.5a10 10 0 0114 0M8.5 16a5 5 0 017 0M2 9a15 15 0 0120 0"/><circle cx="12" cy="19.5" r="1"/>'],
-  ["speed", "Speed test", "Ping, download and upload in about 25 seconds", '<path d="M12 14l4-4M4 18a9 9 0 1116 0"/>'],
+  ["network", "Network", "Connection quality, latency and speed tests", '<path d="M5 12.5a10 10 0 0114 0M8.5 16a5 5 0 017 0M2 9a15 15 0 0120 0"/><circle cx="12" cy="19.5" r="1"/>'],
   ["sensors", "Sensors", "Every sensor, organized by part", '<path d="M4 6h16M4 12h16M4 18h10"/>'],
   ["battery", "Battery", "Charge, health and power use", '<rect x="2" y="7" width="18" height="10" rx="2"/><path d="M22 11v2M6 10v4"/>'],
   ["system", "System", "This PC, sensor source, alerts and updates", '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>'],
+  ["lighting", "Lighting", "Drag to preview a color. Release to apply.", '<path d="M9 18h6M10 22h4M8 15a7 7 0 1 1 8 0l-1 1H9z"/>'],
   ["settings", "Settings / Extras", "Choose pages and optional features for this PC", ""],
 ];
 $("navs").innerHTML = PAGES.filter(p=>p[0]!=="settings").map(([id, t, , ic]) => `<button class="nav" data-p="${id}" id="nav-${id}" ${id === "battery" ? "hidden" : ""}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ic}</svg>${t}</button>`).join("");
@@ -723,14 +918,16 @@ function fillPreferences(value){
 function applyPreferences(){
   const hasBattery=!!(snap&&snap.hardware.device?.has_battery);
   const fans=hasFanData();for(const [id] of PAGES)$("nav-"+id).hidden=!pageVisible(id,prefs,hasBattery,fans);
-  $("vpn-card").hidden=!prefs.router_vpn;
+  $("quick-lights").hidden = !prefs.pages.lighting;
+  $("owner-router").hidden = prefs.owner_tools !== true;
+  $("vpn-card").hidden = !prefs.owner_tools || !prefs.router_vpn;
   if(!pageVisible(page,prefs,hasBattery,fans))go(PAGES.find(([id])=>id!=="settings"&&pageVisible(id,prefs,hasBattery))?.[0]||"settings");
 }
 function acceptPreferences(value){
   if(!value||!freshPreferences(prefs,value))return;
-  prefs=value;preferencesReady=true;$("settings-fields").disabled=false;if(!preferencesSaving){$("settings-save").disabled=false;$("settings-reset").disabled=false;$("settings-save").textContent="Save settings";}if(!preferencesDirty)fillPreferences(prefs);applyPreferences();
+  prefs={...value,pages:{lighting:true,...value.pages}};preferencesReady=true;$("settings-fields").disabled=false;if(!preferencesSaving){$("settings-save").disabled=false;$("settings-reset").disabled=false;$("settings-save").textContent="Save settings";}if(!preferencesDirty)fillPreferences(prefs);applyPreferences();
 }
-async function loadPreferences(){try{acceptPreferences(await api("/api/preferences"));if(!preferencesDirty)$("settings-status").textContent=prefs.storage_status==="ok"?"Saved settings loaded from this PC.":prefs.storage_status==="invalid_or_unavailable"?"Saved settings could not be read. Safe defaults are active; Save will replace the invalid record.":"Default pages are shown. Router extras are off until you choose them.";}catch{if(!preferencesReady){$("settings-status").textContent="Settings could not be loaded. Retry loading before changing them.";$("settings-save").disabled=false;$("settings-save").textContent="Retry loading settings";}}}
+async function loadPreferences(){try{acceptPreferences(await api("/api/preferences"));if(!preferencesDirty)$("settings-status").textContent=prefs.storage_status==="ok"?"Saved settings loaded from this PC.":prefs.storage_status==="invalid_or_unavailable"?"Saved settings could not be read. Safe defaults are active; Save will replace the invalid record.":"Default pages are shown.";}catch{if(!preferencesReady){$("settings-status").textContent="Settings could not be loaded. Retry loading before changing them.";$("settings-save").disabled=false;$("settings-save").textContent="Retry loading settings";}}}
 function preferenceDraft(){const value={pages:{},router_vpn:$("extra-vpn").checked,router_ping:$("extra-router-ping").checked,hide_cooling_without_fans:$("extra-hide-cooling").checked,psu_refresh:$("extra-psu-refresh").checked};for(const [id] of PAGES.filter(p=>p[0]!=="settings"))value.pages[id]=id==="battery"?({auto:null,show:true,hide:false}[$("setting-page-battery").value]):$("setting-page-"+id).checked;return value;}
 for(const el of document.querySelectorAll('#settings-pages input,#settings-pages select,#extra-vpn,#extra-router-ping,#extra-hide-cooling,#extra-psu-refresh'))el.addEventListener('change',()=>{preferencesDirty=true;preferencesEditing++;$("settings-status").textContent="Unsaved changes. Choose Save settings to apply.";});
 $("settings-save").onclick=async()=>{
@@ -748,18 +945,25 @@ fillPreferences(prefs);
 /* ---------- navigation actions ---------- */
 let page = "overview";
 function go(p, push = true){
+  const speedLink = p === 'speed' || p === 'p-speed';
+  if (speedLink) p = 'network';
+  const match = /^performance\/(cpu|gpu|ram)$/.exec(p);
+  if (match) p = 'performance';
   const hb=!!(snap&&snap.hardware.device?.has_battery),hf=hasFanData();
   if (!PAGES.some(x => x[0] === p)||!pageVisible(p,prefs,hb,hf)) p = PAGES.find(([id])=>id!=="settings"&&pageVisible(id,prefs,hb,hf))?.[0]||"settings"; page = p;
   document.querySelectorAll(".page").forEach(s => s.classList.toggle("active", s.id === "p-" + p));
   document.querySelectorAll(".nav").forEach(b => b.setAttribute("aria-current", b.dataset.p === p ? "page" : "false"));
   const meta = PAGES.find(x => x[0] === p); $("pg-title").textContent = meta[1]; $("pg-sub").textContent = meta[2]; document.title = `${meta[1]} · PC Sentinel`;
+  focusPerformance(p === 'performance' && match ? match[1] : '');
   if (push && location.hash !== "#" + p) history.replaceState(null, "", "#" + p);
   $("main").scrollTo({ top: 0 });
+  if (p === "lighting") window.loadLighting();
+  else window.fanStudio?.stop();
   if (p === "performance") document.querySelectorAll(".chart svg").forEach(s => s._init = false);
   if (p === "power") { loadPower(); loadBench(); }
   if (p === "hardware") loadHardware();
   if (p === "settings") api("/api/power/catalog/refresh").then(r => { const el = $("psu-refresh-status"); if (!el) return; const when = r.last_success_ts ? new Date(r.last_success_ts * 1000).toLocaleDateString() : null;
-    el.textContent = `Source: ${r.source.name} (public sheet, credited in the PSU picker). ` + (when ? `Last refreshed ${when}: ${r.records} models.` : "Not refreshed yet; the bundled catalog is in use.") + (r.last_error ? ` Last attempt failed: ${r.last_error}` : ""); }).catch(() => {}); if (p === "speed") { drawGauge(); drawSpeedChart(); } if (p === "battery") loadBattery();
+    el.textContent = `Source: ${r.source.name} (public sheet, credited in the PSU picker). ` + (when ? `Last refreshed ${when}: ${r.records} models.` : "Not refreshed yet; the bundled catalog is in use.") + (r.last_error ? ` Last attempt failed: ${r.last_error}` : ""); }).catch(() => {}); if (p === "network") { drawGauge(); drawSpeedChart(); if(speedLink) $("p-speed").scrollIntoView({block:"start"}); } if (p === "battery") loadBattery();
   render();
 }
 $("navs").addEventListener("click", (e) => { const b = e.target.closest(".nav"); if (b) go(b.dataset.p); });
@@ -846,7 +1050,7 @@ function drawTrend(id, arr){ const a = arr.slice(-60).filter(v => v != null); if
   $("tl-" + id).setAttribute("d", d); $("ta-" + id).setAttribute("d", d + ` L${pts[pts.length - 1][0]},42 L${pts[0][0]},42 Z`); }
 function buildTiles(){ if ($("t-cpu")) return; const tile = (id, l, u, c, href) => `<a class="card tile" href="#${href}" style="color:inherit"><div class="l"><span>${l}</span><span id="t-${id}-sub"></span></div>
   <div class="v"><span class="num" id="t-${id}">–</span><small id="t-${id}-u">${u}</small></div><div class="m num" id="t-${id}-m"></div>${trend(id, c)}<div class="status good" id="t-${id}-st">Normal</div></a>`;
-  $("ovc-cpu").innerHTML = tile("cpu", "Processor", "°C", "var(--series)", "performance"); $("ovc-gpu").innerHTML = tile("gpu", "Graphics", "°C", "var(--series-2)", "performance"); $("ovc-ram").innerHTML = tile("ram", "Memory", "%", "var(--series-3)", "performance"); $("ovc-pw").innerHTML = tile("pw", "System power", "W", "var(--series-neutral)", "power"); }
+  $("ovc-cpu").innerHTML = tile("cpu", "Processor", "°C", "var(--series)", "performance/cpu"); $("ovc-gpu").innerHTML = tile("gpu", "Graphics", "°C", "var(--series-2)", "performance/gpu"); $("ovc-ram").innerHTML = tile("ram", "Memory", "%", "var(--series-3)", "performance/ram"); $("ovc-pw").innerHTML = tile("pw", "System power", "W", "var(--series-neutral)", "power"); }
 /* A score that lost points (memory almost full, a warm part) is still healthy, but a green check with "All good" over a warning reads as a contradiction. */
 function healthView(h, hl){ const notes = (h.notes || []).length;
   if (hl === "good" && h.label === "All good" && h.score < 100 && notes) return { cls: "info", icon: "i", label: notes === 1 ? "Healthy, one thing to watch" : `Healthy, ${notes} things to watch` };
@@ -869,8 +1073,8 @@ function renderOverview(){
   tween($("t-pw"), pv.value, n0);
   $("t-pw-m").textContent = pv.wall; setSt("t-pw-st", "idle", pv.value == null ? "No power readings" : pv.kind === "modeled" ? "Estimate, not a PSU assessment" : "Component readings only");
   ["cpu", "gpu", "ram", "pw"].forEach(k => drawTrend(k, k === "cpu" && cpuT != null ? H.cput : k === "gpu" && gT != null ? H.gput : H[k]));
-  const dr = hw.drives || []; const wrPill = typeof loadWriters === "function" ? (loadWriters(), typeof SentinelPanels !== "undefined" ? SentinelPanels.overviewPill(writers, wrIgnored()) : "") : ""; $("ov-drives").innerHTML = (wrPill ? `<div class="ov-pill">${wrPill}</div>` : "") + (dr.length ? dr.map(d => `<div class="mini"><span>${esc(d.name)}</span><span class="pill ${d.health === "Healthy" ? "good" : d.health === "Warning" ? "warning" : "critical"}">${esc(d.health)}${d.life_left != null ? ` · ${d.life_left}% life` : ""}</span></div>`).join("") : `<div class="muted">No drives reported</div>`);
-  const net = snap.network || {}; $("ov-net").innerHTML = `<div class="big num">${net.primary_ping_ms == null ? "–" : n0(net.primary_ping_ms)}<small>ms ping</small></div><div class="muted">${net.online ? "Online" : "Offline"} · jitter ${net.jitter_ms == null ? "–" : n1(net.jitter_ms) + " ms"}${snap.vpn && snap.vpn.vpn_enabled ? " · VPN on" : ""}</div>`;
+  const dr = hw.drives || []; const wrPill = typeof loadWriters === "function" ? (loadWriters(), typeof SentinelPanels !== "undefined" ? SentinelPanels.overviewPill(writers, wrIgnored()) : "") : ""; $("ov-drives").innerHTML = (wrPill ? `<div class="ov-pill">${wrPill}</div>` : "") + (dr.length ? dr.map(d => `<div class="mini"><span>${esc(d.name)}</span><span class="pill ${d.health === "Healthy" ? "good" : d.health === "Warning" ? "warning" : "critical"}">${esc(d.health)}${d.life_left != null ? ` · ${n0(d.life_left)}% life` : ""}</span></div>`).join("") : `<div class="muted">No drives reported</div>`);
+  const net = snap.network || {}; $("ov-net").innerHTML = `<div class="big num">${net.primary_ping_ms == null ? "–" : n0(net.primary_ping_ms)}<small>ms ping</small></div><div class="muted">${net.online ? "Online" : "Offline"} · jitter ${net.jitter_ms == null ? "–" : n1(net.jitter_ms) + " ms"}${prefs.owner_tools && snap.vpn && snap.vpn.vpn_enabled ? " · VPN on" : ""}</div>`;
   const fans = (hw.cooling || {}).fans || []; $("ov-cool").innerHTML = fans.length ? `<div class="big num">${fans.filter(f => f.spinning).length}<small>of ${fans.length} fans spinning</small></div><div class="muted">fastest ${n0(Math.max(...fans.map(f => f.rpm)))} RPM${s.storage_max_temp != null ? ` · hottest drive ${n0(s.storage_max_temp)}°C` : ""}</div>` : hasFanData() === false && hw.device?.type === "laptop" ? `<div class="muted">This laptop reports no fan speeds to Windows. Its firmware or the maker's app controls the fans.</div>` : `<div class="muted">Fan speeds need full sensors (LibreHardwareMonitor).</div>`;
   for (const k of ["cpu", "gpu", "ram", "pw"]) { const e = $(`t-${k}-sub`); if (e.title !== e.textContent) e.title = e.textContent; } // full name when the tile is too narrow
   renderOverviewBattery(); if (ovEditor) ovEditor.apply(false);
@@ -986,9 +1190,9 @@ function renderPowerCtl(){
   if (plans) {
     $("plans").innerHTML = plans.plans.map(p => `<button class="plan" data-g="${p.guid}" aria-pressed="${p.active}"><span class="r"></span><span><b>${esc(p.name)}</b><small>${esc(PLAN_DESC[p.name.toLowerCase()] || "Custom plan")}</small></span></button>`).join("") || `<div class="empty">No power plans reported</div>`;
     $("qc-plan").innerHTML = quickPlans(plans.plans).map(p => `<button data-g="${p.guid}" aria-pressed="${p.active}">${esc(p.name.replace(/ performance$/i, ""))}</button>`).join(""); }
-  if (disps) { const seg = (d) => `<div class="seg" data-dev="${esc(d.device)}">${d.rates.map(r => `<button data-hz="${r}" aria-pressed="${r === d.hz}">${r} Hz</button>`).join("")}</div>`;
+  if (disps) { const seg = (d) => `<div class="seg" data-dev="${esc(d.device)}">${d.rates.map(r => `<button data-hz="${esc(r)}" aria-pressed="${r === d.hz}">${esc(r)} Hz</button>`).join("")}</div>`;
     $("disps").innerHTML = disps.displays.map((d, i) => `<div class="disp"><div class="h"><b>${esc(d.model || d.name || "Unknown monitor")}${d.primary ? " (main)" : ""} · ${d.width}×${d.height}</b><span class="muted">Display ${i + 1} · ${esc(d.gpu)}</span></div><p class="muted" style="margin-top:6px">${d.identity_status === "multiple_targets" ? `Mirrored targets: ${(d.monitors || []).map(m => esc(m.name || "Unknown monitor")).join(", ")}` : d.model ? "Windows/EDID-reported model" : "Model unavailable; no prediction selected"}</p>${HardwarePanels.displayFacts(d).length ? `<p class="facts">${esc(HardwarePanels.displayFacts(d).join(" · "))}</p>` : ""}<div style="margin-top:10px">${seg(d)}</div></div>`).join("") || `<div class="empty">No displays reported</div>`;
-    const p = disps.displays.find(d => d.primary) || disps.displays[0]; $("qc-disp").innerHTML = p && p.rates.length > 1 ? `<div class="muted" style="margin-bottom:6px">Main display refresh rate</div>${seg(p)}` : ""; }
+    $("qc-disp").innerHTML = disps.displays.map((d,i) => `<div class="quick-display"><div><b>${esc(d.model || d.name || `Display ${i+1}`)}</b>${d.primary ? " · Main" : ""}</div><div class="muted">${esc(d.width)} × ${esc(d.height)} · ${esc(d.hz)} Hz</div>${d.rates.length > 1 ? seg(d) : ""}</div>`).join("") || '<p class="muted">No displays reported</p>'; }
 }
 document.addEventListener("click", async (e) => {
   const g = e.target.closest("[data-g]"), hz = e.target.closest("[data-hz]");
@@ -1062,6 +1266,7 @@ $("psu-save").addEventListener("click",()=>savePowerContext(false));$("psu-clear
 
 /* ---------- performance ---------- */
 function renderPerformance(){
+  resourceStats(snap.hardware.summary || {});
   const hw = snap.hardware, s = hw.summary || {}, cpu = (hw.groups || []).find(g => g.kind === "cpu"), dev = hw.device || {};
   $("pf-cpu-name").textContent = s.cpu_name || "Processor";
   const clk = cpu && cpu.sensors.filter(x => x.type === "Clock" && /core #\d+$|effective|average/i.test(x.name)).map(x => x.value).filter(v => v > 0);
@@ -1106,25 +1311,30 @@ function spin(t){ const dt = fanLast ? (t - fanLast) / 1000 : 0; fanLast = t; co
     ang.set(k, FanMotion.advance(ang.get(k), f, level, dt)); el.querySelector(".blade svg").style.transform = `rotate(${ang.get(k).toFixed(1)}deg)`; });
   fanRaf = page === "cooling" && level !== "off" && !document.hidden ? requestAnimationFrame(spin) : 0; if (!fanRaf) fanLast = 0; }
 function renderCooling(){
-  const c = snap.hardware.cooling || {}, fans = c.fans || [], names = store.get("fanNames", {});
+  const c = snap.hardware.cooling || {}, fans = FanMonitor.view(snap.hardware), names = store.get("fanNames", {});
   $("cool-sub").textContent = fans.length ? `${fans.filter(f => f.spinning).length} of ${fans.length} spinning${c.fancontrol ? " · curves from FanControl" : ""}` : "";
   const box = $("fans"), sig = fans.map(f => f.key).join("|");
+  if (!fans.length && c.fans?.length) {
+    if(box.dataset.sig !== 'hidden'){box.dataset.sig='hidden';box.innerHTML='<p class="empty">All fan cards are hidden. Choose Show hidden to review them.</p>';}
+    return;
+  }
   if (!fans.length) { const laptop = snap.hardware.device?.type === "laptop", none = hasFanData() === false && snap.hardware.level !== "basic";
     const key = `none:${none}:${laptop}:${!!prefs.hide_cooling_without_fans}:${preferencesReady}`; if (box.dataset.sig === key) return;
     box.innerHTML = none ? `<div class="banner info cool-note"><div class="ic">i</div><div><div class="t">This PC reports no fans or fan controls</div><div class="s">${laptop ? "Many laptops control their fans in firmware or through the maker's app (for example Armoury Crate, Lenovo Vantage or G-Helper) and don't expose fan speeds to Windows." : "No fan speed sensors or fan controls were found. Some boards need a fan header setting in the BIOS, or the fans are run by an AIO or a fan hub that doesn't report to Windows."} Temperatures stay on the Performance page.</div><div class="act mt"><button class="btn" type="button" id="cool-hide">${prefs.hide_cooling_without_fans ? "Cooling is hidden while no fans are reported" : "Hide Cooling while no fans are reported"}</button></div></div></div>`
-      : snap.hardware.sensor_setup?.state === "driver_missing" ? `<div class="empty">Sensor driver missing: fan speeds can't be read until PawnIO is installed. See the notice at the top of the page.</div>` : `<div class="empty">Windows itself doesn't report fan speeds. Set up full sensors (LibreHardwareMonitor) to see every fan.</div>`;
+      : snap.hardware.sensor_setup?.state === "driver_missing" ? `<div class="empty">Sensor driver missing: fan speeds can't be read until PawnIO is installed. See the notice at the top of the page.</div>` : `<div class="empty">Windows itself doesn't report fan speeds. Set up the sensor helper to see supported fans.</div>`;
     box.dataset.sig = key; const hb = $("cool-hide"); if (hb) { hb.disabled = !!prefs.hide_cooling_without_fans || !preferencesReady; hb.onclick = async () => { hb.disabled = true; try { acceptPreferences(await api("/api/preferences", { method: "POST", body: JSON.stringify({ hide_cooling_without_fans: true }) })); fillPreferences(prefs); toast("Cooling is hidden while no fans are reported. Turn it back on in Settings / Extras."); } catch (e) { hb.disabled = false; toast("Not saved: " + e.message, true); } }; } return; }
   if (box.dataset.sig !== sig) { box.dataset.sig = sig; box.innerHTML = fans.map(f => `<div class="fan" data-key="${esc(f.key)}"><div class="blade">${FAN}</div>
-    <div style="min-width:0"><div class="nm"><span class="fn"></span><button data-rename="${esc(f.key)}" type="button">Rename</button></div><div class="sb fs"></div></div>
-    <div class="bars"><div class="bl"><span>Speed vs its max</span><span class="num fo"></span></div><div class="meter"><i class="fo-b" style="width:0"></i></div><div class="bl"><span>Control signal</span><span class="num fd"></span></div><div class="meter"><i class="fd-b" style="width:0;background:var(--ink-3)"></i></div></div>
+    <div style="min-width:0"><div class="nm"><span class="fn"></span><button data-rename="${esc(f.key)}" type="button">Rename</button><button type="button" data-fan-hide="${esc(f.key)}">Hide</button></div><div class="sb fs"></div><div class="fm-state"></div><button class="fg-link" hidden></button></div>
+    <div class="bars"><div class="bl"><span class="fm-label">Full speed</span><span class="num fo"></span></div><div class="meter"><i class="fo-b" style="width:0"></i></div><div class="bl"><span>Current fan setting</span><span class="num fd"></span></div><div class="meter"><i class="fd-b" style="width:0;background:var(--ink-3)"></i></div></div>
     <div class="rpm"><span class="num fr">–</span><small>RPM</small></div></div>`).join(""); }
   const level = motionLevel();
   fans.forEach(f => { const el = box.querySelector(`.fan[data-key="${CSS.escape(f.key)}"]`); if (!el) return; fanData.set(f.key, f);
     const state = FanMotion.fanState(f), lab = FanMotion.fanLabel(f, level); el.dataset.state = state; el.classList.toggle("off", state !== "spinning");
     el.querySelector(".rpm small").textContent = lab.unit;
     el.querySelector(".fn").textContent = names[f.key] || f.name;
-    el.querySelector(".fs").textContent = [f.location, f.driven_by ? (/^not/i.test(f.driven_by) ? f.driven_by : `follows ${f.driven_by}`) : null, f.curve ? `curve "${f.curve}"` : null, f.peak_rpm ? `max seen ${n0(f.peak_rpm)} RPM` : null].filter(Boolean).join(" · ");
-    if (lab.value == null) tween(el.querySelector(".fr"), f.rpm, n0); else { TW.delete(el.querySelector(".fr")); el.querySelector(".fr")._c = null; el.querySelector(".fr").textContent = lab.value; } el.querySelector(".fo").textContent = f.output_pct == null ? "–" : `${n0(f.output_pct)}%`; el.querySelector(".fo-b").style.width = `${f.output_pct || 0}%`;
+    el.querySelector(".fs").textContent = [f.location, f.driven_by ? (/^not/i.test(f.driven_by) ? f.driven_by : `follows ${f.driven_by}`) : null, f.curve ? `curve "${f.curve}"` : null, f.peak_rpm ? `highest seen ${n0(f.peak_rpm)} RPM` : null].filter(Boolean).join(" · ");
+    if (lab.value == null) tween(el.querySelector(".fr"), f.rpm, n0); else { TW.delete(el.querySelector(".fr")); el.querySelector(".fr")._c = null; el.querySelector(".fr").textContent = lab.value; }
+    FanMonitor.row(f,el,!snap.hardware.live || snap.hardware.stale);
     el.querySelector(".fd").textContent = f.duty_pct == null ? "not reported" : `${n0(f.duty_pct)}%`; el.querySelector(".fd-b").style.width = `${f.duty_pct == null ? 0 : f.duty_pct}%`; });
   if (!fanRaf) fanRaf = requestAnimationFrame(spin);
 }
@@ -1159,10 +1369,10 @@ function renderStorage(){
   const dr = snap.hardware.drives || [], box = $("drives"), sig = JSON.stringify(dr.map(d => ({ ...d, temp: null })));
   const gib = v => v == null ? "Unavailable" : n1(v / 2**30) + " GiB";
   if (box.dataset.sig !== sig) { const opened = new Set([...box.querySelectorAll("details[open]")].map(d => d.dataset.drive)); box.dataset.sig = sig; box.innerHTML = dr.map((d, i) => { const hcls = d.health === "Healthy" ? "good" : d.health === "Warning" ? "warning" : d.health === "Unhealthy" ? "critical" : "idle";
-    const key = String(d.id || i), advanced = [["Bus",d.bus],["Firmware",d.firmware],["Partition style",d.partition_style],["Logical sector",d.logical_sector_bytes != null ? d.logical_sector_bytes + " bytes" : null],["Physical sector (Windows)",d.physical_sector_bytes != null ? d.physical_sector_bytes + " bytes" : null],["Read errors reported",d.read_errors],["Write errors reported",d.write_errors],["Available spare",d.spare != null ? d.spare + "%" : null],["Serial (masked)",d.serial ? "••••" + String(d.serial).slice(-4) : null]];
+    const key = String(d.id || i), advanced = [["Bus",d.bus],["Firmware",d.firmware],["Partition style",d.partition_style],["Logical sector",d.logical_sector_bytes != null ? d.logical_sector_bytes + " bytes" : null],["Physical sector (Windows)",d.physical_sector_bytes != null ? d.physical_sector_bytes + " bytes" : null],["Read errors reported",d.read_errors],["Write errors reported",d.write_errors],["Available spare",d.spare != null ? n0(d.spare) + "%" : null],["Serial (masked)",d.serial ? "••••" + String(d.serial).slice(-4) : null]];
     return `<div class="card drive"><div class="hd"><div><b>${esc(d.name)}</b><span class="muted">${esc(d.kind)} · ${d.size_bytes != null ? `${gib(d.size_bytes)} device capacity · ${n1(d.size_bytes / 1e12)} TB decimal` : `${n0(d.size_gb)} GB decimal device capacity`}</span></div><span class="pill ${hcls}">${esc(d.health)}</span></div>
-      ${d.life_left != null ? `<div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px"><span>Rated endurance remaining (reported estimate)</span><b class="num">${d.life_left}%</b></div><div class="meter ${d.life_left < 20 ? "critical" : d.life_left < 50 ? "warning" : ""}" role="meter" aria-label="${esc(d.name)} rated endurance remaining" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.max(0,Math.min(100,d.life_left))}"><i style="width:${Math.max(0,Math.min(100,d.life_left))}%"></i></div>` : `<div class="muted">Endurance estimate unavailable from this sensor source.</div>`}
-      <div class="kv"><div><b data-drive-temp="${i}"></b><span>Temperature</span></div><div><b>${d.hours != null ? n0(d.hours) : "–"}</b><span>Hours powered on</span></div><div><b>${d.written_gb != null ? (d.written_gb >= 1000 ? n1(d.written_gb / 1000) + " TB" : n0(d.written_gb) + " GB") : d.spare != null ? d.spare + "%" : "–"}</b><span>${d.written_gb != null ? "Data written" : "Spare capacity"}</span></div></div>
+      ${d.life_left != null ? `<div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px"><span>Rated endurance remaining (reported estimate)</span><b class="num">${n0(d.life_left)}%</b></div><div class="meter ${d.life_left < 20 ? "critical" : d.life_left < 50 ? "warning" : ""}" role="meter" aria-label="${esc(d.name)} rated endurance remaining" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.max(0,Math.min(100,d.life_left))}"><i style="width:${Math.max(0,Math.min(100,d.life_left))}%"></i></div>` : `<div class="muted">Endurance estimate unavailable from this sensor source.</div>`}
+      <div class="kv"><div><b data-drive-temp="${i}"></b><span>Temperature</span></div><div><b>${d.hours != null ? n0(d.hours) : "–"}</b><span>Hours powered on</span></div><div><b>${d.written_gb != null ? (d.written_gb >= 1000 ? n1(d.written_gb / 1000) + " TB" : n0(d.written_gb) + " GB") : d.spare != null ? n0(d.spare) + "%" : "–"}</b><span>${d.written_gb != null ? "Data written" : "Spare capacity"}</span></div></div>
       <div class="muted" style="margin-top:10px">${d.smart_source ? "Details include " + esc(d.smart_source) : "Health status from Windows"}. Reported health is not a guarantee against failure.</div>
       <details data-drive="${esc(key)}" ${opened.has(key) ? "open" : ""} style="margin-top:14px"><summary style="cursor:pointer;color:var(--accent)">Advanced drive details</summary><div class="mini-list" style="margin-top:10px">${advanced.map(([k,v]) => `<div class="mini"><span class="muted">${esc(k)}</span><span>${v == null || v === "" ? "Unavailable" : esc(String(v))}</span></div>`).join("")}</div></details></div>`; }).join("") || `<div class="card empty">No drives reported</div>`; }
   dr.forEach((d, i) => setText(box.querySelector(`[data-drive-temp="${i}"]`), d.temp != null ? n0(d.temp) + "°C" : "–"));
@@ -1283,11 +1493,10 @@ function setHtml(el, html){ if (el.dataset.sig !== html) { el.dataset.sig = html
 let lhmBusy = false;
 async function setupLhm(){ if (lhmBusy) return; lhmBusy = true; const b = $("lhm-go"); b.disabled = true; document.querySelectorAll("[data-lhm]").forEach(x => x.disabled = true); b.textContent = "Setting up…"; toast("Installing LibreHardwareMonitor. Windows will ask for permission once.");
   try { await api("/api/setup/lhm", { method: "POST" }); toast("Done. Full sensors appear in a few seconds."); } catch (e) { toast(e.message, true); } lhmBusy = false; b.disabled = false; b.textContent = "Set up full sensors"; document.querySelectorAll("[data-lhm]").forEach(x => x.disabled = false); }
-/* PC Sentinel's own sensor helper: "Try again" re-checks and runs its setup (one Windows permission prompt). */
 async function retrySensors(){ const b = $("sensor-retry"); b.disabled = true; const label = b.textContent; b.textContent = "Starting…";
   try { const r = await api("/api/sensors/helper/retry", { method: "POST" }); toast(r.message || "Checking sensors again.", !r.started); } catch (e) { toast(e.message, true); } b.disabled = false; b.textContent = label; }
 $("sensor-retry").onclick = retrySensors;
-$("lhm-go").onclick = setupLhm; document.addEventListener("click", (e) => { if (e.target.closest("[data-lhm]")) setupLhm(); });
+$("lhm-go").onclick = setupLhm; document.addEventListener("click", (e) => { if (e.target.closest("[data-lhm]")) { if (snap?.hardware?.sensor_setup?.retry) retrySensors(); else setupLhm(); } });
 
 /* ---------- battery (laptops) ---------- */
 let pack = undefined, packError = false, bhist = null, bright = null, batTimer = 0;
@@ -1326,9 +1535,34 @@ function checkAlerts(s){ if (!AL.on) return; const now = Date.now(), fire = (k, 
   fire("ram", s.ram_load != null && s.ram_load >= AL.ram, `Memory is ${n0(s.ram_load)}% full`); }
 
 /* ---------- updates, about, export ---------- */
-async function checkUpdate(force){ try { const u = await api("/api/update" + (force ? "?force=true" : "")); $("ab-ver").textContent = `Version ${u.current}`;
-  if (u.available && (force || !updateSnoozed(store.get("updateLater", null), u.latest, Date.now()))) { $("upd").hidden = false; $("upd").dataset.v = u.latest; $("upd-t").textContent = `Ultra Suite ${u.latest} is available`; $("upd-s").textContent = u.summary || (u.notes || "").split("\n").map(l => l.replace(/[#*`]/g, "").trim()).find(l => l && !/^ultra suite/i.test(l)) || "New features and fixes."; }
-  else if (force) toast(u.error ? "Couldn't check for updates right now." : `You're on the newest version (${u.current}).`); } catch { if (force) toast("Couldn't check for updates right now.", true); } }
+let buildEdition = '';
+function showInstalled(v,edition){
+  if(edition)buildEdition=edition==='Dev'?'Dev':'Public';
+  if(!v||v==='0.0.0')return;
+  const detail=buildEdition?` · ${buildEdition}`:'';
+  $("installed-version").textContent = `v${v}${detail}`;
+  $("installed-version").hidden = false;
+  $("ab-ver").textContent = `Version ${v}${detail}`;
+}
+api("/api/about",{cache:"no-store"}).then(a => showInstalled(a.version,a.edition)).catch(() => {});
+$("installed-version").onclick = () => checkUpdate(true);
+async function checkUpdate(force){
+  try {
+    const u = await api("/api/update" + (force ? "?force=true" : ""));
+    showInstalled(u.current,u.edition);
+    if (u.error) { if(force) toast("Couldn't check for updates right now.", true); return; }
+    const offer = u.available && (force || !updateSnoozed(store.get("updateLater", null), u.latest, Date.now()));
+    $("upd").hidden = !offer;
+    if (offer) {
+      if ($("upd").dataset.v !== u.latest) $("upd-details").open = false;
+      $("upd").dataset.v = u.latest;
+      $("upd-t").textContent = `Installed v${u.current} → Update to v${u.latest}`;
+      $("upd-s").textContent = u.summary || "Review the changes before updating. The app will restart.";
+      $("upd-notes").textContent = (u.notes || "").trim().replace(/^#{1,6} +/gm, "").replace(/\*\*/g, "") || u.summary || "No release notes were provided.";
+      if (force) $("upd").scrollIntoView({block:"nearest"});
+    } else if (force) toast(`You're on the newest version (${u.current}).`);
+  } catch { if (force) toast("Couldn't check for updates right now.", true); }
+}
 /* Later means later: the same version comes back after 3 days (it used to stay hidden for good). A newer version shows at once. */
 const UPDATE_LATER_MS = 3 * 86400000;
 function updateSnoozed(later, version, now){ return !!(later && later.v === version && now < later.until); }
@@ -1353,7 +1587,7 @@ function prepareReport(input, includeIdentifiers=false){
       return value;
     }
     if(Array.isArray(value))return value.map(v=>scrub(v));
-    if(value&&typeof value==="object")for(const k of Object.keys(value))value[k]=scrub(value[k],k);
+    if(value&&typeof value==="object")return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,scrub(v,k)]));
     return value;
   };
   return scrub(report);
@@ -1395,14 +1629,37 @@ function drawSpeedChart(){ const W = 800, Hh = 150, n = 50, max = Math.max(10, .
   const ln = (a, c) => { if (a.length < 2) return ""; const p = a.map((v, i) => [x(i), y(v)]), d = smooth(p); return `<path d="${d} L${p[p.length - 1][0]},${Hh - 4} L${p[0][0]},${Hh - 4} Z" fill="${c}" opacity=".12"/><path d="${d}" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`; };
   $("st-chart").parentElement.classList.toggle("st-empty", !sp.down.length && !sp.up.length);
   $("st-chart").innerHTML = `<line x1="0" x2="${W}" y1="${Hh - 4}" y2="${Hh - 4}" stroke="var(--line-strong)" vector-effect="non-scaling-stroke"/>` + ln(sp.down, "var(--series)") + ln(sp.up, "var(--series-2)"); }
-function extras(m){ if (!m || !m.grade) { $("extras").innerHTML = ""; return; }
-  $("extras").innerHTML = `<span class="gradebox" title="How much your ping rises while the line is under load"><span class="grade g-${m.grade[0].toLowerCase()}">${esc(m.grade)}</span>Bufferbloat · loaded ping ${n0(m.loaded_down_ms)} / ${n0(m.loaded_up_ms)} ms</span>` + Object.entries(m.quality || {}).map(([k, v]) => `<span class="q ${esc(v)}">${esc(k)} <b>${esc(v)}</b></span>`).join(""); }
+function lineReport(m){
+  const box = $('line-report'), stats = m?.stats;
+  box.hidden = !stats; box.replaceChildren(); if(!stats)return;
+  const {idle,download,upload} = stats;
+  const add = (parent,tag,text) => { const el=document.createElement(tag);el.textContent=text;parent.append(el);return el; };
+  const fmt = v => Number.isFinite(v)? n1(v) : '–';
+  const delta = row => idle.samples>=3 && row.samples>=3 && Number.isFinite(row.median_ms) ? Math.max(0,row.median_ms-idle.median_ms) : null;
+  const d=delta(download), u=delta(upload);
+  const worst=Math.max(d,u);
+  add(box,'strong',d==null||u==null?'Not enough samples to compare all three phases.':worst<10?'Latency stayed close to idle.':`${u>d?'Uploading':'Downloading'} added ${fmt(worst)} ms of delay.`);
+  add(box,'p',`Server: ${m.server}${stats.colo?' · Cloudflare edge '+stats.colo:''} · ${fmt(stats.duration_s)} s`);
+  const table=add(box,'table','');table.setAttribute('aria-label','Latency in milliseconds');
+  const head=add(table,'tr','');for(const title of ['Latency (ms)','Median','Slowest 5%','Jitter'])add(head,'th',title);
+  for(const [label,row] of [['Idle',idle],['Downloading',download],['Uploading',upload]]){
+    const tr=add(table,'tr','');add(tr,'th',label);for(const key of ['median_ms','p95_ms','jitter_ms'])add(tr,'td',fmt(row[key]));
+  }
+  const more=add(box,'details','');add(more,'summary','Test details and data usage');
+  for(const [label,row,server] of [['Download',download,stats.download_server],['Upload',upload,stats.upload_server]]){
+    add(more,'p',`${label} · ${server} · ${fmt(row.peak_mbps)} Mbps peak · ${fmt(row.bytes/1e6)} MB ${row===upload?'submitted':'received'} · ${row.streams} streams`);
+  }
+  add(more,'p',`TCP latency to 1.1.1.1:443. Successful samples: ${idle.samples} idle, ${download.samples} downloading, ${upload.samples} uploading. 95% of readings were at or below the delay in the Slowest 5% column. Jitter measures variation between consecutive readings.`);
+  add(more,'p','This measures the whole internet path, not just Wi-Fi. Upload data is estimated before transmission. Test traffic may count toward your data cap.');
+}
+function extras(m){ lineReport(m); if (!m || !m.grade) { $("extras").innerHTML = ""; return; }
+  $("extras").innerHTML = `<span class="gradebox" title="How much your ping rises while the line is under load"><span class="grade g-${(["a","b","c","d","f"].find(letter => letter === String(m.grade)[0]?.toLowerCase()) || "unknown")}">${esc(m.grade)}</span>Delay under load · download / upload ${n0(m.loaded_down_ms)} / ${n0(m.loaded_up_ms)} ms</span>` + Object.entries(m.quality || {}).map(([k, v]) => `<span class="q ${esc(v)}">${esc(k)} <b>${esc(v)}</b></span>`).join(""); }
 function hist(){ const h = store.get("speedHistory", []); $("history").hidden = !h.length; if (!h.length) return; const mx = Math.max(...h.map(x => x.download_mbps), 1);
   $("history").innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px"><span class="muted">Recent tests (download, upload, ping, grade), saved in this browser only</span><button class="btn" type="button" id="hist-clear">Clear history</button></div>` + h.slice(0, 6).map(x => `<div class="hrow"><span>${when(x.at)}</span>
     <span class="num" style="display:flex;gap:8px;align-items:center">${auto(x.download_mbps)}<span class="hb" style="flex:1"><i style="width:${x.download_mbps / mx * 100}%;background:var(--series)"></i></span></span>
     <span class="num" style="display:flex;gap:8px;align-items:center">${auto(x.upload_mbps)}<span class="hb" style="flex:1"><i style="width:${Math.min(100, x.upload_mbps / mx * 100)}%;background:var(--series-2)"></i></span></span><span class="num">${n0(x.ping_ms)} ms</span><span>${esc(x.grade || "")}</span></div>`).join(""); }
 $("history").addEventListener("click", (e) => { if (!e.target.closest("#hist-clear")) return; store.set("speedHistory", []); hist(); toast("Speed test history cleared. The latest result stays on the Network page."); $("st-go")?.focus(); });
-(function last(){ const l = store.get("lastSpeed", null); if (!l) { $("st-meta").textContent = "Press START to measure ping, download and upload."; return; } setR("r-ping", l.ping_ms, false, n0); setR("r-jitter", l.jitter_ms, false, n1); setR("r-down", l.download_mbps); setR("r-up", l.upload_mbps); extras(l); hist(); $("st-meta").textContent = `Last test ${when(l.at)} · ${l.server}`; })();
+(function last(){ const l = store.get("lastSpeed", null); if (!l) { $("st-meta").textContent = "Press START to test your connection. Fast connections can use several GB of data."; return; } setR("r-ping", l.ping_ms, false, n0); setR("r-jitter", l.jitter_ms, false, n1); setR("r-down", l.download_mbps); setR("r-up", l.upload_mbps); extras(l); hist(); $("st-meta").textContent = `Last test ${when(l.at)} · ${l.server}`; })();
 $("st-go").onclick = () => { if (sp.running) { sp.ws && sp.ws.close(); return; } Object.assign(sp, { running: true, down: [], up: [], target: 0, shown: 0 }); drawGauge(); drawSpeedChart(); extras(null);
   ["r-ping", "r-jitter", "r-down", "r-up"].forEach(i => setR(i, null)); $("x-down").textContent = $("x-up").textContent = ""; $("st-go").textContent = "STOP"; $("st-go").classList.add("stop"); $("track").classList.add("running"); $("st-meta").textContent = "Testing… pause other downloads for the most accurate result."; setProg(0, "Connecting…"); requestAnimationFrame(animG);
   const ws = sp.ws = new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/ws/speedtest`); let done = false;
@@ -1420,14 +1677,17 @@ $("st-go").onclick = () => { if (sp.running) { sp.ws && sp.ws.close(); return; }
 
 /* ---------- main loop ---------- */
 let snap = null, lastMsg = 0, retry = 0;
-function push(k, v){ H[k].push(v == null ? null : v); if (H[k].length > HMAX) H[k].shift(); }
+function push(k, v){ H[k].push(v == null ? null : v); if (H[k].length > HMAX) H[k].shift(); }
+
 function render(){
   if (!snap) return; const hw = snap.hardware, s = hw.summary || {}, dev = hw.device || {};
   $("brand-sub").textContent = dev.hostname || "Your PC";
   $("brand-sub").title = dev.hostname ? "Windows computer name" : "Windows computer name is unavailable";
   const sg = window.SentinelPanels && hw.sensor_setup ? SentinelPanels.sensorBanner(hw.sensor_setup) : null;
-  if (sg) { $("basic").hidden = false; $("basic").className = "banner " + sg.kind; $("basic-t").textContent = sg.title; if ($("basic-s").dataset.sig !== sg.html) { $("basic-s").dataset.sig = sg.html; $("basic-s").innerHTML = sg.html; } $("lhm-go").hidden = !sg.setup || sg.retry || hw.can_install_lhm === false; $("sensor-retry").hidden = !sg.retry; if (sg.retry && !$("sensor-retry").disabled) $("sensor-retry").textContent = sg.retryLabel; }
-  else if (hw.sensor_setup) { $("basic").hidden = true; $("sensor-retry").hidden = true; }
+  if (sg) { $("basic").hidden = false; $("basic").className = "banner " + sg.kind; $("basic-t").textContent = sg.title; if ($("basic-s").dataset.sig !== sg.html) { $("basic-s").dataset.sig = sg.html; $("basic-s").innerHTML = sg.html; } $("lhm-go").hidden = !sg.setup || sg.retry || hw.can_install_lhm === false;
+    const retryButton = $("sensor-retry"); retryButton.hidden = !sg.retry;
+    if (sg.retry && !retryButton.disabled) retryButton.textContent = hw.sensor_setup.state === "helper_missing" ? "Set up sensors" : sg.retryLabel; }
+  else if (hw.sensor_setup) $("basic").hidden = true;
   else { $("sensor-retry").hidden = true; $("basic").hidden = hw.level !== "basic"; $("basic-t").textContent = "Basic sensor mode"; $("basic-s").textContent = hw.help || "Windows provides load, memory, drives and network. Temperatures, fans and power need LibreHardwareMonitor."; $("lhm-go").hidden = hw.can_install_lhm === false; }
   applyPreferences();
   $("settings-form").textContent = dev.type ? `Detected: ${dev.type === "laptop" ? "Laptop" : "Desktop"}${dev.form_basis ? `. ${dev.form_basis}.` : ""}` : "Detecting this PC…";
@@ -1437,11 +1697,11 @@ function render(){
   switch (page) {
     case "overview": renderOverview(); renderApps(); break;
     case "performance": renderPerformance(); break;
-    case "cooling": renderCooling(); break;
+    case "cooling": renderCooling(); window.FanGraphs?.render(snap.hardware); window.FanCurves?.render(snap.hardware); break;
     case "power": renderPower(); break;
     case "hardware": renderHardware(); break;
     case "storage": renderStorage(); break;
-    case "network": renderNet(); renderVPN(); break;
+    case "network": renderNet(); if(prefs.owner_tools && prefs.router_vpn) renderVPN(); break;
     case "sensors": renderSensors(); break;
     case "system": renderSystem(); break;
   }
@@ -1452,7 +1712,7 @@ function seedHistory(samples){ if (!Array.isArray(samples) || H.cpu.length) retu
     push("cpu", s.cpu_load); push("gpu", s.gpu_load); push("ram", s.ram_load); recordPowerHistory(x.power); push("cput", s.cpu_temp); push("gput", s.gpu_temp); n++; }
   return n; }
 async function loadHistory(){ try { const r = await Promise.race([api("/api/history"), new Promise((_, no) => setTimeout(() => no(new Error("slow")), 1500))]); seedHistory(r.samples); } catch {} }
-function onSnap(d){ snap = d; if(d.preferences)acceptPreferences(d.preferences); lastMsg = Date.now(); const s = d.hardware.summary || {};
+function onSnap(d){ snap = d; FanMonitor.observe(d); if(d.preferences)acceptPreferences(d.preferences); lastMsg = Date.now(); const s = d.hardware.summary || {};
   push("cpu", s.cpu_load); push("gpu", s.gpu_load); push("ram", s.ram_load); recordPowerHistory(d.hardware.power); push("cput", s.cpu_temp); push("gput", s.gpu_temp);
   checkAlerts(s); if (!document.hidden) render(); }
 function connect(){ const ws = new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/ws`); ws.onopen = () => { retry = 0; };
@@ -1466,7 +1726,16 @@ function connState(now){ const age = now - lastMsg, fresh = age < 5000, hw = sna
 setInterval(() => { const st = connState(Date.now()), full = snap && snap.hardware.level !== "basic";
   $("live").innerHTML = `<span class="dot ${st.fresh ? (full ? "good" : "warning") : "critical"}"></span>${esc(st.chip)}`; $("live").title = st.title; $("live").setAttribute("aria-label", st.title);
   $("conn").hidden = !st.banner; if (st.banner && $("conn-s").textContent !== st.banner.s) { $("conn-t").textContent = st.banner.t; $("conn-s").textContent = st.banner.s; } }, 1000);
-setInterval(() => { if (page === "overview" && !document.hidden && Date.now()-lastAppsRequest >= (appsExpanded?5000:2500)) loadApps(); }, 2500);
+setInterval(() => { if ((page === "overview" || resource) && !document.hidden && Date.now()-lastAppsRequest >= (appsExpanded?5000:2500)) loadApps(); }, 2500);
+</script>
+<script src="/ui/resource_view.js"></script>
+<script src="/ui/configurations.js"></script>
+<script src="/ui/fan_monitor.js"></script>
+<script src="/ui/fan_graphs.js"></script>
+<script src="/ui/fan_curves.js"></script>
+<script src="/ui/fan_effects.js"></script>
+<script src="/ui/lighting.js"></script>
+<script>
 go((location.hash || "#overview").slice(1), false); loadApps(); loadPower(); loadPowerContext(); loadPreferences(); checkUpdate(false); loadHistory().finally(connect);
 </script>
 <script src="/psu_picker.js"></script><script src="/ui/battery_view.js"></script><script src="/ui/edit_layout.js"></script><script src="/ui/sentinel_panels.js"></script><script>setupOverviewEditor();</script>

@@ -1,114 +1,62 @@
-# Ultra Suite
+# Ultra Productivity Suite
 
-[![CI](https://github.com/jeemwla/ultra-productivity-suite/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jeemwla/ultra-productivity-suite/actions/workflows/ci.yml) [![CodeQL](https://github.com/jeemwla/ultra-productivity-suite/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/jeemwla/ultra-productivity-suite/actions/workflows/codeql.yml) [![Latest release](https://img.shields.io/github/v/release/jeemwla/ultra-productivity-suite?label=release)](https://github.com/jeemwla/ultra-productivity-suite/releases/latest) [![License: MIT](https://img.shields.io/github/license/jeemwla/ultra-productivity-suite)](LICENSE)
+Find out why your PC slowed down, hear your alarm on the right speaker, or bring order to a crowded taskbar. Install the Windows app you need today, or get all three in one place.
 
-Free Windows utilities for organizing open apps, monitoring your PC, and setting local alarms.
+## Download for Windows x64
 
-[Download the Windows installer, v2.2.16 (x64)](https://github.com/jeemwla/ultra-productivity-suite/releases/download/v2.2.16/UltraSuite-Setup-2.2.16-x64.exe) · [Latest release and notes](https://github.com/jeemwla/ultra-productivity-suite/releases/latest)
+| Choose an app | What it helps you do | Installer |
+| --- | --- | --- |
+| <img src="core/static/icons/sentinel.png" width="32" alt=""> [PC Sentinel](pc_sentinel/README.md) | Spot the apps using the most resources and see whether heat, memory or your connection could explain a slowdown. | [Download PC Sentinel 3.7.5](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.5/PCSentinel-Setup-3.7.5-x64.exe) |
+| <img src="core/static/icons/alarm.png" width="32" alt=""> [Code Red Alarm](code_red_alarm/README.md) | Wake up to your chosen speaker, set repeat reminders and run several timers at once. | [Download Code Red Alarm 3.7.5](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.5/CodeRedAlarm-Setup-3.7.5-x64.exe) |
+| <img src="core/static/icons/dock.png" width="32" alt=""> [Ultra Dock](ultra_dock/README.md) | Group open apps into taskbar folders while keeping your everyday favorites one click away. | [Download Ultra Dock 3.7.5](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.5/UltraDock-Setup-3.7.5-x64.exe) |
+| <img src="ultra_dock/src-tauri/icons/32x32.png" width="32" alt=""> [Ultra Productivity Suite](#all-three-in-one-place) | Open all three tools from one hub, see your next alarm and check on your PC at a glance. | [Download Ultra Suite 3.7.5](https://github.com/jeemwla/ultra-productivity-suite/releases/download/v3.7.5/UltraSuite-Setup-3.7.5-x64.exe) |
 
-The latest public installer is v2.2.16. Source on main and the owner's local Dev edition can contain changes that have not been published. The app descriptions below cover the current source; they do not mean every feature is in that installer.
+Already have Ultra Suite? Use the full suite installer to update. Choose either the bundle or individual apps on a PC. [Back up before switching](docs/INSTALL.md#switching-formats).
 
-This is an early release. Dock recovery and multi-monitor visibility work is active. The [v2.2.16 release notes](https://github.com/jeemwla/ultra-productivity-suite/releases/tag/v2.2.16) state that multi-monitor setups keep native taskbar buttons visible. Dock grouping can be switched off from the Ultra Suite tray menu.
+Prefer PowerShell? The [install menu](docs/POWERSHELL.md) checks the download for you. Pick 1, 2 or 3 for one app, or 4 for the full suite. The installers are unsigned, so Windows may show a SmartScreen warning. [How to verify your download](docs/INSTALL.md#verify-and-run)
 
-## The apps
+## First things to try
 
-| App | What it does |
-|---|---|
-| Ultra Dock | Organizes running apps into taskbar folders, with per-app grouping settings and native buttons for pinned or kept apps. Includes the suite hub and links to the other app windows. |
-| PC Sentinel | Shows CPU, GPU, memory and process usage, available cooling and drive sensors, battery information, and network measurements. Includes Windows power/display tools and an offline PSU catalog. |
-| Code Red Alarm | Schedules local alarms with a chosen audio output, optional typed-phrase or arithmetic dismissal, and optional volume enforcement. Current source also includes saved countdown timers with pause, resume and reset. |
+### PC Sentinel: Where did the speed go?
 
-The apps have separate windows and Start menu entries. Their background services currently share a process. Further process isolation is tracked in the [development roadmap](ROADMAP.md).
+A game starts stuttering just as the fans get loud. Open Overview to see which apps are busy, then compare the last two minutes of CPU, graphics and memory use with temperatures and fan speeds. If a video call keeps freezing instead, run a speed test to see how much your connection slows down under load.
 
-## Install and get started
+Check drive wear and laptop battery health, set alerts for high readings, adjust display refresh rates and preview synchronized fan lighting before applying it to supported hardware. [See what PC Sentinel can show on your PC](pc_sentinel/README.md)
 
-1. Download and run the x64 installer above.
-2. Open PC Sentinel, Code Red Alarm, or Ultra Dock from Start.
-3. For temperatures, fans and additional power sensors, use Sentinel's sensor setup or install the free [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor). Windows counters provide a smaller set of readings when it is absent.
-4. Open Sentinel's [Settings / Extras](docs/SETTINGS.md) to choose pages and optional router controls. Router extras are off by default.
+### Code Red Alarm: Make your alarm harder to dismiss by accident
 
-Python, Rust and Docker are not end-user prerequisites for the bundled desktop installer. Windows' WebView2 runtime is needed for the windows; initial [runtime setup](https://v2.tauri.app/distribute/windows-installer/#webview2-installation-options) can require a download.
+Wake up to a gentle chime. A one-minute ring starts at 10%, changes to an urgent tone after 20 seconds and reaches full strength after 36 seconds. Choose a longer ring to stretch the same pattern.
 
-Uninstall through Windows Settings > Apps. Back up any alarm schedules you need before removing app data.
+Leave your headphones plugged in and send tomorrow's alarm to your speakers. To make it harder to dismiss by accident, choose a phrase to type or a short math problem to solve.
 
-## Features and limits
+Run separate timers for a focus session, laundry and dinner. Give each one a name so you know what needs attention. [Choose a speaker, set an alarm or start a timer](code_red_alarm/README.md)
 
-PC Sentinel includes CPU, GPU and memory readings; grouped process usage; cooling sensors; drive information; network latency; an on-demand speed test; Windows power/display controls; sensor tables; and a diagnostic export. Battery information is shown when a battery is detected. Desktop users can search an offline PSU catalog by brand, wattage, form factor and model, or enter details manually. See the [catalog sources and limitations](docs/PSU_CATALOG.md).
+### Ultra Dock: Find the right window without closing the rest
 
-Sensor availability depends on the hardware, Windows permissions and the data source. Missing readings must remain unavailable. Component power estimates are not a wall-power measurement. A PSU rating describes capacity, not current consumption.
+Group meeting apps in a Calls folder and editing tools in another. If an app has several windows, pick the one you want by title.
 
-Code Red Alarm starts with no sample alarms. New drafts have no repeat days, Code Red and Wake-up math off, forced full volume off, and browser ringing off. The default output follows Windows; users can choose a specific speaker. Existing saved alarms and explicit preferences are retained.
+Folders appear alongside regular taskbar buttons by default. Windows handles Alt+Tab and Task View. If you prefer fewer buttons, try **Native folder buttons** in Layout. [Organize your first folder](ultra_dock/README.md)
 
-Code Red Alarm runs on the local PC. It needs the PC and alarm service available. Speaker delivery, wake-from-sleep support and foreground behavior need validation on the intended machine. Do not rely on an untested installation for a critical reminder.
+### All three in one place
 
-Ultra Dock's source includes category folders, per-app overrides, a managed-app count setting, and checked recovery journals for native taskbar buttons. Taskbar layout and switching behavior need native acceptance on the intended monitor setup. The source's newer recovery and layout changes are not evidence of a newer published installer.
+Choose Ultra Productivity Suite if you want one setup wizard and one place to open everything. The hub shows each app's status, your next alarm and a quick look at your PC. Open the tool you need in its own window. When an update is available, the hub lets you know.
 
-## Public release and Dev edition
+## Make it yours
 
-Desktop, sleep/wake, multi-monitor, laptop and clean-PC acceptance remain separate from automated tests.
+Choose a light or dark theme and reduce or turn off motion. In PC Sentinel, [hide pages you don't use](docs/SETTINGS.md). For more temperatures and fan readings, choose Set up sensors. You can skip this step and start with basic Windows readings.
 
-The Dev edition is for the owner's local testing and is not offered here as a public download. Its app identities, data directories and service ports are separate from Public. Dev disables alarm delivery, wake scheduling, GitHub self-updates and production reporting; Dock grouping defaults to off.
+## Privacy and connections
 
-Ultra Suite Insights is a maintainer dashboard for collected usage/feedback events and GitHub statistics. Its services load in owner mode or Dev. It is not a fourth consumer app or a requirement for the three public utilities. See [docs/INSIGHTS.md](docs/INSIGHTS.md).
+No account is needed. Your alarms and hardware monitoring run on your PC. Update checks, sensor downloads, network tests and optional catalog updates use the internet. Usage reporting is opt-in.
 
-The [roadmap](ROADMAP.md) tracks planned work. Roadmap entries are not released features.
+If you send feedback, it includes your message, category, app and Windows versions, and a random identifier for this installation. Leave private information out of your message.
 
-## Appearance and accessibility
+## Testing the next version
 
-The apps provide light/dark appearance options and additional themes, with motion preferences. Work on collapsible navigation, theme-matched scrolling, keyboard access, compact layouts and larger process lists is tracked in the roadmap.
+[Download the 4.0 alpha.7 preview](https://github.com/jeemwla/ultra-productivity-suite/releases/tag/v4.0.0-alpha.7) to try the native Rust apps, including the redesigned fan lighting editor. The dashboard shows PC usage, alarms and timers, and Dock groups. Select a card to open its app.
 
-## Privacy and optional connections
+**Looking for RAM lighting?** PC Sentinel 4 Alpha supports one Corsair DDR5 kit on a specific AMD configuration. It also lists eligible Windows Dynamic Lighting devices. [Check the hardware and driver requirements](native/README.md#lighting-in-pc-sentinel-4-alpha) before installing. The stable app lists memory but cannot change its color.
 
-Core services bind to loopback and run locally. They answer only requests addressed to this PC, and accept changes from a browser only when they come from the suite's own pages. Alarm scheduling and local hardware monitoring do not require a hosted account. [docs/CORE.md](docs/CORE.md) lists every port and protection.
+Keep 3.7 for important alarms and taskbar folders. The preview uses separate data. Its Dock groups windows inside the app and its alarm requires an awake PC. [Read the preview guide](native/README.md) before installing.
 
-Network-dependent features include update checks, optional sensor setup downloads, latency probes, the on-demand speed test, configured VPN controls, optional usage reporting and submitted feedback.
-
-Usage reporting is opt-in. Feedback (3 to 1,000 characters) sends the entered message and category with app/version information, Windows version and a random local identifier to the configured maintainer collector. Feedback and reporting are not required to use the local apps. The identifier is pseudonymous; it should not be described as proving anonymity.
-
-Optional device integrations remain available for configured setups. Router-specific VPN controls require separate setup.
-
-## Documentation
-
-| Document | Covers |
-|---|---|
-| [docs/SCREENS.md](docs/SCREENS.md) | What each app's main screens show, in text |
-| [docs/SETTINGS.md](docs/SETTINGS.md) | PC Sentinel's Settings / Extras page |
-| [docs/PSU_CATALOG.md](docs/PSU_CATALOG.md) | The offline PSU catalog, its source and limits |
-| [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | Empty windows, busy ports, silent alarms, missing sensors |
-| [docs/CORE.md](docs/CORE.md) | The background core: ports, folders, logs, stopping, local-only protections |
-| [docs/INSIGHTS.md](docs/INSIGHTS.md) | The maintainer dashboard and event collector |
-
-## For developers
-
-| Path | Purpose |
-|---|---|
-| pc_sentinel/ | Hardware, storage, battery, network and system tools |
-| code_red_alarm/ | Alarm scheduling, audio helper and frontend |
-| ultra_dock/ | Tauri desktop windows, taskbar organizer and installer |
-| core/ | Shared backend startup, themes, local API guard and update routes |
-| insights/ | Owner/Dev-only event collector and maintainer dashboard |
-| tests/ | Backend, native-policy and frontend-helper regression tests |
-
-Run backend tests from the repository root (Node.js 22 or newer expands the test glob itself, so the command also works in PowerShell). Install `requirements.txt` and `requirements-build.txt` first, as CI does. Some tests create temporary folders under the gitignored `private/` folder, so create it first in a fresh clone:
-
-~~~powershell
-New-Item -ItemType Directory -Force private | Out-Null
-python -W ignore -m unittest discover -s tests
-node --test tests/*.test.cjs
-~~~
-
-To run the core from source with its logs in the console, use `python core/suite_core.py` (Public) or `python core/suite_core.py --edition Dev`; Ctrl+C stops the services in order. `--describe` prints the edition's folders and ports without starting anything.
-
-Run native tests in ultra_dock/src-tauri:
-
-~~~powershell
-cargo test --release
-~~~
-
-Tests use isolated data and must never reach the real audio helper. Check the next alarm before installs or disruptive work and preserve a 30-minute protection window. Development and production alarm databases must remain separate.
-
-Build tools: Python with requirements.txt and the packaging tools, Rust/MSVC, Visual Studio C++ Build Tools, and Node.js. build_release.ps1 builds the installer from VERSION. Building and installing are separate actions.
-
-## License
-
-MIT. See [LICENSE](LICENSE). Third-party integrations retain their own licenses.
+[Installation guide](docs/INSTALL.md) · [Screens and controls](docs/SCREENS.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Release notes](https://github.com/jeemwla/ultra-productivity-suite/releases/latest) · [Report a problem](https://github.com/jeemwla/ultra-productivity-suite/issues/new/choose) · [MIT license](LICENSE)

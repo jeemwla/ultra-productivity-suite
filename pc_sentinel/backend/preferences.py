@@ -6,16 +6,7 @@ import threading
 import time
 from pathlib import Path
 
-PAGES = ("overview", "performance", "cooling", "power", "hardware", "storage", "network", "speed", "sensors", "system", "battery")
-# Router VPN controls and router latency belong to the owner's GL.iNet setup. They are owner extras: the Dev edition
-# keeps them; Public (what every user installs, also on the owner's PC) never shows or runs them.
-OWNER_EXTRAS = ("router_vpn", "router_ping")
-
-
-def owner_extras_enabled(environ=None) -> bool:
-    """True only in the Dev edition (the core sets ULTRASUITE_OWNER_FEATURES from the edition profile)."""
-    environ = os.environ if environ is None else environ
-    return environ.get("ULTRASUITE_OWNER_FEATURES") == "1"
+PAGES = ("overview", "performance", "cooling", "power", "hardware", "storage", "network", "speed", "sensors", "system", "battery", "lighting")
 LOCK = threading.RLock()
 
 
@@ -98,22 +89,11 @@ def load(*, _test_path=None):
             value, revision, status = _read(destination)
             if stamp is not None:
                 _cache["value"] = (stamp, (value, revision, status))
-    return _effective({**value, "pages": dict(value["pages"]), "revision": str(revision), "storage_status": status})
-
-
-def _effective(value):
-    """Public: owner extras read as off whatever an older version saved, and the page is told they don't exist."""
-    owner = owner_extras_enabled()
-    if not owner:
-        value.update({k: False for k in OWNER_EXTRAS})
-    value["owner_extras"] = owner
-    return value
+    return {**value, "pages": dict(value["pages"]), "revision": str(revision), "storage_status": status}
 
 
 def save(changes, *, _test_path=None):
     destination = Path(_test_path) if _test_path is not None else path()
-    if not owner_extras_enabled() and isinstance(changes, dict) and any(changes.get(k) is True for k in OWNER_EXTRAS):
-        raise ValueError("Router VPN controls and router latency are owner extras, available in the Dev edition only.")
     with LOCK:
         current, revision, _ = _read(destination)
         value = validate(changes, current)
@@ -132,7 +112,19 @@ def save(changes, *, _test_path=None):
         finally:
             if temporary is not None:
                 temporary.unlink(missing_ok=True)
-    return _effective({**value, "pages": dict(value["pages"]), "revision": str(revision), "storage_status": "ok"})
+    return {**value, "pages": dict(value["pages"]), "revision": str(revision), "storage_status": "ok"}
+
+
+def owner_tools():
+    # Dev previews a normal customer installation, even on the owner's PC.
+    return os.environ.get("ULTRASUITE_EDITION") == "Public" and os.environ.get("ULTRASUITE_OWNER") == "1"
+
+
+def effective(value=None):
+    raw = load() if value is None else value
+    owner = owner_tools()
+    return {**raw, "owner_tools": owner, "router_vpn": owner and raw["router_vpn"],
+            "router_ping": owner and raw["router_ping"]}
 
 
 def register(app):
@@ -140,12 +132,17 @@ def register(app):
 
     @app.get("/api/preferences")
     def get_preferences():
-        return load()
+        return effective()
 
     @app.post("/api/preferences")
     def set_preferences(body: dict):
         try:
-            return save(body)
+            if not owner_tools():
+                for name in ("router_ping", "router_vpn"):
+                    if name in body and body[name] is not False:
+                        raise HTTPException(403, "Router tools are not available in this installation.")
+                    body.pop(name, None)  # preserve existing owner settings on disk
+            return effective(save(body))
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
         except OSError:

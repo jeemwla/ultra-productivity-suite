@@ -55,6 +55,9 @@ async def fetch(client):
         raise ValueError("not this edition's sensor helper")
     resp = await client.get(base + "/data.json")
     resp.raise_for_status()
+    age = health.get("updated_ms_ago")
+    if type(age) in (int, float) and 0 <= age < 5000:
+        health["sample_time"] = time.time() - age / 1000
     return resp.json(), health
 
 
@@ -124,6 +127,9 @@ _last_retry = {"at": 0.0}
 
 
 def _alarm_ports():
+    if edition() == "Public" and os.getenv("ULTRASUITE_APP") == "sentinel":
+        # Standalone Sentinel doesn't install Alarm. Still check it if present.
+        return [(8081, False)]
     own = os.getenv("ULTRASUITE_ALARM_PORT") or ("18081" if edition() == "Dev" else "8081")
     ports = [(int(own), True)]
     if edition() == "Dev":
@@ -146,7 +152,12 @@ async def alarm_block_reason(client_factory=None):
                 nxt.raise_for_status()
                 ring = (await c.get(f"http://127.0.0.1:{port}/api/ring"))
                 ring.raise_for_status()
-                reason = alarm_blocks_update(nxt.json(), ring.json())
+                schedule = nxt.json()
+                if (edition() == "Dev" and required and isinstance(schedule, dict)
+                        and schedule.get("edition") == "Dev" and schedule.get("delivery_enabled") is False):
+                    # The Dev endpoint marks disabled delivery even for an empty schedule.
+                    schedule = {k: v for k, v in schedule.items() if k not in ("edition", "delivery_enabled")}
+                reason = alarm_blocks_update(schedule, ring.json())
             except httpx.ConnectError:
                 if not required:
                     continue
@@ -198,7 +209,64 @@ async def retry(now=None, alarm_check=None, launcher=None) -> dict:
         _retry_lock.release()
 
 
+_test_guard = threading.Lock()
+
+
+def run_fan_test():
+    """Open the protected interactive utility only. No arguments or sensor writes from HTTP."""
+    import subprocess
+    from pathlib import Path
+    folder = Path(os.environ.get("ProgramW6432") or os.environ["ProgramFiles"]) / helper_identity()["folder"]
+    exe = folder / "SentinelFanTest.exe"
+    if not exe.is_file():
+        return {"message": "Update the sensor helper first. Choose Set up sensors, then approve the Windows prompt.", "setup": True}
+    if not _test_guard.acquire(False):
+        return {"message": "A calibration window is already open."}
+    try:
+        # RunAs always requires Windows approval for a non-elevated app. The native
+        # control dialog also requires an explicit fan selection and confirmation.
+        shell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+        result = subprocess.run([str(shell), "-NoProfile", "-NonInteractive", "-Command",
+                                 "$ErrorActionPreference='Stop'; try { $p=Start-Process -FilePath $env:SENTINEL_FAN_TOOL "
+                                 "-Verb RunAs -PassThru -Wait; exit $p.ExitCode } catch {exit 6}"],
+                                env={**os.environ, "SENTINEL_FAN_TOOL": str(exe)}, cwd=folder,
+                                creationflags=subprocess.CREATE_NO_WINDOW)
+        return fan_result(result.returncode)
+    finally:
+        _test_guard.release()
+
+
+def fan_result(code):
+    slot, rpm = divmod(code, 65536)
+    if 1 <= slot <= 16 and 0 < rpm < 60000:
+        return {"id": f"/lpc/it8696e/0/fan/{slot-1}", "rpm": rpm}
+    return {"message": {
+        0: "Test canceled. No new calibration was saved.",
+        1: "No eligible fans found. This test needs a spinning IT8696E motherboard fan with a matching speed control below 100%.",
+        2: "Check that the fan is spinning and close other fan controllers before testing.",
+        3: "Could not verify the fan returned to normal. Check the fan speed in your motherboard controls before testing again.",
+        4: "The fan did not settle at full speed or another controller was detected. No result saved.",
+        6: "Windows did not start the fan test. Check the permission prompt."
+    }.get(code, "Test interrupted. Check your fan speed and controller before trying again.")}
+
+
 def register(app):
+    from fastapi import Request
+    @app.post("/api/cooling/calibrate")
+    async def calibrate(request: Request):
+        from fastapi import HTTPException
+        origin = request.headers.get("origin")
+        if (not request.client or request.client.host not in ("127.0.0.1", "::1") or
+                origin != "http://" + request.headers.get("host", "") or
+                request.headers.get("x-sentinel-action") != "fan-test"):
+            raise HTTPException(403, "Open Cooling in the desktop app to run this test.")
+        if os.name != "nt" or not getattr(sys, "frozen", False):
+            return {"message": "Use the installed Windows app to calibrate fans."}
+        reason = await alarm_block_reason()
+        if reason:
+            return {"message": reason.replace("sensor setup", "calibration")}
+        return await asyncio.to_thread(run_fan_test)
+
     @app.post("/api/sensors/helper/retry")
     async def _retry():
         from . import lhm_collector

@@ -57,11 +57,28 @@ details .action{font-size:var(--t-1);min-height:32px}
 details .action[data-action=quit]:hover{color:var(--bad);background:var(--bad-soft)}
 #status{font-size:var(--t-1);color:var(--ink-3);min-height:16px;margin-top:var(--s-1)}
 #status.error{color:var(--bad)}
+#folders{display:grid;gap:8px;max-height:224px;overflow:auto;overscroll-behavior:contain;margin:0 0 8px}
+#folders:empty{display:none}
+.folder-section{border-radius:var(--r-3);padding:8px;background:var(--panel-2)}
+.folder-section h2{margin:0 0 4px 4px;font-size:var(--t-1);font-weight:600;overflow-wrap:anywhere}
+.folder-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(68px,1fr));gap:4px}
+.folder-app{display:grid;justify-items:center;gap:3px;min-width:0;padding:6px 2px;border-radius:var(--r-3)}
+.folder-app:hover,.folder-app:focus-visible{background:var(--hover)}
+.folder-app span{max-width:100%;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;font-size:var(--t-1)}
+.app-glyph{display:grid;place-items:center;width:28px;height:28px;font-size:var(--t-3);font-weight:600}
+.app-glyph img{width:100%;height:100%;object-fit:contain}
+.folder-actions{padding:var(--s-2);display:flex;gap:var(--s-1);flex-wrap:wrap;background:var(--panel-2);border-radius:var(--r-3)}
+.folder-actions[hidden]{display:none}
+.folder-actions b{flex-basis:100%;overflow-wrap:anywhere}
+.folder-actions button{padding:var(--s-2);border:1px solid var(--line);border-radius:var(--r-2)}
+.folder-actions button:hover{background:var(--hover)}
 @media (forced-colors: active){main{border-color:CanvasText}.counter{border:1px solid CanvasText}.switch,.switch::after{forced-color-adjust:none}.switch{background:Canvas;border-color:ButtonText}.switch::after{background:ButtonText}[aria-checked=true] .switch{background:Highlight;border-color:Highlight}[aria-checked=true] .switch::after{background:HighlightText}#auto,.stepper button,.apps button{border-color:ButtonText}#auto[aria-pressed=true]{border-width:2px}button:disabled{opacity:1;color:GrayText}}
 </style></head><body><main aria-label="Dock controls">
 <header><h1 id="title">Ultra Dock</h1><button id="close" aria-label="Close Dock menu"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></header>
+<div id="folders" aria-label="Open apps by folder"></div>
+<div id="actions" class="folder-actions" role="group" aria-label="App actions" hidden></div>
 <button id="grouping" class="grouping" role="switch" aria-checked="true"><span>Group apps into folders</span><span class="switch" aria-hidden="true"></span></button>
-<section class="counter" aria-label="Apps outside folders"><div class="counter-title"><span>Apps outside folders</span><button id="auto" aria-pressed="false">Automatic</button></div>
+<section id="counter" class="counter" aria-label="Apps outside folders"><div class="counter-title"><span>Apps outside folders</span><button id="auto" aria-pressed="false">Automatic</button></div>
 <div class="stepper"><button id="less" aria-label="Show fewer apps individually">−</button><output id="count" aria-live="polite">7</output><button id="more" aria-label="Show more apps individually">+</button></div><div class="hint" id="hint">Other apps stay in folders</div></section>
 <button class="action" data-action="settings"><span class="symbol" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/></svg></span>Dock settings<span class="arrow" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5L10.5 8 6 12.5"/></svg></span></button>
 <button class="action" data-action="edit"><span class="symbol" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1.2"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1.2"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1.2"/><rect x="9" y="9" width="4.5" height="4.5" rx="1.2"/></svg></span>Edit folders<span class="arrow" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5L10.5 8 6 12.5"/></svg></span></button>
@@ -70,6 +87,11 @@ details .action[data-action=quit]:hover{color:var(--bad);background:var(--bad-so
 </main><script src="no_context_menu.js"></script><script>
 const invoke = window.__TAURI__?.core?.invoke;
 const $ = id => document.getElementById(id);
+let nativeFolders = false;
+function syncMode(settings){
+  nativeFolders = settings.config?.native_folder_buttons === true;
+  $('counter').hidden = nativeFolders;
+}
 let cap = null, shown = 0, maximum = 30, organize = true, busy = true;
 function render(){
   const value = cap === null ? shown : cap;
@@ -83,7 +105,7 @@ function render(){
   $('grouping').disabled = busy;
 }
 async function saveCap(value){
-  if(busy) return;
+  if(busy || nativeFolders) return;
   const previous = cap; busy = true; cap = value; render();
   $('status').textContent = ''; $('status').className = '';
   try { if(invoke) await invoke('set_dock_cap',{cap:value}); }
@@ -95,13 +117,129 @@ $('more').onclick = () => saveCap(Math.min(maximum,(cap === null ? shown : cap)+
 $('auto').onclick = () => saveCap(null);
 $('grouping').onclick = async () => {
   if(busy) return; busy = true; const previous = organize; organize = !organize; render();
-  try { if(invoke) await invoke('set_organize',{on:organize}); }
+  try { if(invoke) await invoke('set_organize',{on:organize}); renderApps(); }
   catch { organize = previous; $('status').textContent = 'Could not save. Try again.'; $('status').className = 'error'; }
   finally { busy = false; render(); }
 };
 const close = () => invoke && invoke('close_dock_menu');
+// This list comes from live windows, not the hide-authorized strip snapshot.
+// On auto-hide and mixed-DPI screens that snapshot can legitimately be empty.
+function menuGroups(apps, order, grouped){
+  const groups = new Map();
+  for(const app of apps){
+    if(!app.hwnd || !app.exe) continue;
+    const key = !grouped ? 'Open apps' : app.kept || app.pinned ? 'On the taskbar' : app.category || 'Other';
+    if(!groups.has(key)) groups.set(key,[]);
+    groups.get(key).push(app);
+  }
+  const rank = name => name === 'On the taskbar' ? Infinity : order.includes(name) ? order.indexOf(name) : order.length;
+  return [...groups].sort(([a],[b])=>rank(a)-rank(b));
+}
+let menuApps = [], folderOrder = [], lastList = '', refreshing = false, pressing = false, switching = false;
+let actionTarget = null;
+function dismissActions(){
+  if(!actionTarget) return false;
+  $('actions').hidden = true;
+  actionTarget.focus({preventScroll:true}); actionTarget = null;
+  return true;
+}
+function appActions(app, button){
+  const actions = $('actions'); actionTarget = button;
+  const name = document.createElement('b'); name.textContent = app.name || app.file;
+  actions.replaceChildren(name); actions.hidden = false;
+  function add(text, handler){
+    const choice = document.createElement('button'); choice.textContent=text;
+    choice.onclick = async()=>{
+      if(switching) return;
+      try { await handler(); }
+      catch { $('status').textContent='Could not update this app. Try Edit folders.'; }
+    };
+    actions.append(choice);
+  }
+  add('Edit folders',async()=>{await invoke('open_dock_editor');await close();});
+  add('Cancel',dismissActions);
+  if(!app.pinned && !app.kept) for(const category of folderOrder){
+    if(category === app.category) continue;
+    add('Move to '+category,async()=>{
+      switching=true;
+      try{
+        const now=await invoke('dock_settings_get');
+        const match=now.apps.find(a=>a.exe===app.exe && a.hwnd===app.hwnd && !a.kept && !a.pinned);
+        if(!match?.file || !now.config?.order?.includes(category)) throw Error();
+        const config={...now.config,overrides:{...now.config.overrides,[match.file]:category}};
+        await invoke('dock_settings_save',{config});
+        dismissActions(); $('status').textContent='Moved to '+category;
+      }finally{switching=false;refreshApps();}
+    });
+  }
+  actions.querySelector('button').focus();
+  actions.scrollIntoView({block:'nearest'});
+}
+function syncApps(settings){
+  syncMode(settings);
+  const apps = settings.apps || [], order = settings.config?.order || [];
+  const signature=JSON.stringify([order,apps.map(a=>[a.exe,a.hwnd,a.name,a.category,a.kept,a.pinned])]);
+  if(signature===lastList) return;
+  lastList=signature; menuApps=apps; folderOrder=order;
+  renderApps();
+}
+async function refreshApps(){
+  if(!invoke || busy || pressing || refreshing || switching || actionTarget || document.hidden) return;
+  refreshing=true;
+  try{
+    const settings=await invoke('dock_settings_get');
+    if(!pressing && !actionTarget && !switching && !busy) syncApps(settings);
+  }catch{ /* Keep the last good frame and retry on the next refresh. */ }
+  finally{refreshing=false;}
+}
+function renderApps(){
+  const list = $('folders');
+  const top = list.scrollTop;
+  const focused = document.activeElement?.dataset?.window;
+  list.replaceChildren();
+  if(!menuApps.length) { list.textContent='Open an app to see it here.';return; }
+  for(const [category, apps] of menuGroups(menuApps, folderOrder, organize)){
+    const section = document.createElement('section'); section.className = 'folder-section';
+    const title = document.createElement('h2'); title.textContent = category;
+    const grid = document.createElement('div'); grid.className = 'folder-grid';
+    section.append(title,grid); list.append(section);
+    for(const app of apps){
+      const button = document.createElement('button'); button.className = 'folder-app';
+      button.dataset.window=String(app.hwnd);
+      button.oncontextmenu=e=>{e.preventDefault();appActions(app,button);};
+      const label = document.createElement('span'); label.textContent = app.name || app.file;
+      button.title = label.textContent;
+      const glyph = document.createElement('div'); glyph.className = 'app-glyph';
+      glyph.setAttribute('aria-hidden','true'); glyph.textContent = label.textContent.slice(0,1);
+      button.append(glyph,label); grid.append(button);
+      invoke('get_icon',{target:app.exe,hwnd:app.hwnd,size:64}).then(url=>{
+        if(!url || !glyph.isConnected) return;
+        const img = document.createElement('img'); img.alt=''; img.onload=()=>glyph.replaceChildren(img); img.src=url;
+      }).catch(()=>{});
+      button.onclick = async()=>{
+        if(switching) return;
+        dismissActions(); switching=true;
+        try {
+          const latest = await invoke('dock_settings_get');
+          const live = latest.apps.find(a=>a.exe===app.exe && a.hwnd===app.hwnd);
+          if(!live || !await invoke('activate',{hwnd:live.hwnd})) throw Error();
+          await close();
+        } catch { $('status').textContent = 'Window unavailable. Try another app.'; }
+        finally { switching=false; }
+      };
+    }
+  }
+  list.scrollTop=top;
+  if(focused) Array.from(list.querySelectorAll('button')).find(b=>b.dataset.window===focused)?.focus({preventScroll:true});
+}
 $('close').onclick = close;
-document.addEventListener('keydown',event => { if(event.key === 'Escape'){event.preventDefault();close();} });
+document.addEventListener('keydown',event => { if(event.key === 'Escape'){event.preventDefault();if(!dismissActions()) close();} });
+document.addEventListener('pointerdown',event=>{
+  pressing=true;
+  if(actionTarget && !event.target.closest('.folder-actions')) dismissActions();
+},true);
+for(const event of ['pointerup','pointercancel','lostpointercapture']) document.addEventListener(event,()=>{ pressing=false; },true);
+window.addEventListener?.('blur',()=>{pressing=false;});
 document.querySelectorAll('[data-action]').forEach(button => button.onclick = async () => {
   if(!invoke) return;
   const action = button.dataset.action;
@@ -118,17 +256,24 @@ async function load(){
   try {
     if(invoke){
       const [settings,windows,edition] = await Promise.all([invoke('dock_settings_get'),invoke('get_windows'),invoke('edition_info')]);
+      if (edition.app === 'dock') {
+        document.querySelector('.apps').style.display = 'none';
+        document.querySelector('[data-action="updates"]').style.display = 'none';
+        document.querySelector('[data-action="quit"]').textContent = 'Quit Ultra Dock';
+      }
       cap = settings.cap; maximum = settings.cap_max || 30; organize = settings.organize;
+      if(settings.apps) syncApps(settings); else syncMode(settings);
       shown = settings.individual_apps ?? windows.layout?.items?.filter(item=>!item.folder).length ?? 0;
       $('title').textContent = edition.edition === 'Dev' ? 'Ultra Dock (Dev)' : 'Ultra Dock';
       if(edition.edition === 'Dev') document.querySelectorAll('.apps button').forEach(button=>button.title=button.textContent+' (Dev)');
     }
   } catch { $('status').textContent = 'Controls could not load. Reopen to try again.'; $('status').className = 'error'; return; }
-  busy = false; render(); $('less').focus();
+  busy = false; render(); $(nativeFolders ? 'close' : 'less').focus();
 }
 render();load();
+if(invoke) setInterval(refreshApps,900);
 if(invoke) setInterval(async()=>{
-  if(busy || cap !== null) return;
+  if(busy || nativeFolders || cap !== null) return;
   try {
     const info = await invoke('dock_cap_info');
     if(!busy && cap === null){ shown = info.shown ?? 0; render(); }

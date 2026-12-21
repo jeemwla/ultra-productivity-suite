@@ -1,32 +1,49 @@
 # Code Red Alarm
 
-Alarms for people who sleep through alarms. Works with any speaker or headphones.
+Ever clicked Stop and gone straight back to sleep? Make tomorrow's alarm ask you to type a phrase or solve a sum. For a tea break, a simple timer will do. You choose how hard each reminder is to dismiss and which speaker it uses.
 
-- Any output. Pick it under Sound (system default, speakers, headphones, monitor audio). Test plays 3 seconds on it.
-- Optional full volume lock, off by default. When enabled, the chosen output is unmuted and held at 100% while ringing. Its previous volume is restored afterwards.
-- Code Red mode. The alarm only stops when you type your phrase exactly. Paste and drop are blocked. The ringing screen shows how much of the phrase is right so far, and curly quotes or dashes from a phone keyboard count as the plain ones. Code Red alarms never snooze.
-- Snooze, off by default. Choose 5, 9, 10 or 15 minutes, up to 3 times per ring. A snooze is saved, so it still rings after a restart, and the PC wakes for it like any alarm. If nobody stops a ring, the alarm takes its next snooze by itself instead of going quiet.
-- Wake-up math (optional), repeat on chosen days or a single date, ring length from 1 minute to 1 hour, and Preview to hear an alarm for 10 seconds.
-- Edit in place, with a status on every alarm: "Rings in 3h 20m", "Snoozed until 7:14 AM", "Rang" or "Missed". A missed one-time alarm has a Reschedule button, and Delete can be undone for a few seconds.
-- Recent activity lists rings, stops, snoozes and missed alarms. An alarm missed while the PC was off or asleep for more than 30 minutes is logged and shown in a banner instead of being skipped silently.
-- Scrolling time picker. Choose an hour, minute and AM/PM in the app's themed dialog. The minute and hour columns loop. Arrow keys, Page Up/Down and Home/End work, Left and Right move between columns, and Enter sets the time. Cancel or Escape leaves it unchanged.
-- Timers. Choose a preset, a recently used length, or any length from 1 second to 24 hours. Several can run at once; each shows when it ends. Timers are saved locally, keep counting with the window closed, and use the chosen alarm speaker. An alarm already ringing takes priority. A completion missed during sleep or restart is recovered within 30 minutes; older completions are marked finished without sound.
-- Reliable timing. Alarms follow the Windows clock and time zone, including daylight saving changes. An alarm missed while the PC was busy, waking up or restarting still rings, up to 30 minutes late. If the alarm engine's clock ever disagrees with your device, a red banner says so. Times the scheduler could never ring (a misspelled day, an impossible or past date) are refused when saving.
-- When an alarm rings, its window jumps in front of everything. If the speaker helper fails, the open page rings instead and says why.
+[Download Code Red Alarm 3.7.5 for Windows x64](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.5/CodeRedAlarm-Setup-3.7.5-x64.exe) · [Installation help](../docs/INSTALL.md) · [Compare all apps](../README.md#download-for-windows-x64)
 
-## Parts
+## Hear it where you want
 
-| File | Role |
-|---|---|
-| `backend/main.py` | API on `127.0.0.1:8081`: alarms (SQLite), scheduler, live updates over WebSocket, speaker settings |
-| `backend/clock.py` | Local time straight from Windows, and the "is this alarm due?" rule (unit tested) |
-| `backend/audio_enforcer.py` | Speaker helper on `127.0.0.1:8091`: lists outputs, plays the siren on the chosen one ([sounddevice](https://python-sounddevice.readthedocs.io/)), volume lock ([pycaw](https://github.com/AndreMiras/pycaw)), runs the VPN script |
-| `frontend/index.html` | The app's page (every theme, desktop and phone sizes) |
+Under Sound, choose your desk speakers, headphones, monitor audio or the Windows default. Test plays a short sample so you can check the output before you count on it. Try a one-minute alarm while you're awake.
 
-`python backend/audio_enforcer.py --list-devices` prints the outputs this PC has.
+### Gradual wake in 3.7.2
 
-Fresh installations start with no saved sample alarms. A new alarm draft has no repeat days selected,
-Code Red off and Wake-up math off. It uses a single date until repeat days are explicitly chosen.
-Browser ringing and forced full volume are off by default. Public installs use the Windows default audio
-output unless a user chooses another device. Existing saved alarms and explicit audio preferences are preserved.
-The timer starts idle. Dev edition blocks timer delivery and browser playback while retaining saved preferences.
+**Rings for** sets the length of the sound, not the countdown before it starts. A new alarm or timer defaults to a one-minute ring. Existing alarms keep their saved duration.
+
+The chime starts at 10% of the alarm signal. It stays gentle through 40%, picks up at 50% and switches to an urgent two-tone alarm at 60%. The final 40% of the ring stays at full strength. Test sounds stay gentle. These percentages control the sound from the app, not the Windows volume slider.
+
+| Rings for | Each 10% increase | Urgent at | Full strength from | Time at full strength |
+| --- | --- | --- | --- | --- |
+| 1 minute | 4 seconds | 20 seconds | 36 seconds | 24 seconds |
+| 5 minutes | 20 seconds | 1 min 40 sec | 3 minutes | 2 minutes |
+| 10 minutes | 40 seconds | 3 min 20 sec | 6 minutes | 4 minutes |
+
+Forced full volume is off by default. If you enable it, the app unmutes the chosen output and holds it at 100% while ringing, then restores the previous level. Leave it off when wearing headphones. Ringing in an open browser window is optional too.
+
+## Pick the right reminder
+
+| For… | Try this |
+| --- | --- |
+| An early flight | Choose a single date, give the alarm a name and check the countdown before bed. |
+| A weekday routine | Select the days you work. Choose how long it rings, from one minute to an hour. Use Preview to hear ten seconds. |
+| A habit of hitting Stop | Turn on Code Red and choose a phrase. You have to type it, not paste it. The screen shows how much you have right. Code Red alarms can't be snoozed. |
+| A little mental warm-up | Switch on Wake-up math and pick an easy or hard problem. |
+| A gentler start | Leave challenges off and choose a snooze of 5, 9, 10 or 15 minutes, up to three times. Snoozes survive a restart. |
+
+New alarms start with no repeat days or challenges selected. Use the scrolling time picker or the arrow keys, then press Enter to set the time. Escape cancels your edit.
+
+## Run several timers side by side
+
+Set a 25-minute focus timer and a five-minute stretch reminder without losing track of either. Pick a preset, reuse a recent duration or enter any length from one second to 24 hours. Name each timer, check its finish time, then pause, resume or reset it independently. An alarm that's already ringing takes priority.
+
+## Know what happened while you were away
+
+Recent activity shows what rang, what you stopped or snoozed, and what you missed. Reschedule a missed one-time alarm without rebuilding it. If you delete one by mistake, use Undo while it's visible.
+
+Alarms follow the Windows clock and time zone. You can close the window and keep reminders running, but don't quit the app or turn off the PC. A reminder missed during sleep or restart can still sound up to 30 minutes late. Older alarms appear as missed and older timers finish silently.
+
+Wake timers depend on your PC and Windows power settings. Test your usual sleep setup while awake and keep a backup for important reminders.
+
+[Fix a silent alarm](../docs/TROUBLESHOOTING.md#alarms-only-ring-in-open-windows) · [See the alarm and timer controls](../docs/SCREENS.md#code-red-alarm)

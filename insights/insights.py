@@ -4,6 +4,7 @@ Ultra Suite Insights (owner only).
 
   collector  127.0.0.1:8300  public through Tailscale Funnel:  POST /v1/event  (also /ultrasuite/v1/event)
              accepts {type: install|uninstall|feedback|heartbeat, version, os, reason, message, id}
+             or opt-in {type: referral, app, version, reason} counted separately without IDs
              small payloads only, validated, rate limited, no IPs stored
   dashboard  127.0.0.1:8301  private: the owner dashboard, /api/stats (events + GitHub numbers),
              /api/export.csv (events as a spreadsheet) and /api/delete (remove test events)
@@ -39,6 +40,8 @@ DB = os.path.join(DATA, "insights.db")
 REPO = os.environ.get("INSIGHTS_REPO", "jeemwla/ultra-productivity-suite")
 TYPES = {"install", "uninstall", "feedback", "heartbeat"}
 EDITIONS = {"Public", "Dev"}
+REFERRAL_SOURCES = {"friend", "search", "video", "reddit", "social", "github", "other"}
+APP_SLUG = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
 CHART_TYPES = ("install", "uninstall", "feedback")
 RANGES = {"day": 1, "week": 7, "month": 30, "year": 365}
 MAX_BODY = 4096
@@ -61,6 +64,9 @@ def _ensure_schema(path):
                          reason TEXT, message TEXT, anon TEXT)""")
             c.execute("CREATE INDEX IF NOT EXISTS ev_ts ON events(ts)")
             c.execute("CREATE INDEX IF NOT EXISTS ev_anon ON events(anon)")
+            c.execute("""CREATE TABLE IF NOT EXISTS referrals(
+                         minute INTEGER NOT NULL, app TEXT NOT NULL, source TEXT NOT NULL, n INTEGER NOT NULL,
+                         PRIMARY KEY(minute, app, source)) WITHOUT ROWID""")
             if "edition" not in {row[1] for row in c.execute("PRAGMA table_info(events)")}:
                 c.execute("ALTER TABLE events ADD COLUMN edition TEXT")  # which edition sent it (versions after 2.2.33)
             c.commit()
@@ -74,72 +80,6 @@ def db():
     """One short-lived connection: committed on success, rolled back on error, always closed."""
     _ensure_schema(DB)
     c = sqlite3.connect(DB, timeout=5)
-    try:
-        c.execute("PRAGMA busy_timeout=5000")
-        yield c
-        c.commit()
-    except BaseException:
-        c.rollback()
-        raise
-    finally:
-        c.close()
-
-
-# ----------------------------------------------------------------------------- data sources (Dev: production read-only)
-SOURCE_LABELS = {"production": "Every user (Public collector, read-only)", "local": "This edition's own database"}
-
-
-def production_db() -> str:
-    """The Public collector's database, set by the Dev core; empty everywhere else."""
-    return os.environ.get("ULTRASUITE_INSIGHTS_PRODUCTION_DB", "")
-
-
-def sources() -> dict:
-    """{name: path} the dashboard may read. "production" exists only in Dev on a PC that runs the Public collector."""
-    out = {}
-    prod = production_db()
-    if prod and os.path.exists(prod) and os.path.normcase(os.path.abspath(prod)) != os.path.normcase(os.path.abspath(DB)):
-        out["production"] = prod
-    out["local"] = DB
-    return out
-
-
-def source_path(source=None):
-    available = sources()
-    if source in available:
-        return source, available[source]
-    if source not in (None, ""):
-        raise HTTPException(400, "Unknown data source.")
-    name = "production" if "production" in available else "local"
-    return name, available[name]
-
-
-@contextlib.contextmanager
-def reader(source=None):
-    """A read connection. The production database opens read-only: Dev never writes it while reading."""
-    name, path = source_path(source)
-    if name == "local":
-        with db() as c:
-            yield c
-        return
-    from pathlib import Path
-    c = sqlite3.connect(Path(os.path.abspath(path)).as_uri() + "?mode=ro", uri=True, timeout=5)
-    try:
-        c.execute("PRAGMA busy_timeout=5000")
-        yield c
-    finally:
-        c.close()
-
-
-@contextlib.contextmanager
-def writer(source=None):
-    """Owner cleanup (delete test events) on the chosen source. Production keeps its schema untouched."""
-    name, path = source_path(source)
-    if name == "local":
-        with db() as c:
-            yield c
-        return
-    c = sqlite3.connect(path, timeout=5)
     try:
         c.execute("PRAGMA busy_timeout=5000")
         yield c
@@ -193,7 +133,7 @@ class RateLimiter:
 _rates = RateLimiter()
 
 
-def _limited(key: str, limit=30, window=3600) -> bool:
+def _limited(key, limit=30, window=3600) -> bool:
     return _rates.limited(key, limit, window)
 
 
@@ -236,6 +176,14 @@ def _insert_event(row):
         c.execute("INSERT INTO events(ts,type,version,os,reason,message,anon,edition) VALUES(?,?,?,?,?,?,?,?)", row)
 
 
+def _count_referral(app, source):
+    # Store only counters, not individual submissions, versions or exact timestamps.
+    with db() as c:
+        c.execute("INSERT INTO referrals(minute,app,source,n) VALUES(?,?,?,1) "
+                  "ON CONFLICT(minute,app,source) DO UPDATE SET n=n+1",
+                  (int(time.time() // 60), app, source))
+
+
 @collector.post("/v1/event")
 @collector.post("/ultrasuite/v1/event")
 async def event(request: Request):
@@ -247,7 +195,20 @@ async def event(request: Request):
     if not isinstance(e, dict):
         raise HTTPException(400, "expected a JSON object")
     kind = e.get("type")
-    if kind not in TYPES:
+    if kind == "referral":
+        app, source, version = e.get("app"), e.get("reason"), e.get("version")
+        if (e.keys() != {"type", "app", "version", "reason"}
+                or not isinstance(app, str) or len(app) > 32 or not APP_SLUG.fullmatch(app)
+                or not isinstance(source, str) or source not in REFERRAL_SOURCES
+                or not isinstance(version, str) or len(version) > 20
+                or version.count(".") != 2 or not version.isascii()
+                or not all(part.isdigit() for part in version.split("."))):
+            raise HTTPException(400, "bad referral")
+        if _limited(("referral", client_key(request))):
+            raise HTTPException(429, "slow down")
+        await run_in_threadpool(_count_referral, app, source)
+        return {"ok": True}
+    if not isinstance(kind, str) or kind not in TYPES:
         raise HTTPException(400, "bad type")
     anon = _clean(e.get("id"), 64) or "unknown"
     # rate limit by anonymous id and by the sender's address (address is used in memory only, never stored)
@@ -394,13 +355,16 @@ def normalize_range(value) -> str:
     return value if value in RANGES else "month"
 
 
-def summarize(range_name: str, now: Optional[float] = None, source: Optional[str] = None) -> dict:
+def summarize(range_name: str, now: Optional[float] = None) -> dict:
     """Everything the dashboard shows except GitHub. Heartbeats are counted in SQL instead of loaded row by row,
     so a year of daily check-ins from many PCs stays cheap."""
     days = RANGES[range_name]
     now = time.time() if now is None else now
     since = now - days * 86400
-    with reader(source) as c:
+    with db() as c:
+        referrals = c.execute("SELECT app,source,SUM(n) FROM referrals WHERE minute BETWEEN ? AND ? "
+                              "GROUP BY app,source ORDER BY app,3 DESC,source",
+                              (int(since // 60), int(now // 60))).fetchall()
         counts = dict(c.execute("SELECT type, COUNT(*) FROM events WHERE ts>=? GROUP BY type", (since,)).fetchall())
         alltime = dict(c.execute("SELECT type, COUNT(*) FROM events GROUP BY type").fetchall())
         active_ids = c.execute("SELECT COUNT(DISTINCT anon) FROM events WHERE ts>=? AND type IN ('heartbeat','install')",
@@ -425,6 +389,7 @@ def summarize(range_name: str, now: Optional[float] = None, source: Optional[str
     pts = [{"t": k, **series.get(k, dict.fromkeys(CHART_TYPES, 0))} for k in bucket_keys(now, days)]
     return {
         "range": range_name, "counts": counts, "alltime": alltime, "active_7d": active_ids,
+        "referrals": [{"app": app, "source": source, "count": n} for app, source, n in referrals],
         "net_installs": alltime.get("install", 0) - alltime.get("uninstall", 0),
         "series": pts, "reasons": [list(r) for r in reasons], "versions": versions,
         "feedback": [{"id": i, "ts": ts, "type": k, "reason": r, "message": m, "version": v} for i, ts, k, r, m, v in feedback],
@@ -433,8 +398,8 @@ def summarize(range_name: str, now: Optional[float] = None, source: Optional[str
 
 
 @dashboard.get("/api/stats")
-async def stats(range: str = "month", source: str = ""):
-    data = await run_in_threadpool(summarize, normalize_range(range), None, source or None)
+async def stats(range: str = "month"):
+    data = await run_in_threadpool(summarize, normalize_range(range))
     data["github"] = await github_stats()
     data["collector"] = os.environ.get("ULTRASUITE_COLLECTOR_PUBLIC", "")
     return JSONResponse(data)
@@ -447,11 +412,11 @@ def _csv_cell(v):
 
 
 @dashboard.get("/api/export.csv")
-def export_csv(range: str = "year", source: str = ""):
+def export_csv(range: str = "year"):
     """The selected period's events (newest first) as a CSV file for a spreadsheet."""
     name = normalize_range(range)
     since = time.time() - RANGES[name] * 86400
-    with reader(source or None) as c:
+    with db() as c:
         rows = c.execute("SELECT id,ts,type,version,os,reason,message,anon FROM events WHERE ts>=? ORDER BY ts DESC",
                          (since,)).fetchall()
     out = io.StringIO()
@@ -487,10 +452,10 @@ def parse_delete(body) -> tuple:
 
 
 @dashboard.post("/api/delete")
-def delete_events(body: dict, source: str = ""):
+def delete_events(body: dict):
     """Owner-only cleanup: delete events by anonymous id (e.g. your own test events) or by row ids."""
     anon, ids = parse_delete(body)
-    with writer(source or None) as c:
+    with db() as c:
         n = 0
         if anon:
             n += c.execute("DELETE FROM events WHERE anon=?", (anon,)).rowcount
@@ -499,7 +464,7 @@ def delete_events(body: dict, source: str = ""):
     return {"ok": True, "deleted": n}
 
 
-# ----------------------------------------------------------------------------- feedback inbox (Dev)
+# ----------------------------------------------------------------------------- feedback inbox (owner dashboard)
 APP_NAMES = {"sentinel": "PC Sentinel", "alarm": "Code Red Alarm", "dock": "Ultra Dock", "hub": "Ultra Suite hub",
              "insights": "Insights", "uninstall": "Uninstall survey"}
 KIND_NAMES = {"idea": "Idea", "bug": "Bug", "love": "Love", "uninstall": "Uninstall reason"}
@@ -524,12 +489,11 @@ def feedback_item(row, default_edition):
             "edition_inferred": edition not in EDITIONS}
 
 
-def feedback_inbox(source=None, app=None, kind=None, q=None, limit=100, offset=0) -> dict:
+def feedback_inbox(app=None, kind=None, q=None, limit=100, offset=0) -> dict:
     """Every message sent from every app (feedback and uninstall-survey text), newest first, filterable."""
-    name, _ = source_path(source)
-    # Dev refuses to send feedback and has no collector, so a production row without an edition came from Public.
-    default_edition = "Public" if name == "production" else os.environ.get("ULTRASUITE_EDITION") or "Public"
-    with reader(source) as c:
+    # Dev refuses to send feedback, so a row without an edition (versions before the edition field) came from Public.
+    default_edition = "Public"
+    with db() as c:
         edition_col = "edition" if _has_edition(c) else "NULL"
         rows = c.execute(f"SELECT id,ts,type,reason,message,version,os,{edition_col} FROM events "
                          "WHERE type IN ('feedback','uninstall') AND COALESCE(message,'')<>'' "
@@ -543,22 +507,14 @@ def feedback_inbox(source=None, app=None, kind=None, q=None, limit=100, offset=0
              and (not needle or needle in it["message"].casefold() or needle in (it["reason"] or "").casefold())]
     limit = max(1, min(500, int(limit)))
     offset = max(0, int(offset))
-    return {"source": name, "source_label": SOURCE_LABELS[name], "total": len(shown), "all": len(items),
+    return {"total": len(shown), "all": len(items),
             "apps": [{"app": k, "name": APP_NAMES.get(k, k.title()), "count": v} for k, v in sorted(apps.items(), key=lambda kv: -kv[1])],
             "items": shown[offset:offset + limit], "limit": limit, "offset": offset}
 
 
-@dashboard.get("/api/sources")
-def list_sources():
-    names = sources()
-    current, _ = source_path(None)
-    return {"default": current, "sources": [{"name": n, "label": SOURCE_LABELS[n]} for n in names],
-            "edition": os.environ.get("ULTRASUITE_EDITION") or "Public"}
-
-
 @dashboard.get("/api/feedback")
-def get_feedback(source: str = "", app: str = "", kind: str = "", q: str = "", limit: int = 100, offset: int = 0):
-    return feedback_inbox(source or None, app[:40] or None, kind[:20] or None, q[:200] or None, limit, offset)
+def get_feedback(app: str = "", kind: str = "", q: str = "", limit: int = 100, offset: int = 0):
+    return feedback_inbox(app[:40] or None, kind[:20] or None, q[:200] or None, limit, offset)
 
 
 try:

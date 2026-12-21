@@ -126,13 +126,11 @@ const between=(a,b)=>dash.slice(dash.indexOf(a),dash.indexOf(b));
 const dh=()=>{ const ctx=vm.createContext({document:{documentElement:{dataset:{}}},window:{},URLSearchParams});
  vm.runInContext('const RANGES=["day","week","month","year"];'+between('function rangeFrom(','/* end pure helpers */'),ctx); return ctx; };
 
-test('feedback inbox asks for the chosen source and filters',()=>{
+test('feedback inbox asks for the chosen filters',()=>{
  const h=dh();
- assert.equal(h.inboxUrl({source:'',app:'',kind:'',q:'',limit:50}),'/api/feedback?limit=50');
- assert.equal(h.inboxUrl({source:'production',app:'sentinel',kind:'bug',q:'  fan & noise ',limit:100}),
-  '/api/feedback?source=production&app=sentinel&kind=bug&q=fan+%26+noise&limit=100');
- assert.equal(h.srcParam(''),'');
- assert.equal(h.srcParam('local'),'&source=local');
+ assert.equal(h.inboxUrl({app:'',kind:'',q:'',limit:50}),'/api/feedback?limit=50');
+ assert.equal(h.inboxUrl({app:'sentinel',kind:'bug',q:'  fan & noise ',limit:100}),
+  '/api/feedback?app=sentinel&kind=bug&q=fan+%26+noise&limit=100');
 });
 
 test('feedback inbox header names the app, kind, edition, version and Windows',()=>{

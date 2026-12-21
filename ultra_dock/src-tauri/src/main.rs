@@ -2,10 +2,8 @@
 
 //! Ultra Suite desktop app.
 //! - Ultra Dock ("taskbar" window): a taskbar organizer. It works on the apps you have OPEN.
-//!   Apps in the keep list stay as normal taskbar buttons; every other open app's taskbar button is
-//!   tucked away (ITaskbarList::DeleteTab) and grouped by category in a strip placed right after the
-//!   last taskbar icon. Click a group to slide its apps open, click an app to switch to it.
-//!   Every hidden button is restored when the organizer is turned off or the app quits.
+//!   The strip groups live windows without removing them from Explorer. Optional native grouping
+//!   combines multi-app folders by window ID. Neither mode intercepts keyboard input.
 //! - "alarm" / "sentinel" / "insights": app windows served by the bundled core.
 //! CLI: --open hub|alarm|sentinel|insights  --background  --show-dock  --quit  --uninstall-survey  --event <kind>
 
@@ -20,6 +18,7 @@ mod app_categories;
 mod dock_centered_layout;
 mod dock_settings;
 mod dock_surface;
+#[cfg(test)]
 mod switcher_barrier;
 mod icon_geometry;
 mod taskbar_geometry;
@@ -27,6 +26,8 @@ mod launch;
 mod edition;
 mod dock_lease;
 mod native_groups;
+mod standalone;
+use standalone::{App, TrayItem, CURRENT as APP};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -44,7 +45,7 @@ const COLLECTOR: &str = env!("ULTRASUITE_COLLECTOR_URL");
 
 static SURFACES: Mutex<Vec<dock_surface::Surface>> = Mutex::new(Vec::new());
 static PAIRED_PLANS: Mutex<Option<HashMap<isize,dock_layout::PairedPlan>>> = Mutex::new(None);
-static LAYOUT_RESTORE_REQUESTED: AtomicBool = AtomicBool::new(false);
+static NATIVE_READY: AtomicBool = AtomicBool::new(false);
 static ORGANIZER_READINESS: AtomicU32 = AtomicU32::new(0);
 static ORGANIZER_FAST_STATUS: AtomicU32 = AtomicU32::new(0);
 static WATCHDOG_STATUS: AtomicU32 = AtomicU32::new(0);
@@ -53,9 +54,6 @@ static DIAGNOSTIC_EPOCH: std::sync::atomic::AtomicU64 = std::sync::atomic::Atomi
 static ICON_METRICS: Mutex<Option<HashMap<String,Value>>> = Mutex::new(None);
 static FRONTEND_ERRORS: Mutex<Option<HashMap<String,String>>> = Mutex::new(None);
 static HEALTH_CAPTURE: std::sync::OnceLock<dock_diagnostics::Capture> = std::sync::OnceLock::new();
-// Context-only writer observations. Never consulted by taskbar decisions.
-static RESTORE_WRITER_AT: [std::sync::atomic::AtomicU64;3] = [
-    std::sync::atomic::AtomicU64::new(0),std::sync::atomic::AtomicU64::new(0),std::sync::atomic::AtomicU64::new(0)];
 fn paired_for(taskbar: isize) -> Option<dock_layout::PairedPlan> {
     PAIRED_PLANS.lock().ok()?.as_ref()?.get(&taskbar).cloned()
 }
@@ -102,6 +100,7 @@ fn write_dock_diagnostics(app: &AppHandle) -> Result<(),String> {
         let native=Value::Null;
         json!({
         "label":s.label,"hwnd":s.hwnd,"taskbar":s.taskbar,"shown":s.shown,"room_css":s.room,
+        "parked":s.parked(uptime_millis()),
         "requested_width_css":s.width,"rendered":s.rendered,"rendered_at":s.rendered_at,
         "expected_generation":s.expected_generation,"rendered_generation":s.rendered_generation,"required":s.required,
         "native":native,"geometry":s.geometry,"layout":paired_for(s.taskbar).map(|p|plan_json(if s.label.ends_with("-left") {&p.left} else {&p.right})).unwrap_or_else(||strip_plan(&snapshot,s.room,s.geometry.as_ref().and_then(|g|g.button_width_css)))
@@ -121,7 +120,6 @@ fn write_dock_diagnostics(app: &AppHandle) -> Result<(),String> {
             }
         }
     }
-    let barrier = switcher_barrier::metrics();
     #[cfg(windows)]
     let foreground = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow().0 as isize };
     #[cfg(not(windows))]
@@ -130,25 +128,31 @@ fn write_dock_diagnostics(app: &AppHandle) -> Result<(),String> {
     let readiness=json!({"covered":all_taskbars_covered(),"native_taskbars":native_taskbars(),"guard":guard_running(),"uptime_ms":uptime_millis(),"organizer_mask":ORGANIZER_READINESS.load(Ordering::Acquire),"fast_status":ORGANIZER_FAST_STATUS.load(Ordering::Acquire),"watchdog_mask":WATCHDOG_STATUS.load(Ordering::Acquire)});
     #[cfg(not(windows))]
     let readiness=Value::Null;
+    #[cfg(windows)]
+    let journaled = native_groups::grouped_count();
+    #[cfg(not(windows))]
+    let journaled = 0usize;
     let value = json!({"version":env!("CARGO_PKG_VERSION"),"edition":profile().edition(),"at":now_secs(),"readiness":readiness,
+        "native_folder_buttons":org_config().native_folder_buttons,"journaled_windows":journaled,
         "organize":ORGANIZE.load(Ordering::Acquire),"healthy":HEALTHY.load(Ordering::Acquire),
-        "restoring":RESTORATION_PENDING.load(Ordering::Acquire),"switcher_active":SWITCHER_ACTIVE.load(Ordering::Acquire),
-        "switcher_visible":SWITCHER_VISIBLE.load(Ordering::Acquire),"foreground_hwnd":foreground,"surfaces":surfaces,"windows":windows,
+        "restoring":RESTORATION_PENDING.load(Ordering::Acquire),"switching":"windows-native",
+        "foreground_hwnd":foreground,"surfaces":surfaces,"windows":windows,
         "diagnostic_epoch":DIAGNOSTIC_EPOCH.load(Ordering::Acquire),"icon_metrics":icon_metrics,"icon_files":icon_files,
         "frontend_errors":FRONTEND_ERRORS.lock().ok().and_then(|e|e.clone()).unwrap_or_default(),
         "coverage_failure":COVERAGE_FAILURE.lock().ok().and_then(|e|e.clone()),
         "health_capture":HEALTH_CAPTURE.get().map(dock_diagnostics::Capture::snapshot),
         "strip_raises":STRIP_RAISES.load(Ordering::Relaxed),
-        "switcher_barrier":{"requested":barrier.requested,"acknowledged":barrier.acknowledged,"barriers":barrier.barriers,"timeouts":barrier.timeouts,"hidden":barrier.hidden,"installed":barrier.installed,"faulted":barrier.faulted},
         "webviews":app.webview_windows().values().map(|w|json!({"label":w.label(),"visible":w.is_visible().ok(),"focused":w.is_focused().ok(),
             "position":w.outer_position().ok().map(|p|vec![p.x,p.y]),"size":w.inner_size().ok().map(|s|vec![s.width,s.height])})).collect::<Vec<_>>(),"events":events});
     std::fs::write(appdata("dock_diagnostics.json"),serde_json::to_vec_pretty(&value).map_err(|e|e.to_string())?).map_err(|e|e.to_string())
 }
-static SWITCHER_ACTIVE: AtomicBool = AtomicBool::new(false);
-static SWITCHER_VISIBLE: AtomicBool = AtomicBool::new(false);
-// Latched independently of visibility so a complete short switcher session is never lost between samples.
-static SWITCHER_RESTORE_REQUESTED: AtomicBool = AtomicBool::new(false);
-static SWITCHER_EVENTS_READY: AtomicBool = AtomicBool::new(false);
+/// Settings changes wake the organizer without a per-frame polling loop.
+static ORGANIZER_THREAD: std::sync::OnceLock<std::thread::Thread> = std::sync::OnceLock::new();
+fn wake_organizer() { if let Some(t) = ORGANIZER_THREAD.get() { t.unpark(); } }
+/// Strip trackers park between idle passes; a width request wakes them so a folder's
+/// window grows in the same frame its slide starts, instead of up to 80 ms later.
+static TRACKER_THREADS: Mutex<Vec<std::thread::Thread>> = Mutex::new(Vec::new());
+fn wake_trackers() { if let Ok(list) = TRACKER_THREADS.lock() { list.iter().for_each(|t| t.unpark()); } }
 static STRIP_W: AtomicU32 = AtomicU32::new(60);
 static STRIP_FITS: AtomicBool = AtomicBool::new(false);
 static RENDER_OVERFLOW: AtomicBool = AtomicBool::new(false);
@@ -225,9 +229,15 @@ fn profile_appdata(profile: &edition::EditionProfile, root: &std::path::Path, su
 fn profile() -> &'static edition::EditionProfile { edition::current().expect("validated edition") }
 /// "PC Sentinel" or "PC Sentinel (Dev)" and so on.
 fn app_label(app: &str) -> &'static str { profile().app_name(app).unwrap_or("Ultra Suite") }
+/// "Ultra Suite", or the standalone app's own product name (Ultra Dock, Code Red Alarm, PC Sentinel).
+fn product_name() -> &'static str { if APP.is_standalone() { app_label(APP.key()) } else { profile().product_name() } }
 /// The taskbar identity of one app window: UltraSuite.sentinel, or UltraSuite.Dev.sentinel in the Dev edition, so the
-/// two editions show as separate taskbar buttons and pin separately.
-fn aumid_for(name: &str) -> String { format!("{}.{}", profile().aumid_prefix(), name) }
+/// two editions show as separate taskbar buttons and pin separately. A standalone app's own window uses its bundle
+/// identifier (com.ultrasuite.alarm and so on), so it never shares a taskbar button with the Suite.
+fn aumid_for(name: &str) -> String {
+    if let (Some(own), Some(id)) = (APP.identity_window(), APP.bundle_identifier()) { if own == name { return id.to_string(); } }
+    format!("{}.{}", profile().aumid_prefix(), name)
+}
 
 /// Window and tray artwork. The Dev edition uses the monochrome set from make_icons.py --edition Dev; the tray uses
 /// its dedicated small frame so the light rim stays visible at 16 to 32 pixels.
@@ -250,7 +260,7 @@ mod art {
 
 // ----------------------------------------------------------------------------- organizer config
 struct OrgCfg { keep: Vec<String>, order: Vec<String>, cats: Vec<(String, Vec<String>)>, overrides: HashMap<String, String>, inline_window_list: bool,
-    /// Off by default. On: each folder becomes one native taskbar button (native_groups.rs) instead of DeleteTab.
+    /// Off by default. On: combine multi-app folders in Explorer instead of the strip.
     native_folder_buttons: bool }
 static ORG_CACHE: Mutex<Option<(SystemTime, std::sync::Arc<OrgCfg>)>> = Mutex::new(None);
 
@@ -485,16 +495,18 @@ fn pretty_name(exe: &str) -> String {
 // ----------------------------------------------------------------------------- windows of other apps
 fn taskbar_groupable_process(exe: &str) -> bool {
     let lower = exe.replace('/',"\\").to_ascii_lowercase();
-    const SKIP: [&str;14] = ["\\textinputhost.exe", "\\shellexperiencehost.exe", "\\searchhost.exe", "\\startmenuexperiencehost.exe",
+    const SKIP: [&str;17] = ["\\textinputhost.exe", "\\shellexperiencehost.exe", "\\searchhost.exe", "\\startmenuexperiencehost.exe",
         "\\lockapp.exe", "\\applicationframehost.exe", "\\systemsettings.exe", "\\ultrasuite-core.exe", "\\shellhost.exe",
-        "\\widgets.exe", "\\crossdeviceresume.exe", "\\ultrasuite-dev-core.exe", "\\ultra suite.exe", "\\ultra suite dev.exe"];
+        "\\widgets.exe", "\\crossdeviceresume.exe", "\\ultrasuite-dev-core.exe", "\\ultra suite.exe", "\\ultra suite dev.exe",
+        "\\ultra dock.exe", "\\code red alarm.exe", "\\pc sentinel.exe"];
     !lower.is_empty() && !SKIP.iter().any(|name| lower.ends_with(name))
 }
 #[cfg(test)]
 mod taskbar_family_tests {
     #[test]
     fn both_suite_editions_and_alarm_windows_keep_native_buttons() {
-        for exe in ["Ultra Suite.exe","Ultra Suite Dev.exe","ultrasuite-core.exe","ultrasuite-dev-core.exe"] {
+        for exe in ["Ultra Suite.exe","Ultra Suite Dev.exe","ultrasuite-core.exe","ultrasuite-dev-core.exe",
+                    "Ultra Dock.exe","Code Red Alarm.exe","PC Sentinel.exe"] {
             assert!(!super::taskbar_groupable_process(&format!("C:\\Apps\\{exe}")));
         }
         assert!(super::taskbar_groupable_process("C:\\Apps\\Gemini.exe"));
@@ -573,21 +585,11 @@ fn restore_all() {
 fn organizer_loop() {
     use windows::Win32::System::Com::*;
     use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+    let _ = ORGANIZER_THREAD.set(std::thread::current());
     unsafe { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); }
     restore_from_last_run();
     let Some(tbl) = taskbar_list() else { return };
-    let mut last_reapply = Instant::now();
     let mut last_guard_retry = Instant::now();
-    let started = Instant::now();
-    let mut burst = dock_layout::RehideBurst::default();
-    let mut switcher = dock_surface::SwitcherPause::default();
-    let mut hiding_stability = dock_surface::HidingStability::default();
-    let mut hidden_now: std::collections::HashSet<isize> = Default::default();
-    let mut listing = dock_safety::StripListing::default();
-    // Optional native folder buttons (native_groups.rs): no DeleteTab, so nothing to restore for a switcher.
-    let mut native_mode = false;
-    let dock_exe = std::env::current_exe().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
-    let system_root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
     // Only one Dock (Public or Dev) may manage the taskbar: see dock_lease.rs. Without the lease nothing is hidden.
     let mut lease = dock_lease::Lease::open(dock_lease::LEASE_NAME);
     let mine = profile().edition();
@@ -620,7 +622,7 @@ fn organizer_loop() {
                         // Combined folder buttons never hide a window, so their release cannot gate the lease.
                         if let Err(e) = native_groups::release_all() { eprintln!("[dock] folder buttons: {e}"); }
                         let result = recovery::restore_all(&tbl);
-                        if result.is_ok() { switcher_barrier::acknowledge_restored(); RESTORATION_PENDING.store(false, Ordering::Release); }
+                        if result.is_ok() { RESTORATION_PENDING.store(false, Ordering::Release); }
                         result
                     });
                 }
@@ -630,7 +632,7 @@ fn organizer_loop() {
                         // Combined folder buttons never hide a window, so their release cannot gate the lease.
                         if let Err(e) = native_groups::release_all() { eprintln!("[dock] folder buttons: {e}"); }
                         let result = recovery::restore_all(&tbl);
-                        if result.is_ok() { switcher_barrier::acknowledge_restored(); RESTORATION_PENDING.store(false, Ordering::Release); }
+                        if result.is_ok() { RESTORATION_PENDING.store(false, Ordering::Release); }
                         result
                     });
                 }
@@ -638,159 +640,54 @@ fn organizer_loop() {
             }
             dock_lease::publish(l.held(), ORGANIZE.load(Ordering::Relaxed));
         }
-        // Between full passes, watch the foreground window: activating a window makes Windows put its hidden
-        // taskbar button back, so hide it again right away (and for a short burst after) instead of 4 s later.
-        for tick in 0..35 {
-            std::thread::sleep(Duration::from_millis(20));
-            // Reflow never discards the last representation of a hidden app.
-            // The organizer is the sole owner of checked restore acknowledgements.
-            if tick % 5 == 0 && switcher_barrier::metrics().hidden && !all_taskbars_covered() {
-                LAYOUT_RESTORE_REQUESTED.store(true, Ordering::Release);
-                RESTORE_WRITER_AT[0].store(uptime_millis()+1,Ordering::Relaxed);
-            }
-            if LAYOUT_RESTORE_REQUESTED.load(Ordering::Acquire) {
-                ORGANIZER_FAST_STATUS.store(1,Ordering::Relaxed);
-                hiding_stability.allow(false, started.elapsed().as_millis() as u64);
-                RESTORATION_PENDING.store(true, Ordering::Release);
-                if recovery::restore_all(&tbl).is_ok() {
-                    switcher_barrier::acknowledge_restored();
-                    hidden_now.clear();
-                    let prior_unknown = lease.as_ref().is_some_and(|l| l.held() && l.gate.recovery_pending());
-                    RESTORATION_PENDING.store(prior_unknown, Ordering::Release);
-                    LAYOUT_RESTORE_REQUESTED.store(false, Ordering::Release);
-                }
-                continue;
-            }
-            let session = switcher_barrier::session_token();
-            let event_pending = SWITCHER_RESTORE_REQUESTED.swap(false, Ordering::AcqRel);
-            let switching = dock_surface::switcher_requested(event_pending || session.pending(), SWITCHER_VISIBLE.load(Ordering::Acquire),
-                switcher_barrier::task_view_session() && unsafe { foreground_is_shell_surface(GetForegroundWindow()) }, false);
-            let (restore_for_switcher, paused) = switcher.update(switching, started.elapsed().as_millis() as u64);
-            SWITCHER_ACTIVE.store(paused, Ordering::Release);
-            if paused {
-                ORGANIZER_FAST_STATUS.store(2,Ordering::Relaxed);
-                // The switcher pauses hiding without restarting the stability wait (owner bug 9).
-                if restore_for_switcher {
-                    record_dock_event("switcher-restore-requested");
-                    RESTORATION_PENDING.store(true, Ordering::Release);
-                    if recovery::restore_all(&tbl).is_ok() {
-                        switcher_barrier::acknowledge_restored();
-                        let prior_unknown = lease.as_ref().is_some_and(|l| l.held() && l.gate.recovery_pending());
-                        record_dock_event("restore-complete"); RESTORATION_PENDING.store(prior_unknown, Ordering::Release);
-                    }
-                    else { record_dock_event("restore-failed"); }
-                    hidden_now.clear();
-                }
-                continue;
-            }
-            if !switcher_barrier::finish_session_if(session) {
-                ORGANIZER_FAST_STATUS.store(3,Ordering::Relaxed);
-                continue;
-            }
-            let fast_ready = !SWITCHER_ACTIVE.load(Ordering::Acquire)
-                && !SWITCHER_RESTORE_REQUESTED.load(Ordering::Acquire) && !SWITCHER_VISIBLE.load(Ordering::Acquire)
-                && !LAYOUT_RESTORE_REQUESTED.load(Ordering::Acquire) && !switcher_barrier::faulted()
-                && grouping_allowed(may_organize, ORGANIZE.load(Ordering::Relaxed), HEALTHY.load(Ordering::Relaxed), RESTORATION_PENDING.load(Ordering::Acquire));
-            if !fast_ready {
-                let flags=[SWITCHER_ACTIVE.load(Ordering::Acquire),SWITCHER_RESTORE_REQUESTED.load(Ordering::Acquire),SWITCHER_VISIBLE.load(Ordering::Acquire),
-                    LAYOUT_RESTORE_REQUESTED.load(Ordering::Acquire),switcher_barrier::faulted(),!may_organize,!ORGANIZE.load(Ordering::Acquire),!HEALTHY.load(Ordering::Acquire),RESTORATION_PENDING.load(Ordering::Acquire)];
-                ORGANIZER_FAST_STATUS.store(4|(flags.iter().enumerate().fold(0,|mask,(i,b)|mask|if *b {1<<i}else{0})<<8),Ordering::Relaxed);
-                hiding_stability.allow_unless_switching(false, switcher_session_open(), started.elapsed().as_millis() as u64);
-                continue;
-            }
-            if !hiding_stability.active(started.elapsed().as_millis() as u64) { ORGANIZER_FAST_STATUS.store(5,Ordering::Relaxed); continue; }
-            ORGANIZER_FAST_STATUS.store(6,Ordering::Relaxed);
-            let fg = unsafe { GetForegroundWindow().0 as isize };
-            if native_mode { continue; } // nothing is DeleteTab-hidden, so there is nothing to re-hide
-            if let Some(h) = burst.tick(fg, started.elapsed().as_millis() as u64, |h| hidden_now.contains(&h)) {
-                if switcher_barrier::begin_hide() && !SWITCHER_RESTORE_REQUESTED.load(Ordering::Acquire)
-                    && !SWITCHER_ACTIVE.load(Ordering::Acquire) && !LAYOUT_RESTORE_REQUESTED.load(Ordering::Acquire) {
-                    let _ = recovery::hide_window(h, true, &tbl);
-                }
-            }
+        // Never take a window out of Explorer's task list. The shell is free to
+        // enumerate it at any instant, including quick switches and Task View.
+        // Legacy recovery above still returns buttons left by older versions.
+        let enabled = may_organize && ORGANIZE.load(Ordering::Acquire);
+        let guarded = guard_running();
+        if !enabled && !lease.as_ref().is_some_and(|l| l.held()) {
+            RESTORATION_PENDING.store(false, Ordering::Release);
         }
         let cfg = org_config();
-        native_mode = native_groups::engaged(cfg.native_folder_buttons, may_organize, ORGANIZE.load(Ordering::Acquire));
-        let mut native_wanted: HashMap<isize, String> = HashMap::new();
-        let pins = pinned_apps();
-        let wins = enum_app_windows();
-        listing.retain(&wins.iter().map(|(h,_,_)| *h).collect());
+        let native_mode = native_groups::engaged(cfg.native_folder_buttons, enabled, guarded)
+            && !RESTORATION_PENDING.load(Ordering::Acquire);
+        let pins = enabled.then(pinned_apps);
+        let wins = if enabled || RESTORATION_PENDING.load(Ordering::Acquire) { enum_app_windows() } else { vec![] };
         let fg = unsafe { GetForegroundWindow().0 as isize };
-        // the watchdog says the dock is frozen or its strip isn't showing the folders: give every button back
-        let guarded = guard_running();
-        let ready = guarded && SWITCHER_EVENTS_READY.load(Ordering::Acquire) && !switcher_barrier::faulted()
-            && !LAYOUT_RESTORE_REQUESTED.load(Ordering::Acquire) && all_taskbars_covered() && !SWITCHER_ACTIVE.load(Ordering::Acquire)
-            && grouping_allowed(may_organize, ORGANIZE.load(Ordering::Relaxed), HEALTHY.load(Ordering::Relaxed), RESTORATION_PENDING.load(Ordering::Acquire));
-        let on = hiding_stability.allow_unless_switching(ready, switcher_session_open(), started.elapsed().as_millis() as u64);
-        let checks=[may_organize,guarded,SWITCHER_EVENTS_READY.load(Ordering::Acquire),all_taskbars_covered(),
-            !SWITCHER_ACTIVE.load(Ordering::Acquire),HEALTHY.load(Ordering::Acquire),!RESTORATION_PENDING.load(Ordering::Acquire),
-            !LAYOUT_RESTORE_REQUESTED.load(Ordering::Acquire),!switcher_barrier::faulted(),ready,on];
-        ORGANIZER_READINESS.store(checks.iter().enumerate().fold(0,|bits,(i,ok)|bits|if *ok {1<<i}else{0}),Ordering::Release);
-        if !on {
-            RESTORATION_PENDING.store(true, Ordering::Release);
-            match recovery::restore_all(&tbl) {
-                Ok(()) => {
-                    switcher_barrier::acknowledge_restored();
-                    let prior_unknown = lease.as_ref().is_some_and(|l| l.held() && l.gate.recovery_pending());
-                    RESTORATION_PENDING.store(prior_unknown, Ordering::Release);
-                }
-                Err(_) => {
-                    if let Some(l) = lease.as_mut().filter(|l| l.held()) { l.gate.require_recovery(); }
-                }
-            }
-        }
-        let rendered = SURFACES.lock().map(|s| dock_surface::acknowledged(&s, uptime_secs())).unwrap_or_default();
         let mut snap = vec![];
-        let reapply = last_reapply.elapsed() > Duration::from_secs(4);
-        let mut pending: std::collections::HashSet<String> = Default::default();
-        let mut hidden_exes: std::collections::HashSet<String> = Default::default();
-        let mut cands: Vec<(usize, String, String, String)> = vec![];
-        let paused = SWITCHER_ACTIVE.load(Ordering::Acquire) || switcher_barrier::session_token().pending();
-        let previously_offered: std::collections::HashSet<_> = SNAPSHOT.lock()
-            .map(|s|s.iter().map(|w|w.hwnd).collect()).unwrap_or_default();
-        hidden_now.clear();
+        let mut native_wanted = HashMap::new();
+        let mut cands = vec![];
+        let mut grouped = std::collections::HashSet::new();
+        let mut members: HashMap<String, std::collections::HashSet<String>> = HashMap::new();
         for (h, title, exe) in &wins {
-            let kept = is_kept(exe, &cfg) || is_pinned(exe, &pins);
-            // Only a window the strip has rendered may be hidden, so a render error cannot lose apps.
-            if native_mode && !kept {
-                let folder = categorize(exe, &cfg);
-                let wanted = native_groups::folder_identity(profile().aumid_prefix(), &folder, &dock_exe, &system_root);
-                if native_groups::apply(*h, &folder, &wanted) { native_wanted.insert(*h, folder); }
-            }
-            let hidden = !native_mode && on && !SWITCHER_RESTORE_REQUESTED.load(Ordering::Acquire)
-                && !LAYOUT_RESTORE_REQUESTED.load(Ordering::Acquire) && !switcher_barrier::faulted()
-                && !SWITCHER_VISIBLE.load(Ordering::Acquire) && !SWITCHER_ACTIVE.load(Ordering::Acquire)
-                && ORGANIZE.load(Ordering::Relaxed) && !RESTORATION_PENDING.load(Ordering::Acquire)
-                && !kept && rendered.contains(h) && switcher_barrier::begin_hide()
-                && !SWITCHER_RESTORE_REQUESTED.load(Ordering::Acquire) && !SWITCHER_ACTIVE.load(Ordering::Acquire)
-                && !LAYOUT_RESTORE_REQUESTED.load(Ordering::Acquire) && recovery::hide_window(*h, reapply, &tbl);
-            if hidden { hidden_now.insert(*h); }
-            else if on || native_mode { recovery::restore_window(*h, &tbl); }
-            let presentation = presentation_allowed(may_organize,guarded,ORGANIZE.load(Ordering::Acquire),
-                HEALTHY.load(Ordering::Acquire),RESTORATION_PENDING.load(Ordering::Acquire),
-                SWITCHER_ACTIVE.load(Ordering::Acquire),switcher_barrier::faulted());
-            // Native folder buttons are the folder: the strip never offers the same app a second time.
-            let offered = !kept && !native_mode && if paused && !hidden {
-                // Native switching restores buttons, not the user's grouping.
-                // Keep the existing live partition until a normal pass resumes.
-                previously_offered.contains(h)
-            } else { listing.offer(*h, started.elapsed().as_millis() as u64,
-                presentation, on && rendered.contains(h), hidden) };
-            if !kept && !native_mode {
-                let cat = categorize(exe, &cfg);
-                if offered { cands.push((cfg.order.iter().position(|o| *o == cat).unwrap_or(98), pretty_name(exe), cat, exe.clone())); }
-                if hidden { hidden_exes.insert(exe.clone()); } else { pending.insert(exe.clone()); }
-            }
-            // Brief preflight lets the UI acknowledge replacements before hiding. Failed hides
-            // return to native-only with backoff, rather than retaining permanent duplicate icons.
-            // Pending recovery below always retains access until checked restoration succeeds.
-            if offered {
-                snap.push(WinInfo { hwnd: *h, title: title.clone(), exe: exe.clone(), name: pretty_name(exe),
-                                    category: categorize(exe, &cfg), active: *h == fg });
+            if !enabled || is_kept(exe, &cfg) || pins.as_ref().is_some_and(|p| is_pinned(exe, p)) { continue; }
+            let category = categorize(exe, &cfg);
+            members.entry(category.clone()).or_default().insert(exe.to_lowercase());
+            snap.push(WinInfo { hwnd: *h, title: title.clone(), exe: exe.clone(), name: pretty_name(exe),
+                category, active: *h == fg });
+        }
+        for w in &snap {
+            if native_mode {
+                // A single application already has a native button. Leave its
+                // identity alone, including when it owns multiple windows.
+                if members[&w.category].len() > 1 && ORGANIZE.load(Ordering::Acquire)
+                    && !RESTORATION_PENDING.load(Ordering::Acquire)
+                    && native_groups::apply_group(w.hwnd, &w.category, profile().aumid_prefix()) {
+                    native_wanted.insert(w.hwnd, w.category.clone());
+                    grouped.insert(w.exe.clone());
+                }
+            } else if !cfg.native_folder_buttons {
+                cands.push((cfg.order.iter().position(|o| *o == w.category).unwrap_or(98),
+                    w.name.clone(), w.category.clone(), w.exe.clone()));
+                grouped.insert(w.exe.clone());
             }
         }
-        if native_mode { native_groups::release_unwanted(&native_wanted); }
-        else if native_groups::grouped_count() > 0 && native_groups::release_all().is_err() { eprintln!("[dock] folder buttons are not fully restored yet"); }
+        // During guard recovery, native users should see ordinary Windows buttons,
+        // not a second set of app shortcuts from the optional strip.
+        if cfg.native_folder_buttons { snap.clear(); }
+        native_groups::release_unwanted(&native_wanted);
+        NATIVE_READY.store(native_mode, Ordering::Release);
+        ORGANIZER_READINESS.store(u32::from(enabled), Ordering::Release);
         let recovery_view = !ORGANIZE.load(Ordering::Acquire) || RESTORATION_PENDING.load(Ordering::Acquire);
         if recovery_view {
             let previous = SNAPSHOT.lock().map(|s| s.clone()).unwrap_or_default();
@@ -817,17 +714,17 @@ fn organizer_loop() {
                 }
             }
         }
-        let pending: std::collections::HashSet<String> = if recovery_view { Default::default() }
-            else { pending.difference(&hidden_exes).cloned().collect() };
-        if let Ok(mut c) = CANDIDATES.lock() { *c = Some(Candidates { groups, pending, hidden_apps: hidden_exes.len() }); }
+        if let Ok(mut c) = CANDIDATES.lock() {
+            *c = Some(Candidates { groups, pending: Default::default(), hidden_apps: grouped.len() });
+        }
         if !guarded && last_guard_retry.elapsed() > Duration::from_secs(10) {
             spawn_guard();
             last_guard_retry = Instant::now();
         }
-        if reapply { recovery::prune_closed(); last_reapply = Instant::now(); }
         let order = &cfg.order;
         snap.sort_by(|a, b| (order.iter().position(|o| *o == a.category).unwrap_or(98), &a.name).cmp(&(order.iter().position(|o| *o == b.category).unwrap_or(98), &b.name)));
         if let Ok(mut s) = SNAPSHOT.lock() { *s = snap; }
+        std::thread::park_timeout(Duration::from_millis(if enabled { 450 } else { 750 }));
     }
 }
 
@@ -890,12 +787,6 @@ fn native_taskbars() -> Vec<isize> {
     bars
 }
 
-/// The native switcher (Alt+Tab, Task View) is open or its restore is still pending.
-fn switcher_session_open() -> bool {
-    SWITCHER_ACTIVE.load(Ordering::Acquire) || SWITCHER_RESTORE_REQUESTED.load(Ordering::Acquire)
-        || SWITCHER_VISIBLE.load(Ordering::Acquire) || switcher_barrier::session_token().pending()
-}
-
 #[cfg(windows)]
 fn all_taskbars_covered() -> bool {
     all_taskbars_covered_with(None)
@@ -921,15 +812,20 @@ fn all_taskbars_covered_with(mut capture: Option<&mut Value>) -> bool {
         if let Ok(mut failure)=COVERAGE_FAILURE.lock() {*failure=Some(json!({"at":uptime_millis(),"reason":"topology"}));} return false;
     }
     if let Some(facts)=capture.as_deref_mut(){facts["topology_ok"]=json!(true);}
+    let now_ms=uptime_millis();
     surfaces.iter().filter(|s|s.required).all(|s| {
         let geometry_age;
-        let checks=[s.shown,s.fresh(uptime_secs()),s.rendered_generation==s.expected_generation,
+        // A retracted auto-hide bar shows no native buttons, so its hidden strip covers it;
+        // while the bar slides (and briefly after) the strip rides it part-way off screen
+        // with the last measurement. Render acknowledgement and generation stay strict.
+        let parked=s.in_grace(now_ms);
+        let checks=[s.shown||parked,s.fresh(uptime_secs()),s.rendered_generation==s.expected_generation,
             {geometry_age=s.geometry.as_ref().and_then(|g|g.measured_at).map(|at|uptime_millis().saturating_sub(at));
-                geometry_age.is_some_and(|age|age<=dock_layout::PAIRED_GEOMETRY_MAX_AGE_MS)},
-            strip_is_present(HWND(s.hwnd as _)),surface_inside_taskbar(s),
-            unsafe {MonitorFromWindow(HWND(s.hwnd as _),MONITOR_DEFAULTTONEAREST)==MonitorFromWindow(HWND(s.taskbar as _),MONITOR_DEFAULTTONEAREST)}];
+                parked || geometry_age.is_some_and(|age|age<=dock_layout::PAIRED_GEOMETRY_MAX_AGE_MS)},
+            parked || strip_is_present(HWND(s.hwnd as _)),parked || surface_inside_taskbar(s),
+            parked || unsafe {MonitorFromWindow(HWND(s.hwnd as _),MONITOR_DEFAULTTONEAREST)==MonitorFromWindow(HWND(s.taskbar as _),MONITOR_DEFAULTTONEAREST)}];
         if let Some(facts)=capture.as_deref_mut() {
-            let detail=json!({"label":s.label,"taskbar":s.taskbar,"hwnd":s.hwnd,
+            let detail=json!({"label":s.label,"taskbar":s.taskbar,"hwnd":s.hwnd,"parked":parked,
                 "checks":{"shown":checks[0],"fresh":checks[1],"generation_matches":checks[2],
                     "geometry_fresh":checks[3],"present":checks[4],"inside_taskbar":checks[5],"same_monitor":checks[6]},
                 "geometry_age_ms":geometry_age,"rendered_at_s":s.rendered_at,
@@ -942,9 +838,16 @@ fn all_taskbars_covered_with(mut capture: Option<&mut Value>) -> bool {
         }
         if checks.iter().all(|ok|*ok) {true} else {
             if let Ok(mut failure)=COVERAGE_FAILURE.lock() {*failure=Some(json!({"at":uptime_millis(),"label":s.label,"checks":checks,
-                "geometry":s.geometry,"rendered_at":s.rendered_at,"expected":s.expected_generation,"rendered":s.rendered_generation}));} false
+                "parked":parked,"geometry":s.geometry,"rendered_at":s.rendered_at,"expected":s.expected_generation,"rendered":s.rendered_generation}));} false
         }
     })
+}
+/// The watchdog's own strip window is hidden or part-way off screen only because its
+/// auto-hide bar is retracted or sliding.
+#[cfg(windows)]
+fn surface_parked(hwnd: isize) -> bool {
+    let now_ms=uptime_millis();
+    SURFACES.lock().ok().is_some_and(|v|v.iter().any(|s|s.hwnd==hwnd && s.in_grace(now_ms)))
 }
 #[cfg(windows)]
 fn surface_inside_taskbar(surface: &dock_surface::Surface) -> bool {
@@ -1001,8 +904,8 @@ fn watchdog(app: tauri::AppHandle) {
         let mut coverage=Value::Null;
         let visibility = dock_safety::Visibility {
             enabled: ORGANIZE.load(Ordering::Relaxed), guard_ready: guard_running(),
-            main_responsive: watchdog_main_responsive(missed, (last_beat != 0).then_some(heartbeat_age)) && SWITCHER_EVENTS_READY.load(Ordering::Acquire),
-            strip_visible: STRIP_SHOWN.load(Ordering::Relaxed) && strip_is_present(HWND(h as _)),
+            main_responsive: watchdog_main_responsive(missed, (last_beat != 0).then_some(heartbeat_age)),
+            strip_visible: STRIP_SHOWN.load(Ordering::Relaxed) && (strip_is_present(HWND(h as _)) || surface_parked(h)),
             strip_fits: STRIP_FITS.load(Ordering::Relaxed) && !RENDER_OVERFLOW.load(Ordering::Relaxed),
             all_taskbars_covered: all_taskbars_covered_with(HEALTH_CAPTURE.get().is_some().then_some(&mut coverage)), rendered_age: since,
         };
@@ -1015,12 +918,6 @@ fn watchdog(app: tauri::AppHandle) {
         if let Some(kind)=dock_diagnostics::transition(diagnostic_previous,ok) {
             if let Some(capture)=HEALTH_CAPTURE.get() {
                 let at=uptime_millis();
-                let writers:Vec<_>=["organizer_coverage","pair_reconcile","tracker_visibility"].iter().enumerate().map(|(i,name)|{
-                    let value=RESTORE_WRITER_AT[i].load(Ordering::Relaxed);
-                    json!({"origin":name,"observed_at_ms":if value==0{None}else{Some(value-1)},
-                        "age_ms":if value==0{None}else{Some(at.saturating_sub(value-1))}})
-                }).collect();
-                let barrier=switcher_barrier::metrics();
                 let wall=SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis() as u64;
                 let events=DOCK_EVENTS.try_lock().ok().map(|events|events.iter().rev().filter(|e|
                     e["at_ms"].as_u64().is_some_and(|time|time<=wall&&wall-time<=2000)).take(4).cloned().collect::<Vec<_>>());
@@ -1030,8 +927,7 @@ fn watchdog(app: tauri::AppHandle) {
                     "context_observed_at_ms":uptime_millis(),"organizer_mask":ORGANIZER_READINESS.load(Ordering::Relaxed),
                     "organizer_fast":ORGANIZER_FAST_STATUS.load(Ordering::Relaxed),
                     "restore_pending":RESTORATION_PENDING.load(Ordering::Relaxed),
-                    "restore_writer_observations_context_only":writers,"switcher_active":SWITCHER_ACTIVE.load(Ordering::Relaxed),
-                    "switcher_visible":SWITCHER_VISIBLE.load(Ordering::Relaxed),"barrier_hidden":barrier.hidden,"barrier_timeouts":barrier.timeouts,
+                    "switching":"windows-native",
                     "wall_unix_ms":wall,"recent_dock_events_context_only":events,"input_coverage":"Dock events only; absence is not proof of no user input"}));
             }
         }
@@ -1453,8 +1349,12 @@ fn strip_plan(wins: &[WinInfo], available: u32, button_width_css: Option<f64>) -
         let pos = match groups.iter().position(|g| g.0 == w.category) { Some(p) => p, None => { groups.push((w.category.clone(), vec![])); groups.len() - 1 } };
         if !groups[pos].1.contains(&w.exe) { groups[pos].1.push(w.exe.clone()); }
     }
+    // A one-executable category already has its normal Explorer taskbar button.
+    // Showing it again in the additive strip creates a duplicate; only categories
+    // with multiple distinct apps should become Dock folders.
+    groups.retain(|(_, exes)| exes.len() > 1);
     let room = if available == u32::MAX { f64::INFINITY } else { available as f64 };
-    let plan = dock_layout::plan_capped(&groups, dock_layout::nominal_room(room, button_width_css), dock_cap());
+    let plan = dock_layout::additive_plan(&groups, dock_layout::nominal_room(room, button_width_css), dock_cap());
     plan_json(&plan)
 }
 fn plan_json(plan: &dock_layout::Plan) -> Value {
@@ -1501,6 +1401,7 @@ async fn app_button_click(hwnd: isize) -> bool {
 fn set_organize(on: bool) {
     if !on { RESTORATION_PENDING.store(true, Ordering::Release); }
     ORGANIZE.store(on, Ordering::Release);
+    wake_organizer();
 }
 
 // ----------------------------------------------------------------------------- icons
@@ -1679,6 +1580,7 @@ fn set_strip_width(window: WebviewWindow, width: f64, rendered: Option<Vec<isize
     if let Some(b) = base.filter(|b| b.is_finite() && *b >= 0.0) { STRIP_BASE_W.store(b.ceil().min(1800.0) as u32, Ordering::Relaxed); }
     RENDER_OVERFLOW.store(false, Ordering::Relaxed); // intentional horizontal scrolling is not a failed render
     STRIP_W.store(width.ceil().max(20.0).min(1800.0) as u32, Ordering::Relaxed);
+    wake_trackers();
     if let Some(windows) = rendered {
         if windows.len() <= 4096 {
             if let Ok(mut ack) = RENDERED_WINDOWS.lock() { *ack = windows; UI_RENDERED.store(uptime_secs() + 1, Ordering::Relaxed); }
@@ -1694,10 +1596,16 @@ fn open_config() -> Result<(), String> {
 
 #[tauri::command]
 fn quit(app: AppHandle) {
-    #[cfg(windows)]
-    restore_all();
-    stop_core();
+    shutdown();
     app.exit(0);
+}
+
+/// Clean shutdown: the Dock puts every tucked-away button back; an app with a core stops the core it started.
+/// Code Red Alarm and PC Sentinel never touch the taskbar.
+fn shutdown() {
+    #[cfg(windows)]
+    if APP.runs_dock() { restore_all(); }
+    if APP.spawns_core() { stop_core(); }
 }
 
 #[tauri::command]
@@ -1717,10 +1625,12 @@ fn post_event(kind: &str, reason: Option<String>, message: Option<String>) -> bo
     let explicit = kind == "feedback" || (kind == "uninstall" && reason.is_some());
     if !consented && !explicit { return false; }
     let body = json!({"type": kind, "version": env!("CARGO_PKG_VERSION"), "reason": reason, "message": message,
-                      "os": std::env::consts::OS, "id": anon_id()}).to_string().replace('\'', "''");
-    let ps = format!("try {{ Invoke-RestMethod -Method Post -TimeoutSec 8 -Uri '{}' -ContentType 'application/json' -Body '{}' | Out-Null }} catch {{ exit 1 }}", COLLECTOR, body);
+                      "os": std::env::consts::OS, "id": anon_id()}).to_string();
+    // Treat both the collector URL and the feedback JSON as data, never script text.
+    let ps = "try { Invoke-RestMethod -Method Post -TimeoutSec 8 -Uri $env:ULTRA_EVENT_URL -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($env:ULTRA_EVENT_BODY)) | Out-Null } catch { exit 1 }";
     let mut cmd = Command::new("powershell.exe");
-    cmd.args(["-NoProfile", "-NonInteractive", "-Command", &ps]);
+    cmd.env("ULTRA_EVENT_BODY",body).env("ULTRA_EVENT_URL",COLLECTOR);
+    cmd.args(["-NoProfile", "-NonInteractive", "-Command", ps]);
     #[cfg(windows)]
     no_window(&mut cmd);
     cmd.status().map(|s| s.success()).unwrap_or(false)
@@ -1775,9 +1685,13 @@ fn fix_shortcut_ids() {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         let p = profile();
-        let links = [(format!("{}.lnk", p.product_name()), "hub"), (format!("{}.lnk", app_label("sentinel")), "sentinel"),
-                     (format!("{}.lnk", app_label("alarm")), "alarm"), (format!("{}.lnk", app_label("insights")), "insights"),
-                     (format!("{}.lnk", app_label("dock")), "dock")];
+        // A standalone app owns only its product shortcut, which carries its own window's identity.
+        let links: Vec<(String, &str)> = match APP.identity_window() {
+            Some(own) => vec![(format!("{}.lnk", product_name()), own)],
+            None => vec![(format!("{}.lnk", p.product_name()), "hub"), (format!("{}.lnk", app_label("sentinel")), "sentinel"),
+                         (format!("{}.lnk", app_label("alarm")), "alarm"), (format!("{}.lnk", app_label("insights")), "insights"),
+                         (format!("{}.lnk", app_label("dock")), "dock")],
+        };
         for (file, name) in links {
             let path = dir.join(file);
             if !path.exists() { continue; }
@@ -1815,6 +1729,8 @@ fn set_app_identity(app: &AppHandle, win: &WebviewWindow, name: &str, title: &st
 fn set_app_identity(_app: &AppHandle, _win: &WebviewWindow, _name: &str, _title: &str) {}
 
 fn open_view(app: &AppHandle, name: &str) {
+    // A standalone app opens only its own window; requests for any other app are ignored.
+    let Some(name) = APP.route_view(name) else { return };
     if name == "hub" { open_hub(app); return; }
     if name == "docksettings" || name == "dock" { open_dock_settings_window(app, false); return; }
     // Also supports a keyboard shortcut targeting --open dockmenu.
@@ -1922,7 +1838,6 @@ async fn show_dock_menu(app: AppHandle, window: WebviewWindow) -> Result<(), Str
         if let Ok(hwnd) = window.hwnd() {
             if unsafe { foreground_covers_taskbar_monitor(windows::Win32::Foundation::HWND(hwnd.0)) } { record_dock_event("suppressed-fullscreen"); return Ok(()); }
         }
-        if let Some(existing) = app.get_webview_window("dock-menu") { record_dock_event("reused"); existing.show()?; existing.set_focus()?; return Ok(()); }
         #[cfg(windows)]
         let bounds = {
             let hwnd = window.hwnd()?;
@@ -1937,14 +1852,26 @@ async fn show_dock_menu(app: AppHandle, window: WebviewWindow) -> Result<(), Str
                     let scale = f64::from(GetDpiForWindow(h).max(96)) / 96.0;
                     dock_surface::menu_rect((r.right,r.top),
                         (mi.rcWork.left,mi.rcWork.top,mi.rcWork.right,mi.rcWork.bottom),
-                        ((320.0*scale).round() as i32,(500.0*scale).round() as i32), (8.0*scale).round() as i32)
+                        ((380.0*scale).round() as i32,(620.0*scale).round() as i32), (3.0*scale).round() as i32)
                 } else {
                     return Err(std::io::Error::other("Dock menu anchor is unavailable").into());
                 }
             }
         };
+        // A second press can come from another monitor. Always use the current anchor.
+        if let Some(existing) = app.get_webview_window("dock-menu") {
+            record_dock_event("reused");
+            #[cfg(windows)] {
+                let (x,y,w,h) = bounds;
+                existing.set_size(tauri::PhysicalSize::new(w as u32,h as u32))?;
+                existing.set_position(tauri::PhysicalPosition::new(x,y))?;
+            }
+            existing.show()?;
+            existing.set_focus()?;
+            return Ok(());
+        }
         let popup = WebviewWindowBuilder::new(&app, "dock-menu", WebviewUrl::App("dock_menu.html".into()))
-            .title(format!("{} menu", app_label("dock"))).inner_size(320.0, 500.0)
+            .title(format!("{} menu", app_label("dock"))).inner_size(380.0, 620.0)
             .decorations(false).resizable(false).always_on_top(true).skip_taskbar(true)
             .transparent(true).visible(false).build()?;
         #[cfg(windows)]
@@ -1965,15 +1892,30 @@ async fn show_dock_menu(app: AppHandle, window: WebviewWindow) -> Result<(), Str
                 let window = closing.clone();
                 let pending = blur_pending.clone();
                 tauri::async_runtime::spawn_blocking(move || {
-                    std::thread::sleep(Duration::from_millis(80));
+                    // Explorer briefly takes focus during an auto-hide transition.
+                    std::thread::sleep(Duration::from_millis(240));
                     let app = window.app_handle().clone();
                     let reset = pending.clone();
                     if app.run_on_main_thread(move || {
                         pending.store(false,Ordering::Release);
                         #[cfg(windows)]
                         let foreground = unsafe {
-                            use windows::Win32::{Foundation::HWND,UI::WindowsAndMessaging::{GetForegroundWindow,GetAncestor,GA_ROOT}};
-                            window.hwnd().is_ok_and(|h| GetAncestor(GetForegroundWindow(),GA_ROOT) == HWND(h.0))
+                            use windows::Win32::{Foundation::{HWND,POINT,RECT},UI::WindowsAndMessaging::*};
+                            window.hwnd().is_ok_and(|h| {
+                                let root = GetAncestor(GetForegroundWindow(),GA_ROOT);
+                                if root == HWND(h.0) { return true; }
+                                let mut cursor = POINT::default();
+                                let mut rect = RECT::default();
+                                // Include the short path between the anchor and the panel.
+                                let over = GetCursorPos(&mut cursor).is_ok() && GetWindowRect(HWND(h.0), &mut rect).is_ok()
+                                    && cursor.x >= rect.left && cursor.x < rect.right && cursor.y >= rect.top
+                                    && cursor.y < rect.bottom.saturating_add(96);
+                                if over && (root.is_invalid() || foreground_is_shell_surface(root)
+                                    || native_taskbars().contains(&(root.0 as isize))) {
+                                    return window.set_focus().is_ok();
+                                }
+                                false
+                            })
                         };
                         #[cfg(not(windows))]
                         let foreground = window.is_focused().unwrap_or(false);
@@ -2170,15 +2112,20 @@ fn dock_settings_get() -> Value {
     let covered = all_taskbars_covered();
     #[cfg(not(windows))]
     let covered = false;
+    let native_ready = NATIVE_READY.load(Ordering::Acquire) && ORGANIZE.load(Ordering::Acquire)
+        && !RESTORATION_PENDING.load(Ordering::Acquire) && !STRIP_HIDDEN.load(Ordering::Relaxed);
+    let grouping = if cfg.native_folder_buttons { native_ready } else { covered && HEALTHY.load(Ordering::Relaxed) };
     let note = if STRIP_HIDDEN.load(Ordering::Relaxed) { Some("The Dock is off. Your taskbar shows every button as usual.") }
         else if !ORGANIZE.load(Ordering::Relaxed) { Some("Folders are off: every app keeps its normal taskbar button.") }
-        else if !covered { Some("Waiting for the Dock on each connected screen to finish loading.") }
+        else if cfg.native_folder_buttons && !native_ready { Some("Waiting for the Dock to reconnect. Windows keeps your app buttons available.") }
+        else if cfg.native_folder_buttons { Some("Windows combines folder members according to your taskbar settings. Pins and Keep apps stay separate.") }
+        else if !covered { Some("Windows keeps its buttons while a taskbar is hidden or unavailable. Open the four-square menu to see your folders.") }
         else if !HEALTHY.load(Ordering::Relaxed) { Some("The Dock is reconnecting. Native buttons stay available until every screen is ready.") }
         else { None };
     let individual_apps = individual_apps_now();
     json!({ "config": config, "defaults": defaults, "apps": apps, "cap": dock_cap(), "cap_max": CAP_MAX, "individual_apps": individual_apps,
             "dock_on": !STRIP_HIDDEN.load(Ordering::Relaxed), "organize": ORGANIZE.load(Ordering::Relaxed),
-            "grouping": covered && HEALTHY.load(Ordering::Relaxed), "note": note, "path": org_path().display().to_string() })
+            "grouping": grouping, "note": note, "path": org_path().display().to_string() })
 }
 
 fn write_org(text: &str) -> Result<(), String> {
@@ -2187,7 +2134,8 @@ fn write_org(text: &str) -> Result<(), String> {
     let tmp = p.with_extension("json.tmp");
     std::fs::write(&tmp, text).map_err(|e| format!("Could not save the settings: {e}"))?;
     std::fs::rename(&tmp, &p).map_err(|e| format!("Could not save the settings: {e}"))?;
-    if let Ok(mut g) = ORG_CACHE.lock() { *g = None; }  // the Dock picks the change up on its next pass
+    if let Ok(mut g) = ORG_CACHE.lock() { *g = None; }
+    wake_organizer();
     Ok(())
 }
 
@@ -2250,26 +2198,23 @@ fn edition_json(p: &edition::EditionProfile) -> Value {
 
 /// This edition's identity, for the strip and hub pages (which ports to call, whether updates apply).
 #[tauri::command]
-fn edition_info() -> Value { edition_json(profile()) }
-
-/// Owner extras (the Insights dashboard and the feedback inbox) belong to the Dev edition only.
-fn insights_in_hub(is_dev: bool) -> bool { is_dev }
-
-#[cfg(test)]
-mod owner_extras_tests {
-    #[test]
-    fn insights_and_the_feedback_inbox_show_only_in_the_dev_hub() {
-        assert!(super::insights_in_hub(true), "Dev keeps every owner feature");
-        assert!(!super::insights_in_hub(false), "Public equals what every user gets, on the owner's PC too");
-    }
+fn edition_info() -> Value {
+    let mut info = edition_json(profile());
+    info["app"] = json!(APP.key());
+    info["version"] = json!(env!("CARGO_PKG_VERSION"));
+    info["app_product"] = json!(product_name());
+    // The Dock has no core, so it has no update check of its own.
+    if !APP.update_notices() { info["self_update"] = json!(false); }
+    info
 }
 
 /// What the hub needs that a web page cannot see: version, Dock state and which editions are installed.
 #[tauri::command]
 fn hub_info() -> Value {
-    // The Insights dashboard and feedback inbox are owner extras: only the Dev hub shows them. Public is exactly
-    // what every user installs, on the owner's PC too (its core still runs the headless feedback collector).
-    let insights = insights_in_hub(profile().is_dev());
+    let start = std::env::var("APPDATA").map(|a| PathBuf::from(a).join(r"Microsoft\Windows\Start Menu\Programs")).ok();
+    let insights_link = format!("{}.lnk", app_label("insights"));
+    let insights = start.map(|d| d.join(&insights_link).exists()).unwrap_or(false)
+        || profile().port("insights_dashboard").map(port_open).unwrap_or(false) || profile().is_dev();
     #[cfg(windows)]
     let covered = all_taskbars_covered();
     #[cfg(not(windows))]
@@ -2296,7 +2241,6 @@ fn hub_info() -> Value {
 fn launch_edition(app: AppHandle, edition: String, name: String) -> Result<(), String> {
     if !matches!(name.as_str(), "hub" | "sentinel" | "alarm" | "insights") { return Err("unknown app".into()); }
     let target = edition::profile(&edition).map_err(|e| e.to_string())?;
-    if name == "insights" && !insights_in_hub(target.is_dev()) { return Err("Insights opens in the Dev edition".into()); }
     if target.edition() == profile().edition() { open_view(&app, &name); return Ok(()); }
     let local = std::env::var("LOCALAPPDATA").map(PathBuf::from).map_err(|_| "no local app data folder".to_string())?;
     let exe = target.paths(&local, &local).install.join(target.main_binary());
@@ -2372,6 +2316,12 @@ fn open_view_worker(app: &AppHandle, view: launch::View) {
     let builder = WebviewWindowBuilder::new(app, name, WebviewUrl::App(startup.into()))
         .title(view.title).inner_size(w, h).min_inner_size(360.0, 400.0).center().visible(false)
         .on_page_load(move |_, payload| {
+            // Without a Dock strip, the first local page load records where starting.html lives.
+            if payload.url().host_str() != Some("127.0.0.1") && STARTUP_URL.get().is_none() {
+                let mut local = payload.url().clone();
+                local.set_path("/starting.html");local.set_query(None);local.set_fragment(None);
+                let _ = STARTUP_URL.set(local);
+            }
             let loaded = payload.event() == tauri::webview::PageLoadEvent::Finished
                 && payload.url().host_str() == Some("127.0.0.1") && payload.url().port() == Some(view.port);
             LAUNCHES.set_loaded(view, loaded);
@@ -2449,7 +2399,7 @@ mod native_routing_tests {
 }
 
 fn core_readiness() -> launch::CoreReadiness {
-    let observed = launch::core_readiness(edition::current().expect("validated edition"), port_open, http_get);
+    let observed = launch::core_readiness_for(edition::current().expect("validated edition"), APP.required_services(), port_open, http_get);
     if observed == launch::CoreReadiness::Conflict {
         eprintln!("[core] occupied edition ports have invalid or foreign service metadata; refusing to attach or spawn");
     }
@@ -2458,6 +2408,8 @@ fn core_readiness() -> launch::CoreReadiness {
 
 fn ensure_core(app: &AppHandle) -> launch::CoreReadiness {
     use launch::CoreReadiness;
+    // Ultra Dock ships without a core and never starts one.
+    if !APP.spawns_core() { return CoreReadiness::Absent; }
     let initial = core_readiness();
     if initial != CoreReadiness::Absent { return initial; }
     if let Ok(mut g) = CORE.lock() {
@@ -2472,6 +2424,8 @@ fn ensure_core(app: &AppHandle) -> launch::CoreReadiness {
             // An inherited IANA TZ ("America/Los_Angeles") makes the Windows C runtime fall back to UTC,
             // which once made an alarm ring 8 hours off. The core should follow the Windows time zone.
             cmd.env_remove("TZ");
+            // Code Red Alarm and PC Sentinel tell their core which app it serves; the Suite never passes an inherited value.
+            match APP.core_env() { Some(value) => { cmd.env("ULTRASUITE_APP", value); } None => { cmd.env_remove("ULTRASUITE_APP"); } }
             #[cfg(windows)]
             no_window(&mut cmd);
             if let Ok(ch) = cmd.spawn() { *g = Some(ch); }
@@ -2499,15 +2453,10 @@ fn http_get(port: u16, path: &str) -> Option<String> {
 fn http_get_slow(port: u16, path: &str, secs: u64) -> Option<String> {
     let mut s = TcpStream::connect_timeout(&format!("127.0.0.1:{}", port).parse().ok()?, Duration::from_millis(500)).ok()?;
     s.set_read_timeout(Some(Duration::from_secs(secs))).ok()?;
-    write!(s, "GET {} HTTP/1.0
-Host: 127.0.0.1
-
-", path).ok()?;
+    write!(s, "GET {} HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n", path).ok()?;
     let mut buf = String::new();
     s.read_to_string(&mut buf).ok()?;
-    buf.split("
-
-").nth(1).map(|b| b.to_string())
+    launch::http_body(&buf).map(str::to_string)
 }
 
 /// The version to announce, if the core reports a newer release with an installer that was not announced yet.
@@ -2521,8 +2470,9 @@ fn update_to_announce(info: &Value, already_announced: &str) -> Option<String> {
 /// local core (which caches GitHub for 6 hours), so this adds no extra GitHub requests.
 fn update_notifier(app: AppHandle) {
     let profile = edition::current().expect("validated edition");
-    if !launch::BackgroundWorkers::for_profile(profile).update_notifier { return; }
-    let port = profile.port("sentinel").expect("owned service");
+    if !launch::BackgroundWorkers::for_app(profile, APP).update_notifier { return; }
+    // Code Red Alarm's core may serve only the alarm service, which answers /api/update too.
+    let port = profile.port(if APP == App::Alarm { "alarm" } else { "sentinel" }).expect("owned service");
     use tauri_plugin_notification::NotificationExt;
     std::thread::sleep(Duration::from_secs(90));
     loop {
@@ -2531,9 +2481,14 @@ fn update_notifier(app: AppHandle) {
                 let seen = std::fs::read_to_string(appdata("update_announced.txt")).unwrap_or_default();
                 if let Some(latest) = update_to_announce(&info, &seen) {
                     let current = info["current"].as_str().unwrap_or("");
+                    let body = if APP.is_standalone() {
+                        format!("You have {current}. Choose Update in {}. Updating takes about a minute.", product_name())
+                    } else {
+                        format!("You have {current}. Choose Update in the Dock menu or in PC Sentinel. Updating takes about a minute.")
+                    };
                     let shown = app.notification().builder()
-                        .title(format!("Ultra Suite {latest} is available"))
-                        .body(format!("You have {current}. Choose Update in the Dock menu or in PC Sentinel. Updating takes about a minute."))
+                        .title(format!("{} {latest} is available", product_name()))
+                        .body(body)
                         .show();
                     if shown.is_ok() { let _ = std::fs::write(appdata("update_announced.txt"), &latest); }
                 }
@@ -2579,7 +2534,7 @@ fn core_supervisor(app: AppHandle) {
 #[cfg(windows)]
 fn alarm_wake_timer() {
     let profile = edition::current().expect("validated edition");
-    if !launch::BackgroundWorkers::for_profile(profile).wake_timer { return; }
+    if !launch::BackgroundWorkers::for_app(profile, APP).wake_timer { return; }
     let port = profile.port("alarm").expect("owned service");
     use windows::Win32::System::Threading::{CancelWaitableTimer, CreateWaitableTimerW, SetWaitableTimer};
     let Ok(timer) = (unsafe { CreateWaitableTimerW(None, true, None) }) else { return };
@@ -2617,7 +2572,7 @@ fn keep_awake(on: bool) {
 /// When an alarm rings, bring the alarm window in front of everything.
 fn alarm_watch(app: AppHandle) {
     let profile = edition::current().expect("validated edition");
-    if !launch::BackgroundWorkers::for_profile(profile).alarm_watch { return; }
+    if !launch::BackgroundWorkers::for_app(profile, APP).alarm_watch { return; }
     let port = profile.port("alarm").expect("owned service");
     let mut ringing = false;
     loop {
@@ -2656,44 +2611,6 @@ fn alarm_watch(app: AppHandle) {
 /// monitor queries). It used to call the window framework's size/position/monitor functions from here; those
 /// hold the window's internal lock while waiting for the main thread, and when the main thread needed the same
 /// lock (answering a UI Automation request) both waited forever: the 2026-11-11 freezes.
-/// Listen through the complete Windows switcher session, including Ctrl+Alt+Tab after all keys are released.
-/// https://learn.microsoft.com/windows/win32/winauto/event-constants
-#[cfg(windows)]
-fn switcher_events() {
-    use windows::Win32::{Foundation::HWND, UI::{Accessibility::*, WindowsAndMessaging::*}};
-    unsafe extern "system" fn changed(_: HWINEVENTHOOK, event: u32, _: HWND, _: i32, _: i32, _: u32, _: u32) {
-        record_dock_event(if event == EVENT_SYSTEM_SWITCHSTART { "switch-start" } else { "switch-end" });
-        SWITCHER_VISIBLE.store(event == EVENT_SYSTEM_SWITCHSTART, Ordering::Release);
-        if event == EVENT_SYSTEM_SWITCHSTART {
-            SWITCHER_RESTORE_REQUESTED.store(true, Ordering::Release);
-            SWITCHER_ACTIVE.store(true, Ordering::Release);
-        }
-    }
-    unsafe {
-        let hook = SetWinEventHook(EVENT_SYSTEM_SWITCHSTART, EVENT_SYSTEM_SWITCHEND, None, Some(changed), 0, 0, WINEVENT_OUTOFCONTEXT);
-        if hook.is_invalid() { eprintln!("[dock] Windows switcher observer unavailable; keeping native buttons"); return; }
-        fn request_restore() {
-            RESTORATION_PENDING.store(true,Ordering::Release);
-            SWITCHER_ACTIVE.store(true,Ordering::Release);
-            SWITCHER_RESTORE_REQUESTED.store(true,Ordering::Release);
-        }
-        fn native_fallback() {
-            SWITCHER_EVENTS_READY.store(false,Ordering::Release);
-            request_restore();
-        }
-        let _keyboard = match switcher_barrier::install(request_restore,native_fallback) {
-            Ok(guard) => guard,
-            Err(error) => { eprintln!("[dock] {error}"); let _ = UnhookWinEvent(hook); return; }
-        };
-        SWITCHER_EVENTS_READY.store(true, Ordering::Release);
-        let mut msg = MSG::default();
-        while GetMessageW(&mut msg, None, 0, 0).0 > 0 { let _ = TranslateMessage(&msg); DispatchMessageW(&msg); }
-        SWITCHER_EVENTS_READY.store(false, Ordering::Release);
-        SWITCHER_VISIBLE.store(false, Ordering::Release);
-        let _ = UnhookWinEvent(hook);
-    }
-}
-
 #[cfg(windows)]
 fn taskbar_tracker(app: AppHandle) {
     unsafe { let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_APARTMENTTHREADED); }
@@ -2761,22 +2678,14 @@ fn reconcile_pair(taskbar:isize,g:&dock_layout::TaskbarGeom,
     let groups=CANDIDATES.lock().ok().and_then(|c|c.as_ref().map(|c|c.groups.clone())).unwrap_or_default();
     let key=(groups,dock_cap());
     let signature=dock_layout::paired_candidate_signature(&key.0,key.1);
-    let active=ORGANIZE.load(Ordering::Acquire) && !switcher_barrier::faulted();
-    let paused=SWITCHER_ACTIVE.load(Ordering::Acquire) || SWITCHER_RESTORE_REQUESTED.load(Ordering::Acquire)
-        || RESTORATION_PENDING.load(Ordering::Acquire) || switcher_barrier::session_token().pending();
+    let active=ORGANIZE.load(Ordering::Acquire);
+    let paused=RESTORATION_PENDING.load(Ordering::Acquire);
     let candidate=if !active {None}
         else if old.is_some() && (paused || *source==Some(signature)) {
             old.as_ref().and_then(|p|dock_layout::reflow_pair(p,g,uptime_millis()))
         } else if paused {return old.and_then(|p|dock_layout::reflow_pair(&p,g,uptime_millis()))}
         else {dock_layout::runtime_paired_plan(&key.0,g,key.1,uptime_millis())};
     let generation=|p:&Option<dock_layout::PairedPlan>|p.as_ref().map(|p|p.generation);
-    let changed=generation(&candidate)!=generation(&old);
-    if changed && switcher_barrier::metrics().hidden {
-        LAYOUT_RESTORE_REQUESTED.store(true,Ordering::Release);
-        RESTORE_WRITER_AT[1].store(uptime_millis()+1,Ordering::Relaxed);
-        // Do not place stale spans over newly moved native controls.
-        return old.and_then(|p|dock_layout::reflow_pair(&p,g,uptime_millis()));
-    }
     if let Ok(mut plans)=PAIRED_PLANS.lock() {
         let plans=plans.get_or_insert_with(HashMap::new);
         if let Some(ref plan)=candidate {plans.insert(taskbar,plan.clone());}else{plans.remove(&taskbar);}
@@ -2816,23 +2725,33 @@ fn taskbar_covers_strip(strip:windows::Win32::Foundation::HWND,taskbar:windows::
 #[cfg(windows)]
 fn taskbar_surface_tracker(label: String, taskbar: isize, strip: isize) {
     use windows::Win32::Foundation::{HWND, RECT};
+    use windows::Win32::Graphics::Dwm::DwmFlush;
     use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTOPRIMARY};
-    use windows::Win32::System::Com::*;
-    use windows::Win32::UI::Accessibility::*;
     use windows::Win32::UI::HiDpi::GetDpiForWindow;
+    use windows::Win32::UI::Shell::{SHAppBarMessage, ABM_GETSTATE, APPBARDATA};
     use windows::Win32::UI::WindowsAndMessaging::*;
     unsafe {
-        let initialized=CoInitializeEx(None, COINIT_MULTITHREADED).is_ok();
         let left=label.ends_with("-left");
-        let uia: Option<IUIAutomation> = if left {None} else {CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).ok()};
+        if let Ok(mut list) = TRACKER_THREADS.lock() { list.push(std::thread::current()); }
+        // UI Automation calls into Explorer, which can stall for hundreds of ms while it
+        // animates the bar. Measure on a helper thread so placement never waits on it.
+        let measurer=(!left).then(|| GeometryMeasurer::spawn(taskbar));
         let mut geom = dock_layout::TaskbarGeom::default();
         let mut source=None;
         let mut last_uia = Instant::now() - Duration::from_secs(10);
         let mut last = (i32::MIN, i32::MIN, 0u32, 0u32, false, false);
+        let mut was_retracted=false;
         let shell_clock = Instant::now();
         let mut shell_refresh = dock_surface::ShellRefresh::default();
+        let mut pace = dock_surface::Pace::Millis(80);
+        let (mut last_edges, mut moved_at) = ((i32::MIN, i32::MIN), Instant::now() - Duration::from_secs(10));
+        let (mut auto_hide, mut auto_hide_at) = (false, Instant::now() - Duration::from_secs(10));
         loop {
-            std::thread::sleep(Duration::from_millis(80));
+            match pace {
+                // One pass per composed frame keeps the strip on the moving bar.
+                dock_surface::Pace::Frame => if DwmFlush().is_err() { std::thread::sleep(Duration::from_millis(8)); },
+                dock_surface::Pace::Millis(ms) => std::thread::park_timeout(Duration::from_millis(ms)),
+            }
             let hwnd = HWND(strip as _);
             let tb = HWND(taskbar as _);
             if !IsWindow(Some(tb)).as_bool() || !IsWindow(Some(hwnd)).as_bool() { break; }
@@ -2846,14 +2765,34 @@ fn taskbar_surface_tracker(label: String, taskbar: isize, strip: isize) {
             let visible_height=(r.bottom.min(mi.rcMonitor.bottom)-r.top.max(mi.rcMonitor.top)).max(0);
             let tb_visible=IsWindowVisible(tb).as_bool() && native_height>0 && visible_height>=native_height/2
                 && r.right-r.left>native_height;
+            let window_visible=IsWindowVisible(tb).as_bool();
+            let on_screen=dock_surface::bar_on_screen(window_visible,native_height,r.right-r.left,visible_height);
+            // Off screen or sliding: any part of a real bar beyond its monitor.
+            let retracted=window_visible && native_height>0 && r.right-r.left>native_height && visible_height<native_height;
+            if (r.top,r.bottom)!=last_edges { moved_at=Instant::now(); last_edges=(r.top,r.bottom); }
+            let moving=moved_at.elapsed()<Duration::from_millis(350);
+            if auto_hide_at.elapsed()>Duration::from_secs(2) {
+                let mut data=APPBARDATA{cbSize:std::mem::size_of::<APPBARDATA>() as u32,..Default::default()};
+                auto_hide=SHAppBarMessage(ABM_GETSTATE,&mut data) & 1 != 0; // ABS_AUTOHIDE
+                auto_hide_at=Instant::now();
+            }
+            let mut cursor=windows::Win32::Foundation::POINT::default();
+            let has_cursor=GetCursorPos(&mut cursor).is_ok();
+            let over_bar=has_cursor && cursor.x>=r.left && cursor.x<r.right && cursor.y>=r.top.max(mi.rcMonitor.top) && cursor.y<mi.rcMonitor.bottom;
+            let at_edge=has_cursor && retracted && cursor.x>=r.left && cursor.x<r.right && (1..=3).contains(&(mi.rcMonitor.bottom-cursor.y));
+            pace=dock_surface::tracker_pace(moving, on_screen && visible_height<native_height, at_edge,
+                auto_hide && visible_height>=native_height && !over_bar);
             let fullscreen = foreground_covers_taskbar_monitor(tb);
             let shell_surface = foreground_is_shell_surface(GetForegroundWindow());
-            if !left && tb_visible && last_uia.elapsed() > Duration::from_millis(350) {
-                last_uia=Instant::now();
-                if let Some(u)=uia.as_ref() {
-                    // A failed provider leaves the old timestamp to expire. It
-                    // cannot turn guessed bounds into fresh hide authorization.
-                    if let Ok(measured)=taskbar_geometry::measure(u,tb,r,scale,uptime_millis()) {geom=measured;}
+            let tracking=dock_lease::held() && (!STRIP_HIDDEN.load(Ordering::Acquire) || RESTORATION_PENDING.load(Ordering::Acquire));
+            let stale=geom.measured_at.is_none_or(|at|uptime_millis().saturating_sub(at)>700);
+            if let Some(m)=measurer.as_ref() {
+                if let Some(measured)=m.take() { geom=measured; }
+                // Measure a settled, fully shown bar only; a sliding bar keeps the last reading.
+                if tracking && visible_height>=native_height && tb_visible && !moving
+                    && last_uia.elapsed() > Duration::from_millis(if stale {110}else{350}) {
+                    last_uia=Instant::now();
+                    m.request((r.left,r.top,r.right,r.bottom),scale);
                 }
             } else if left {
                 // Siblings share one provider reading and physical coordinate frame.
@@ -2872,12 +2811,19 @@ fn taskbar_surface_tracker(label: String, taskbar: isize, strip: isize) {
                 dock_surface::Placement{x:span.x,y:r.top,width:(span.limit-span.x).max(0),height:native_height,fits:true,shelf:false}
             } else {dock_surface::place_in_taskbar(r.left,r.top,r.right,r.bottom,span.x,span.limit,scale,report.width)};
             let measured=g.measured_at.is_some_and(|at|uptime_millis().saturating_sub(at)<=dock_layout::PAIRED_GEOMETRY_MAX_AGE_MS);
-            let usable=measured && report.required && (!paired || pair.is_some()) && (!left || pair.is_some());
+            let reusable=dock_surface::geometry_reusable(geom.measured_at,(geom.left,geom.right),(r.left,r.right),geom.scale,scale);
+            let usable=(measured || reusable) && report.required && (!paired || pair.is_some()) && (!left || pair.is_some());
             let hidden=STRIP_HIDDEN.load(Ordering::Acquire);
             let held=dock_lease::held();
             let restoring=RESTORATION_PENDING.load(Ordering::Acquire);
             let requested=strip_display_requested(hidden,held,restoring);
-            let show=usable && dock_surface::strip_visible(tb_visible,fullscreen,position.fits,requested);
+            // A brief UIA delay during auto-hide must not blank an otherwise safe menu.
+            // This is display-only: all_taskbars_covered separately requires fresh
+            // timestamp, actual physical placement and acknowledged generation.
+            let last_menu = dock_surface::can_reuse_menu(!left && !paired && report.required && report.rendered.is_empty(),
+                report.width, (geom.left,geom.right), (r.left,r.right), geom.scale, scale,
+                geom.measured_at.map(|at|uptime_millis().saturating_sub(at)));
+            let show=(usable || last_menu) && dock_surface::strip_visible(on_screen,fullscreen,position.fits,requested);
             if report.required && report.shown!=show {
                 if let Some(capture)=HEALTH_CAPTURE.get() {
                     capture.emit(json!({"kind":"surface_visibility","at_ms":uptime_millis(),"label":label,
@@ -2889,14 +2835,13 @@ fn taskbar_surface_tracker(label: String, taskbar: isize, strip: isize) {
                         "requested_width_css":report.width,"available_css":available,"shell_surface":shell_surface}));
                 }
             }
-            if report.required && !show && switcher_barrier::metrics().hidden {
-                LAYOUT_RESTORE_REQUESTED.store(true,Ordering::Release);
-                RESTORE_WRITER_AT[2].store(uptime_millis()+1,Ordering::Relaxed);
-            }
+            let now_ms=uptime_millis();
+            let parked_until=dock_surface::next_parked_until(report.parked_until,retracted,was_retracted,now_ms);
+            was_retracted=retracted;
             if let Ok(mut surfaces)=SURFACES.lock() {
-                if let Some(s)=surfaces.iter_mut().find(|s|s.label==label) {s.shown=show;s.shelf=false;s.room=available;s.geometry=Some(g);}
+                if let Some(s)=surfaces.iter_mut().find(|s|s.label==label) {s.shown=show;s.shelf=false;s.room=available;s.geometry=Some(g);s.parked_until=parked_until;}
                 let required:Vec<_>=surfaces.iter().filter(|s|s.required).collect();
-                let visible=!required.is_empty() && required.iter().all(|s|s.shown);
+                let visible=!required.is_empty() && required.iter().all(|s|s.display_ok(now_ms));
                 AVAIL_CSS.store(required.iter().map(|s|s.room).min().unwrap_or(0),Ordering::Relaxed);
                 STRIP_FITS.store(visible,Ordering::Relaxed);STRIP_SHOWN.store(visible,Ordering::Relaxed);
                 TB_VISIBLE.store(tb_visible,Ordering::Relaxed);
@@ -2917,9 +2862,59 @@ fn taskbar_surface_tracker(label: String, taskbar: isize, strip: isize) {
                 let _=SetWindowPos(hwnd,Some(HWND_TOPMOST),x,y,w as i32,h as i32,SWP_NOACTIVATE|SWP_SHOWWINDOW|SWP_ASYNCWINDOWPOS);
             }else{let _=ShowWindowAsync(hwnd,SW_HIDE);}
         }
-        drop(uia);
-        if initialized {CoUninitialize();}
+        drop(measurer);
+        if let Ok(mut list) = TRACKER_THREADS.lock() {
+            list.retain(|t| t.id() != std::thread::current().id());
+        }
     }
+}
+
+/// One UI Automation reader per taskbar, on its own MTA thread. The tracker posts the
+/// latest bar bounds and picks up finished readings without ever waiting on Explorer.
+#[cfg(windows)]
+struct GeometryMeasurer {
+    slot: std::sync::Arc<(Mutex<MeasureSlot>, std::sync::Condvar)>,
+}
+#[cfg(windows)]
+#[derive(Default)]
+struct MeasureSlot { want: Option<((i32,i32,i32,i32), f64)>, done: Option<dock_layout::TaskbarGeom>, quit: bool }
+#[cfg(windows)]
+impl GeometryMeasurer {
+    fn spawn(taskbar: isize) -> Self {
+        let slot = std::sync::Arc::new((Mutex::new(MeasureSlot::default()), std::sync::Condvar::new()));
+        let worker = slot.clone();
+        let _ = std::thread::Builder::new().name("dock-uia-measure".into()).spawn(move || unsafe {
+            use windows::Win32::{Foundation::{HWND, RECT}, System::Com::*, UI::Accessibility::*};
+            let initialized = CoInitializeEx(None, COINIT_MULTITHREADED).is_ok();
+            let uia: Option<IUIAutomation> = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).ok();
+            let (lock, wake) = &*worker;
+            loop {
+                let job = {
+                    let Ok(mut s) = lock.lock() else { break };
+                    while s.want.is_none() && !s.quit {
+                        match wake.wait_timeout(s, Duration::from_millis(500)) { Ok((next, _)) => s = next, Err(_) => return }
+                    }
+                    if s.quit { break; }
+                    s.want.take()
+                };
+                let (Some(u), Some(((l, t, r, b), scale))) = (uia.as_ref(), job) else { continue };
+                if let Ok(g) = taskbar_geometry::measure(u, HWND(taskbar as _), RECT { left: l, top: t, right: r, bottom: b }, scale, uptime_millis()) {
+                    if let Ok(mut s) = lock.lock() { s.done = Some(g); }
+                }
+            }
+            drop(uia);
+            if initialized { CoUninitialize(); }
+        });
+        Self { slot }
+    }
+    fn request(&self, bounds: (i32,i32,i32,i32), scale: f64) {
+        if let Ok(mut s) = self.slot.0.lock() { s.want = Some((bounds, scale)); self.slot.1.notify_one(); }
+    }
+    fn take(&self) -> Option<dock_layout::TaskbarGeom> { self.slot.0.lock().ok().and_then(|mut s| s.done.take()) }
+}
+#[cfg(windows)]
+impl Drop for GeometryMeasurer {
+    fn drop(&mut self) { if let Ok(mut s) = self.slot.0.lock() { s.quit = true; self.slot.1.notify_one(); } }
 }
 
 #[cfg(windows)]
@@ -2944,7 +2939,13 @@ unsafe fn foreground_covers_taskbar_monitor(tb: windows::Win32::Foundation::HWND
     let mut r = RECT::default();
     if GetWindowRect(fg, &mut r).is_err() { return false; }
     let m = mi.rcMonitor;
-    r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom
+    // On a monitor using auto-hide, a normal maximized browser can have
+    // an invisible resize border outside all four screen edges. Do not
+    // mistake that for an exclusive or borderless fullscreen surface.
+    let style=GetWindowLongW(fg,GWL_STYLE) as u32;
+    dock_surface::covers_monitor((r.left,r.top,r.right,r.bottom),
+        (m.left,m.top,m.right,m.bottom),IsZoomed(fg).as_bool(),
+        style & (WS_CAPTION.0 | WS_THICKFRAME.0) != 0)
 }
 #[cfg(windows)]
 unsafe fn foreground_is_shell_surface(hwnd: windows::Win32::Foundation::HWND) -> bool {
@@ -2988,7 +2989,8 @@ fn set_autostart() {
     if let Ok(exe) = std::env::current_exe() {
         let val = format!("\"{}\" --background", exe.display());
         let mut cmd = Command::new("reg.exe");
-        cmd.args(["add", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", profile().run_key(), "/t", "REG_SZ", "/d", &val, "/f"]);
+        let run_key = APP.run_key().unwrap_or(profile().run_key());
+        cmd.args(["add", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", run_key, "/t", "REG_SZ", "/d", &val, "/f"]);
         #[cfg(windows)]
         no_window(&mut cmd);
         let _ = cmd.status();
@@ -3036,6 +3038,31 @@ fn individual_apps_now() -> usize {
 
 #[cfg(test)]
 mod cap_tests {
+    use super::WinInfo;
+
+    #[test]
+    fn strip_omits_singleton_apps_but_keeps_multi_app_folder_and_menu() {
+        let wins = vec![
+            WinInfo { hwnd: 1, title: "Riot Client".into(), exe: "riot.exe".into(), name: "Riot".into(), category: "Riot".into(), active: false },
+            WinInfo { hwnd: 2, title: "Windscribe".into(), exe: "windscribe.exe".into(), name: "Windscribe".into(), category: "Windscribe".into(), active: false },
+            WinInfo { hwnd: 5, title: "Riot settings".into(), exe: "riot.exe".into(), name: "Riot".into(), category: "Riot".into(), active: false },
+            WinInfo { hwnd: 3, title: "One".into(), exe: "one.exe".into(), name: "One".into(), category: "Browsers".into(), active: false },
+            WinInfo { hwnd: 4, title: "Two".into(), exe: "two.exe".into(), name: "Two".into(), category: "Browsers".into(), active: false },
+        ];
+        let layout = super::strip_plan(&wins, u32::MAX, None);
+        let items = layout["items"].as_array().unwrap();
+        // The user's saved cap may reserve both apps for Explorer.
+        assert!(items.iter().all(|item| item["folder"] == true && item["exes"] == serde_json::json!(["one.exe", "two.exe"])));
+        let categories = vec![("Browsers".to_owned(),vec!["one.exe".to_owned(),"two.exe".to_owned()])];
+        for cap in [None,Some(0),Some(1),Some(2),Some(30)] {
+            for room in [0.0, 24.0, 128.0, 1500.0] {
+                let plan = super::dock_layout::additive_plan(&categories, room, cap);
+                assert!(plan.items.iter().all(|item|item.folder && item.exes.len()>1));
+                if room>=128.0 && cap.is_none(){assert_eq!(plan.items.len(),1);}
+            }
+        }
+    }
+
     #[test]
     fn saved_cap_parses_and_clamps() {
         assert_eq!(super::parse_cap("5"), Some(5));
@@ -3060,67 +3087,105 @@ fn set_dock_enabled(on: bool) {
     set_dock_enabled_local(on);
 }
 
+static BUNDLE_TRAY: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
 fn set_dock_enabled_local(on: bool) {
+    if let Some(handle) = BUNDLE_TRAY.get() {
+        if let Some(tray) = handle.tray_by_id(App::Dock.tray_id()) { let _ = tray.set_visible(on); }
+    }
     if !on { RESTORATION_PENDING.store(true, Ordering::Release); }
-    ORGANIZE.store(on, Ordering::Release);    // off: the organizer gives every button back
+    ORGANIZE.store(on, Ordering::Release);
+    wake_organizer();
     STRIP_HIDDEN.store(!on, Ordering::Release);
     let _ = std::fs::write(appdata("dock.txt"), if on { "on" } else { "off" });
     if let Ok(g) = DOCK_ITEM.lock() { if let Some(item) = g.as_ref() { let _ = item.set_checked(on); } }
 }
 
 fn build_tray(app: &tauri::App) -> tauri::Result<()> {
-    use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
+    if APP == App::Suite && !profile().is_dev() {
+        let _ = BUNDLE_TRAY.set(app.handle().clone());
+        for target in [App::Sentinel, App::Alarm, App::Dock] { build_app_tray(app, target)?; }
+        return Ok(());
+    }
+    build_app_tray(app, APP)
+}
+
+fn build_app_tray(app: &tauri::App, target: App) -> tauri::Result<()> {
+    use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem};
     use tauri::tray::TrayIconBuilder;
-    let dock = CheckMenuItem::with_id(app, "dock", "Dock", true, dock_saved_on(), None::<&str>)?;
-    let product = profile().product_name();
-    let hub = MenuItem::with_id(app, "hub", format!("Open {product}"), true, None::<&str>)?;
-    let sentinel = MenuItem::with_id(app, "sentinel", format!("Open {}", app_label("sentinel")), true, None::<&str>)?;
-    let alarm = MenuItem::with_id(app, "alarm", format!("Open {}", app_label("alarm")), true, None::<&str>)?;
-    let quit_item = MenuItem::with_id(app, "quit", format!("Quit {product}"), true, None::<&str>)?;
-    let dock_settings = MenuItem::with_id(app, "docksettings", format!("{} settings", app_label("dock")), true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&dock, &dock_settings, &PredefinedMenuItem::separator(app)?, &hub, &sentinel, &alarm,
-                                       &PredefinedMenuItem::separator(app)?, &quit_item])?;
-    if let Ok(mut g) = DOCK_ITEM.lock() { *g = Some(dock); }
-    TrayIconBuilder::with_id("ultra-suite")
-        .icon(tauri::image::Image::from_bytes(art::TRAY)?)
-        .tooltip(profile().product_name())
+    let bundled = APP == App::Suite && target != App::Suite;
+    let product = if bundled { app_label(target.key()) } else { product_name() };
+    // Each app's tray lists only its own entries: Code Red Alarm and PC Sentinel have no Dock items, the Dock has no apps.
+    let mut items: Vec<Box<dyn IsMenuItem<tauri::Wry>>> = Vec::new();
+    for item in target.tray_items() {
+        if bundled && matches!(item, TrayItem::Quit) {
+            items.push(Box::new(MenuItem::with_id(app, "hub", "Open Ultra Suite", true, None::<&str>)?));
+            items.push(Box::new(MenuItem::with_id(app, "quit", "Quit all Ultra Suite apps", true, None::<&str>)?));
+            continue;
+        }
+        match item {
+            TrayItem::DockToggle => {
+                let dock = CheckMenuItem::with_id(app, "dock", "Dock", true, dock_saved_on(), None::<&str>)?;
+                if let Ok(mut g) = DOCK_ITEM.lock() { *g = Some(dock.clone()); }
+                items.push(Box::new(dock));
+            }
+            TrayItem::DockSettings => items.push(Box::new(MenuItem::with_id(app, "docksettings", format!("{} settings", app_label("dock")), true, None::<&str>)?)),
+            TrayItem::Hub => items.push(Box::new(MenuItem::with_id(app, "hub", format!("Open {product}"), true, None::<&str>)?)),
+            TrayItem::Sentinel => items.push(Box::new(MenuItem::with_id(app, "sentinel", format!("Open {}", app_label("sentinel")), true, None::<&str>)?)),
+            TrayItem::Alarm => items.push(Box::new(MenuItem::with_id(app, "alarm", format!("Open {}", app_label("alarm")), true, None::<&str>)?)),
+            TrayItem::Separator => items.push(Box::new(PredefinedMenuItem::separator(app)?)),
+            TrayItem::Quit => items.push(Box::new(MenuItem::with_id(app, "quit", format!("Quit {product}"), true, None::<&str>)?)),
+        }
+    }
+    let refs: Vec<&dyn IsMenuItem<tauri::Wry>> = items.iter().map(|item| item.as_ref()).collect();
+    let menu = Menu::with_items(app, &refs)?;
+    let icon: &[u8] = match target { App::Alarm => art::ALARM, App::Sentinel => art::SENTINEL, App::Dock => art::DOCK, App::Suite => art::TRAY };
+    let builder = TrayIconBuilder::with_id(target.tray_id())
+        .icon(tauri::image::Image::from_bytes(icon)?)
+        .tooltip(format!("{} v{}", product, env!("CARGO_PKG_VERSION")))
         .menu(&menu)
-        .show_menu_on_left_click(true)
-        .on_menu_event(|app, event| match event.id().as_ref() {
-            "dock" => set_dock_enabled(STRIP_HIDDEN.load(Ordering::Relaxed)),  // hidden now: turn it on, and the reverse
+        .show_menu_on_left_click(false)
+        .on_tray_icon_event(move |tray, event| {
+            use tauri::tray::{TrayIconEvent, MouseButton, MouseButtonState};
+            if matches!(event, TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. }) {
+                open_view(tray.app_handle(), target.primary_view());
+            }
+        });
+    // Menu events are global in Tauri. Register the handler only once.
+    let builder = if bundled && target != App::Sentinel { builder } else { builder.on_menu_event(|app, event| match event.id().as_ref() {
+            "dock" if APP.runs_dock() => set_dock_enabled(STRIP_HIDDEN.load(Ordering::Relaxed)),  // hidden now: turn it on, and the reverse
             "hub" => open_view(app, "hub"),
             "docksettings" => open_view(app, "docksettings"),
             "sentinel" => open_view(app, "sentinel"),
             "alarm" => open_view(app, "alarm"),
             "quit" => quit(app.clone()),
             _ => {}
-        })
-        .build(app)?;
+        }) };
+    let tray = builder.build(app)?;
+    if bundled && target == App::Dock { tray.set_visible(dock_saved_on())?; }
     Ok(())
 }
 
 fn handle_args(app: &AppHandle, args: &[String]) {
     let get = |flag: &str| args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1)).cloned();
-    if args.iter().any(|a| a == "--dock-diagnostics") {
+    if APP.runs_dock() && args.iter().any(|a| a == "--dock-diagnostics") {
         DIAGNOSTIC_EPOCH.fetch_add(1,Ordering::AcqRel);
         let app = app.clone();
         std::thread::spawn(move || { std::thread::sleep(Duration::from_millis(1200)); if let Err(error) = write_dock_diagnostics(&app) { eprintln!("[dock] diagnostic snapshot: {error}"); } });
         return;
     }
     if args.iter().any(|a| a == "--restore-taskbar") {
+        if !APP.runs_dock() { return; } // Code Red Alarm and PC Sentinel never change the taskbar
         set_dock_enabled(false);
         #[cfg(windows)]
         restore_all();
         return; // restore buttons without quitting the core or touching alarms
     }
-    if let Some(v) = get("--open") { open_view(app, &v); }
+    if let Some(v) = get("--open") { open_view(app, APP.route_open_arg(&v)); }
     if let Some(k) = get("--event") { std::thread::spawn(move || { post_event(&k, None, None); }); }
-    if args.iter().any(|a| a == "--show-dock") { set_dock_enabled(true); open_dock_settings_window(app, false); }
+    if APP.runs_dock() && args.iter().any(|a| a == "--show-dock") { set_dock_enabled(true); open_dock_settings_window(app, false); }
     if args.iter().any(|a| a == "--quit") {
-        // clean shutdown (puts every tucked-away taskbar button back first)
-        #[cfg(windows)]
-        restore_all();
-        stop_core();
+        // clean shutdown (the Dock puts every tucked-away taskbar button back first)
+        shutdown();
         app.exit(0);
     }
 }
@@ -3143,12 +3208,25 @@ fn run_survey() {
     tauri::Builder::default()
         .setup(|app| {
             WebviewWindowBuilder::new(app, "survey", WebviewUrl::App("index.html?view=survey".into()))
-                .title(format!("Uninstall {}", profile().product_name())).inner_size(520.0, 640.0).resizable(false).center().always_on_top(true).build()?;
+                .title(format!("Uninstall {}", product_name())).inner_size(520.0, 640.0).resizable(false).center().always_on_top(true).build()?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![send_event, quit])
         .run(tauri::generate_context!())
         .expect("survey");
+}
+
+// A separate first-install choice, never inferred from saved device consent.
+fn send_referral(choice: &str) {
+    if !profile().capabilities().production_telemetry_allowed || !COLLECTOR.starts_with("https://") { return; }
+    let Some(reason) = choice.parse::<usize>().ok().and_then(|i| ["friend", "search", "video", "reddit", "social", "github", "other"].get(i).copied()) else { return; };
+    let body = json!({"type":"referral", "app":APP.key(), "version":env!("CARGO_PKG_VERSION"), "reason":reason});
+    let mut cmd = Command::new("powershell.exe");
+    cmd.env("APP_SURVEY_URL", COLLECTOR).env("APP_SURVEY_PAYLOAD", body.to_string())
+       .args(["-NoProfile", "-NonInteractive", "-Command", "Invoke-RestMethod -Method Post -TimeoutSec 8 -Uri $env:APP_SURVEY_URL -MaximumRedirection 0 -ContentType 'application/json' -Body $env:APP_SURVEY_PAYLOAD | Out-Null"]);
+    #[cfg(windows)]
+    no_window(&mut cmd);
+    let _ = cmd.status();
 }
 
 fn main() {
@@ -3158,9 +3236,15 @@ fn main() {
         return;
     }
     let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(String::as_str) == Some("--referral") {
+        if let Some(choice) = args.get(2) { send_referral(choice); }
+        return;
+    }
     if args.iter().any(|a| a == "--uninstall-survey") { run_survey(); return; }
     #[cfg(windows)]
     if let Some(i) = args.iter().position(|a| a == "--guard") {
+        // Only an app with a Dock starts a guard, so only it restores a dead owner's taskbar buttons.
+        if !APP.runs_dock() { return; }
         if let (Some(pid), Some(started)) = (args.get(i + 1).and_then(|p| p.parse().ok()), args.get(i + 2).and_then(|p| p.parse().ok())) {
             run_guard(recovery::Owner { pid, started });
         }
@@ -3168,55 +3252,65 @@ fn main() {
     }
     #[cfg(windows)]
     wait_for_old_copy(&args);
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
+        // The single-instance lock follows the bundle identifier, so each standalone app is its own instance.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             let rest: Vec<String> = argv.into_iter().skip(1).collect();
-            if rest.is_empty() { open_view(app, "hub"); } else { handle_args(app, &rest); }
+            if rest.is_empty() { open_view(app, APP.primary_view()); } else { handle_args(app, &rest); }
         }))
         .setup(move |app| {
             let handle = app.handle().clone();
-            let strip = WebviewWindowBuilder::new(app, "taskbar", WebviewUrl::App("index.html?view=strip".into()))
-                .title(app_label("dock")).decorations(false).transparent(true).always_on_top(true).skip_taskbar(true)
-                .resizable(false).shadow(false).focused(false).visible(false).inner_size(60.0, 48.0)
-                .on_page_load(|_, payload| {
-                    let mut url = payload.url().clone();
-                    url.set_path("/starting.html");url.set_query(None);url.set_fragment(None);
-                    let _ = STARTUP_URL.set(url);
-                }).build()?;
-            #[cfg(windows)]
-            make_noactivate(&strip);
-            if let Ok(h) = strip.hwnd() {
+            if APP.runs_dock() {
+                let strip = WebviewWindowBuilder::new(app, "taskbar", WebviewUrl::App("index.html?view=strip".into()))
+                    .title(app_label("dock")).decorations(false).transparent(true).always_on_top(true).skip_taskbar(true)
+                    .resizable(false).shadow(false).focused(false).visible(false).inner_size(60.0, 48.0)
+                    .on_page_load(|_, payload| {
+                        let mut url = payload.url().clone();
+                        url.set_path("/starting.html");url.set_query(None);url.set_fragment(None);
+                        let _ = STARTUP_URL.set(url);
+                    }).build()?;
                 #[cfg(windows)]
-                if !dock_lease::register_strip(windows::Win32::Foundation::HWND(h.0)) { eprintln!("[dock] lease capability registration failed; grouping blocked"); }
-                STRIP_HWND.store(h.0 as isize, Ordering::Relaxed);
+                make_noactivate(&strip);
+                if let Ok(h) = strip.hwnd() {
+                    #[cfg(windows)]
+                    if !dock_lease::register_strip(windows::Win32::Foundation::HWND(h.0)) { eprintln!("[dock] lease capability registration failed; grouping blocked"); }
+                    STRIP_HWND.store(h.0 as isize, Ordering::Relaxed);
+                }
+                if !dock_saved_on() { ORGANIZE.store(false, Ordering::Relaxed); STRIP_HIDDEN.store(true, Ordering::Relaxed); }
+                load_dock_cap();
+            } else {
+                // Code Red Alarm and PC Sentinel: no strip, organizer or taskbar state at all.
+                ORGANIZE.store(false, Ordering::Relaxed);
+                STRIP_HIDDEN.store(true, Ordering::Relaxed);
             }
-            if !dock_saved_on() { ORGANIZE.store(false, Ordering::Relaxed); STRIP_HIDDEN.store(true, Ordering::Relaxed); }
-            load_dock_cap();
             if let Err(e) = build_tray(app) { println!("[tray] not available: {e}"); }
             // only the installed app registers itself to start with Windows (a dev build must never take over that entry)
             if !cfg!(debug_assertions) { set_autostart(); }
             #[cfg(windows)]
             if !cfg!(debug_assertions) { std::thread::spawn(fix_shortcut_ids); }
-            let h1 = handle.clone();
-            std::thread::spawn(move || ensure_core(&h1));
+            if APP.spawns_core() {
+                let h1 = handle.clone();
+                std::thread::spawn(move || ensure_core(&h1));
+            }
             #[cfg(windows)]
-            {
+            if APP.runs_dock() {
                 let h2 = handle.clone();
                 std::thread::spawn(move || taskbar_tracker(h2));
                 spawn_guard();
-                std::thread::spawn(switcher_events);
                 std::thread::spawn(organizer_loop);
                 let watchdog_app = handle.clone();
                 std::thread::spawn(move || watchdog(watchdog_app));
             }
-            let workers = launch::BackgroundWorkers::for_profile(edition::current().expect("validated edition"));
+            let workers = launch::BackgroundWorkers::for_app(edition::current().expect("validated edition"), APP);
             if workers.alarm_watch {
                 let h3 = handle.clone();
                 std::thread::spawn(move || alarm_watch(h3));
             }
-            let h4 = handle.clone();
-            std::thread::spawn(move || core_supervisor(h4));
+            if APP.spawns_core() {
+                let h4 = handle.clone();
+                std::thread::spawn(move || core_supervisor(h4));
+            }
             if workers.update_notifier {
                 let h5 = handle.clone();
                 std::thread::spawn(move || update_notifier(h5));
@@ -3232,20 +3326,29 @@ fn main() {
             });
             let rest: Vec<String> = args.iter().skip(1).cloned().collect();
             if !rest.iter().any(|a| a == "--background") {
-                if rest.is_empty() { open_view(&handle, "hub"); } else { handle_args(&handle, &rest); }
+                if rest.is_empty() { open_view(&handle, APP.primary_view()); } else { handle_args(&handle, &rest); }
             }
             Ok(())
-        })
-        .on_menu_event(handle_dock_menu)
-        .invoke_handler(tauri::generate_handler![get_windows, activate, app_button_click, set_organize, get_icon, set_strip_width, open_config, quit, open_app_view, send_event, hub_info, hub_set_dock, set_dock_cap, dock_cap_info, edition_info, launch_edition, open_dock_settings, open_dock_editor, dock_editor_event, show_app_menu, dock_settings_get, dock_settings_save, dock_settings_reset, show_dock_menu, close_dock_menu])
+        });
+    // Each app exposes only its own commands: Code Red Alarm and PC Sentinel get no Dock or hub commands, and the
+    // Dock gets no hub launcher for other apps or editions.
+    let builder = match APP {
+        App::Suite => builder.on_menu_event(handle_dock_menu)
+            .invoke_handler(tauri::generate_handler![get_windows, activate, app_button_click, set_organize, get_icon, set_strip_width, open_config, quit, open_app_view, send_event, hub_info, hub_set_dock, set_dock_cap, dock_cap_info, edition_info, launch_edition, open_dock_settings, open_dock_editor, dock_editor_event, show_app_menu, dock_settings_get, dock_settings_save, dock_settings_reset, show_dock_menu, close_dock_menu]),
+        App::Dock => builder.on_menu_event(handle_dock_menu)
+            .invoke_handler(tauri::generate_handler![get_windows, activate, app_button_click, set_organize, get_icon, set_strip_width, open_config, quit, open_app_view, send_event, hub_set_dock, set_dock_cap, dock_cap_info, edition_info, open_dock_settings, open_dock_editor, dock_editor_event, show_app_menu, dock_settings_get, dock_settings_save, dock_settings_reset, show_dock_menu, close_dock_menu]),
+        App::Alarm | App::Sentinel => builder
+            .invoke_handler(tauri::generate_handler![quit, open_app_view, send_event, edition_info]),
+    };
+    builder
         .build(tauri::generate_context!())
-        .expect("error while building Ultra Suite")
+        .expect("error while building the app")
         .run(|_app, e| {
             match e {
                 tauri::RunEvent::ExitRequested { api, code, .. } => { if code.is_none() { api.prevent_exit(); } }
                 tauri::RunEvent::Exit => {
                     #[cfg(windows)]
-                    restore_all();
+                    if APP.runs_dock() { restore_all(); }
                 }
                 _ => {}
             }

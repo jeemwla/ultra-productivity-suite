@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
-Ultra Suite core: runs every background service in one process.
+Ultra Suite core: Public ULTRASUITE_APP=sentinel or alarm selects just that backend.
+Unset or suite runs all services; Dev always runs the full suite.
 
 Two editions share this file (core/edition_profiles.json has every name, folder and port):
   Public  ultrasuite-core.exe      8081 alarm, 8084 Sentinel, 8091 speaker helper, 8093 add-on, 8300/8301 Insights
@@ -49,6 +50,16 @@ import edition_runtime  # noqa: E402  (pure helpers: no side effects)
 # The edition comes only from this executable's name (frozen) or an explicit --edition (source), never from the
 # environment, so a Public process cannot start a Dev core on Public data or the reverse.
 PROFILE = editions.resolve_profile(sys.executable, FROZEN, sys.argv[1:])
+
+
+def selected_app(profile, environ):
+    app = "suite" if profile.is_dev else environ.get("ULTRASUITE_APP", "suite")
+    if app not in ("suite", "alarm", "sentinel"):
+        raise SystemExit("Invalid ULTRASUITE_APP; expected suite, alarm or sentinel")
+    return app
+
+
+APP = selected_app(PROFILE, os.environ)
 REMOVED_ENV = edition_runtime.sanitize_environment(PROFILE, os.environ)
 CONF_DIR, DATA_DIR = edition_runtime.folders(PROFILE, os.environ)
 PORTS = PROFILE.ports
@@ -114,7 +125,7 @@ class TimestampedLog:
 
 
 if sys.stdout is None or sys.stderr is None:  # windowed exe: log to file
-    _log_path = os.path.join(DATA_DIR, "core.log")
+    _log_path = os.path.join(DATA_DIR, "core.log" if APP == "suite" else f"{APP}-core.log")
     rotate_log(_log_path)
     _log = TimestampedLog(open(_log_path, "a", buffering=1, encoding="utf-8", errors="replace"))
     sys.stdout = sys.stdout or _log
@@ -136,11 +147,12 @@ try:
     import winsound  # noqa: F401
 except ImportError:
     pass
-try:
-    import sounddevice, comtypes  # noqa: E401,F401
-    from pycaw import pycaw  # noqa: F401
-except Exception:
-    pass
+if APP != "sentinel":
+    try:
+        import sounddevice, comtypes  # noqa: E401,F401
+        from pycaw import pycaw  # noqa: F401
+    except Exception:
+        pass
 
 
 def _gateway():
@@ -172,19 +184,34 @@ def parse_settings(lines):
     return values
 
 
+def create_settings(path):
+    # Concurrent first launches must see the same complete file and bridge token.
+    import tempfile
+    f = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=os.path.dirname(path), delete=False)
+    candidate = f.name
+    try:
+        with f:
+            f.write("# Ultra Suite settings (private to this PC)\n"
+                    f"BRIDGE_TOKEN={secrets.token_hex(20)}\n"
+                    f"GLINET_ROUTER_IP={_gateway()}\n"
+                    "GLINET_ADMIN_PASSWORD=\nONESCRIPT_PATH=\nALARM_SPEAKER_MATCH=\nDEFAULT_RING_DURATION_SEC=600\n"
+                    "TELEMETRY=ask\n")
+        if os.name == "nt":
+            os.rename(candidate, path)  # Windows rename never replaces an existing file
+        else:
+            os.link(candidate, path)
+    except FileExistsError:
+        pass
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(candidate)
+
+
 def load_settings():
     """Dev: repo .env. Installed: %APPDATA%\\UltraSuite\\settings.env (created with safe defaults)."""
     path = edition_runtime.settings_file(PROFILE, ROOT, FROZEN, CONF_DIR)  # Dev never reads the repo's .env
     if not os.path.exists(path):
-        # The router and OneScript lines are owner extras: only the Dev edition's new settings file lists them.
-        owner_lines = (f"GLINET_ROUTER_IP={_gateway()}\nGLINET_ADMIN_PASSWORD=\nONESCRIPT_PATH=\n"
-                       if edition_runtime.owner_features(PROFILE) else "")
-        with open(path, "w", encoding="utf-8") as f:
-            f.write("# Ultra Suite settings (private to this PC)\n"
-                    f"BRIDGE_TOKEN={secrets.token_hex(20)}\n"
-                    + owner_lines +
-                    "ALARM_SPEAKER_MATCH=\nDEFAULT_RING_DURATION_SEC=600\n"
-                    "TELEMETRY=ask\n")
+        create_settings(path)
     try:
         with open(path, encoding="utf-8-sig", errors="replace") as f:
             values = parse_settings(f)
@@ -199,6 +226,9 @@ def load_settings():
     os.environ.setdefault("ULTRASUITE_DATA", DATA_DIR)
     # edition-owned values win over anything inherited or read from settings (Dev: its own data, no collector)
     os.environ.update(edition_runtime.edition_environment(PROFILE, CONF_DIR, DATA_DIR))
+    os.environ["ULTRASUITE_APP"] = APP  # settings.env cannot select the installer or services
+    if APP == "sentinel":
+        os.environ["ULTRASUITE_ALARM_DELIVERY"] = "0"
     os.environ["LHM_REMOTE_URL"] = os.environ.get("LHM_REMOTE_URL_OVERRIDE", "http://127.0.0.1:8085/data.json")
     os.environ["ULTRASUITE_SETTINGS"] = path
     os.environ.setdefault("ULTRASUITE_COLLECTOR", "https://jimpc.tail95b9d9.ts.net:10000/ultrasuite/v1/event")
@@ -273,58 +303,96 @@ def close_http_servers(servers):
             print(f"[core] helper server did not close cleanly: {exc!r}")
 
 
+def exclusive(sock):
+    # Windows SO_REUSEADDR could otherwise let a second server steal deliveries.
+    if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+
+
+class SpeakerServer(http.server.ThreadingHTTPServer):
+    allow_reuse_address = False
+
+    def server_bind(self):
+        exclusive(self.socket)
+        super().server_bind()
+
+
+class BoundServer(uvicorn.Server):
+    def __init__(self, app, sock):
+        super().__init__(uvicorn.Config(app, **server_options(sock.getsockname()[1]), lifespan="on"))
+        self.sock = sock
+
+    async def serve(self):
+        # Keep the original reservation until shutdown (including scheduler cleanup) finishes.
+        with self.sock.dup() as listener:
+            await super().serve(sockets=[listener])
+
+
 def run_services():
-    started_at = time.monotonic()
-    alarm_port, sentinel_port, audio_port = PORTS["alarm"], PORTS["sentinel"], PORTS["audio"]
-    if port_busy(alarm_port) and port_busy(sentinel_port):
-        print("[core] already running")
-        return 0
-    delivery = PROFILE.capabilities.alarm_delivery_enabled
-    print(f"[core] {PROFILE.product_name}: settings {CONF_DIR}, data {DATA_DIR}, "
-          f"alarm delivery {'on' if delivery else 'off'}")
-    from http.server import ThreadingHTTPServer
-    bridge = load_module("ultra_audio_bridge", os.path.join(ROOT, "code_red_alarm", "backend", "audio_enforcer.py"))
-    handler = bridge.Handler if delivery else edition_runtime.gated_bridge_handler(bridge.Handler, getattr(bridge, "siren", None))
-    helpers = []
-    if port_free("the speaker helper", audio_port):
-        helpers.append(start_http_thread(ThreadingHTTPServer(("127.0.0.1", audio_port), handler), "speaker"))
-    addon = start_local_addons(ThreadingHTTPServer)
-    if addon is not None:
-        helpers.append(addon)
+    # Uvicorn normally starts lifespan *before* bind. Reserve every required port
+    # before importing either backend, so even simultaneous launches have one owner.
+    with contextlib.ExitStack() as stack:
+        sockets = {}
+        speaker = None
+        try:
+            for name in ("alarm", "sentinel") if APP == "suite" else (APP,):
+                port = PORTS[name]
+                sock = stack.enter_context(socket.socket())
+                exclusive(sock)
+                sock.bind(("127.0.0.1", port))
+                sockets[name] = sock
+            if "alarm" in sockets:
+                port = PORTS["audio"]
+                speaker = stack.enter_context(SpeakerServer(("127.0.0.1", port), None, bind_and_activate=False))
+                speaker.server_bind()
+        except OSError as exc:
+            print(f"[core] {APP} cannot reserve port {port}: {exc}")
+            return 1
+        helpers = []
+        stack.callback(close_http_servers, helpers)
+        return serve_selected(sockets, speaker, helpers)
 
-    load_package("alarm_backend", os.path.join(ROOT, "code_red_alarm", "backend"))
-    load_package("sentinel_backend", os.path.join(ROOT, "pc_sentinel", "backend"))
+
+def serve_selected(sockets, speaker, helpers):
     import importlib
-    alarm_module = importlib.import_module("alarm_backend.main")
-    if not delivery:  # Dev: the scheduler, sound tests and wake requests can never ring (fails closed)
-        edition_runtime.gate_alarm_delivery(alarm_module)
-        edition_runtime.add_alarm_delivery_guard(alarm_module.app, PROFILE.edition)
-    alarm_app = alarm_module.app
-    sentinel_app = importlib.import_module("sentinel_backend.main").app
+    started_at = time.monotonic()
+    delivery = "alarm" in sockets and PROFILE.capabilities.alarm_delivery_enabled
+    print(f"[core] {PROFILE.product_name} ({APP}): settings {CONF_DIR}, data {DATA_DIR}, "
+          f"alarm delivery {'on' if delivery else 'off'}")
+    alarm_servers, other_servers = [], []
+    if speaker is not None:
+        backend = os.path.join(ROOT, "code_red_alarm", "backend")
+        bridge = load_module("ultra_audio_bridge", os.path.join(backend, "audio_enforcer.py"))
+        speaker.RequestHandlerClass = bridge.Handler if delivery else edition_runtime.gated_bridge_handler(
+            bridge.Handler, getattr(bridge, "siren", None))
+        speaker.server_activate()
+        helpers.append(start_http_thread(speaker, "speaker"))
+        load_package("alarm_backend", backend)
+        alarm_module = importlib.import_module("alarm_backend.main")
+        if not delivery:
+            edition_runtime.gate_alarm_delivery(alarm_module)
+            edition_runtime.add_alarm_delivery_guard(alarm_module.app, PROFILE.edition)
+        alarm_servers.append(BoundServer(alarm_module.app, sockets["alarm"]))
+    if "sentinel" in sockets:
+        load_package("sentinel_backend", os.path.join(ROOT, "pc_sentinel", "backend"))
+        other_servers.append(BoundServer(importlib.import_module("sentinel_backend.main").app, sockets["sentinel"]))
 
+    if APP == "suite":
+        addon = start_local_addons(http.server.ThreadingHTTPServer)
+        if addon is not None:
+            helpers.append(addon)
     insights = None
-    # Public on the owner's PC (ULTRASUITE_OWNER=1) runs only the headless collector behind Tailscale Funnel, so
-    # every user's feedback keeps arriving. Its dashboard and feedback inbox are owner extras and open only in Dev,
-    # which reads that database read-only next to its own sandbox (its own ports, never the public collector).
-    public_collector_only = not edition_runtime.owner_features(PROFILE)
-    if os.environ.get("ULTRASUITE_OWNER") == "1" or PROFILE.is_dev:
+    if APP == "suite" and (os.environ.get("ULTRASUITE_OWNER") == "1" or PROFILE.is_dev):
         try:
             insights = load_module("ultra_insights", os.path.join(ROOT, "insights", "insights.py"))
         except Exception as exc:
             print(f"[core] insights not loaded: {exc}")
 
-    def server(app_, port, lifespan="auto"):
-        return uvicorn.Server(uvicorn.Config(app_, **server_options(port), lifespan=lifespan))
-
-    # The alarm gets its own thread and event loop, so a slow or blocking Sentinel/Insights handler can't delay the
-    # alarm scheduler. This is thread isolation inside one process: a crash of the whole core still stops both.
-    alarm_servers = [server(alarm_app, alarm_port, "on")] if port_free("Code Red Alarm", alarm_port) else []
-    other_servers = [server(sentinel_app, sentinel_port, "on")] if port_free("PC Sentinel", sentinel_port) else []
     if insights:
-        parts = [(insights.collector, "the Insights collector", PORTS["insights_collector"])]
-        if not public_collector_only:
-            parts.append((insights.dashboard, "the Insights dashboard", PORTS["insights_dashboard"]))
-        other_servers += [server(app_, port) for app_, label, port in parts if port_free(label, port)]
+        other_servers += [uvicorn.Server(uvicorn.Config(app_, **server_options(port))) for app_, label, port in
+                          ((insights.collector, "the Insights collector", PORTS["insights_collector"]),
+                           (insights.dashboard, "the Insights dashboard", PORTS["insights_dashboard"]))
+                          if port_free(label, port)]
     groups = [g for g in (ServiceLoop("alarm", alarm_servers), ServiceLoop("services", other_servers)) if g.servers]
 
     hooked = install_stop_signals()
@@ -333,7 +401,6 @@ def run_services():
     try:
         return supervise(groups, should_stop=STOP.is_set)
     finally:
-        close_http_servers(helpers)
         print("[core] stopped")
 
 

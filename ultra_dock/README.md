@@ -1,55 +1,37 @@
-# Ultra Dock (the Ultra Suite desktop app)
+# Ultra Dock
 
-The Windows app that ties the suite together: the Ultra Dock taskbar organizer, plus the windows for PC Sentinel and
-Code Red Alarm. Install it from the [latest release](https://github.com/jeemwla/ultra-productivity-suite/releases/latest).
+Keep your most-used apps one click away, even on a busy afternoon. Ultra Dock groups open apps into folders on the Windows taskbar so you can find the right window without closing the others.
 
-## Ultra Dock: a taskbar organizer
+[Download Ultra Dock 3.7.5 for Windows x64](https://github.com/jeemwla/ultra-productivity-suite/releases/download/apps-v3.7.5/UltraDock-Setup-3.7.5-x64.exe) · [Installation help](../docs/INSTALL.md) · [Compare all apps](../README.md#download-for-windows-x64)
 
-- **Normal buttons stay normal.** Every app you pin to the taskbar keeps its own button with its "open" underline, and so do the apps in the keep list (default: Opera, Opera developer, File Explorer, Discord, Spotify).
-- **Everything else goes into folders** next to your taskbar icons: Games, Chat, AI, Web, Create, Tools, Other. Each folder shows up to four real app icons and a count. Click it and the apps slide open; click an app to bring it forward.
-- **One icon per app.** An app with several windows shows one icon with a count; click it to see its window titles and pick one.
-- A Dock strip is created inside each Windows taskbar, within the measured free space. A crowded taskbar keeps native buttons available when a usable strip cannot fit. The notification-area menu still opens Dock settings. Auto-hide and full-screen apps hide the strip; there is no floating fallback. The Dock menu uses a separate native popup, so its labels stay readable without moving the strip.
-- **Safe by design.** A watchdog checks the dock every 2 seconds. If it stops responding, every app goes straight back to the normal taskbar until the dock recovers. On Quit, on uninstall, and after a crash at the next start, every button is put back.
-- **Updates.** A dot on the menu arrow means a new version is out; the menu then has an Update button.
+## Choose how taskbar buttons work
 
-The menu arrow opens an upward panel: Show all / Organize, Sentinel, Alarm, app count, Edit folders, Settings and Quit. The panel reserves its full width and height so its action labels stay readable.
+For one button per folder, turn on **Native folder buttons** in Layout. If Windows still shows separate buttons, set **Combine taskbar buttons and hide labels** to **Always** in Windows taskbar settings. Pins and apps on your Keep list stay separate. Windows handles Alt+Tab and Task View in both modes.
 
-### Edit the keep list and folders
+Leave native buttons off if you prefer a strip of folder previews alongside your regular Windows buttons. The preview limit and window list controls apply only to this strip.
 
-Open Ultra Dock from Start, or choose Settings in the Dock menu or the suite hub. Choose how many managed apps
-show separately (Automatic, or 0 to 30); the rest appear in folders. Windows pins and the Keep list stay outside
-this count. Folders hold at most six apps, and a single app shows directly.
+## Make your first folder
 
-Edit folders opens the app grid in edit mode. Drag an app onto another app or folder, hold for the highlight,
-and release to group them under the entered folder name. Keyboard users can select apps and choose Group selected.
-Move out keeps an app separate. Settings also includes category names, order, matching words and per-app overrides.
-Changes save automatically; a failed save preserves the edits and offers Save again.
+Imagine you're editing a video. Your editor stays on the taskbar, but you only need the recorder, audio tools and image editor occasionally. Put those three in a Create folder.
 
-The Advanced section still offers the settings file for manual editing:
-`%APPDATA%\UltraSuite\organizer.json` (the Dev edition uses its separate profile).
-Defaults: [`config/organizer.json`](config/organizer.json).
+1. Open Ultra Dock from Start and choose Edit folders. If an app is pinned or on your Keep list, it stays separate.
+2. Drag an app onto another app or folder, wait for the highlight and release. Prefer the keyboard? Select the apps and choose Group selected.
+3. Name the folder. Changes save automatically. Open the folder on your taskbar and choose an app to bring it forward.
 
-Native taskbar buttons are restored while Alt or the Windows key is held, and briefly after release, so switching
-views can enumerate the windows. The Dock never hides or changes styles on application windows. Each screen must
-acknowledge rendered apps before their native taskbar buttons can be removed.
+Use Move out to separate an app again. If you change your mind about the whole layout, choose Show all. Choose Organize to return to your groups.
 
-## Separate apps in Windows
+## Spend less time hunting for windows
 
-PC Sentinel and Code Red Alarm each open in their own window with their own Windows identity
-(AppUserModelID `UltraSuite.sentinel`, `UltraSuite.alarm`), so each has its own taskbar button and icon, and a pinned
-Start menu shortcut shares one button with its running window. Closing a window keeps its service running (alarms
-still ring).
+- Keep the apps you reach for most. Windows pins keep their normal buttons. Add other favorites to Always keep on the taskbar without having to pin them.
+- Find the right document or conversation. An app with multiple windows shows a count. Select its icon to pick the window by title.
+- Recognize a group at a glance. A strip folder holds up to six apps. It shows up to four icons and a count for larger groups. A group with only one app leaves its button to Windows, even if the app has several windows. The folder returns when a second app joins.
+- Sort new apps automatically. Start with categories such as Games, Chat and Web. Rename categories, reorder them or change the matching words. Override a single app without changing the rest of the category.
+- Decide how crowded is too crowded. In strip mode, leave the layout on Automatic or choose how many apps keep separate buttons before the rest go into folders. Pick any number from 0 to 30. Pins and your Keep list don't count toward that limit.
 
-## Under the hood
+## Work across screens
 
-- Tauri 2 (Rust): `src-tauri/src/main.rs`. Strip and uninstall survey UI: `ui/index.html`. Icons: `tools/make_icons.py` (Pillow).
-- Starts the bundled `core\ultrasuite-core.exe` (all background services). Release builds register themselves to start at sign-in.
-- Command line: `--open dock|sentinel|alarm|insights|hub`, `--background`, `--show-dock`, `--quit`, `--uninstall-survey`.
-- Organizer: `ITaskbarList::DeleteTab` / `AddTab`; pins read from the pinned-shortcut folder and the Taskband registry value; UI Automation to place the strip; checked recovery journals for tucked-away taskbar buttons in the edition profile. Nothing that touches another app's window runs on the main thread.
-- Installer: NSIS via Tauri (`installer-hooks.nsh`): install-folder choice, Start menu apps, an opt-in question for anonymous stats, a clean quit before updating or uninstalling, and an optional "why are you uninstalling?" survey.
-- Tests: `cargo test --release` in `src-tauri` (pin matching, watchdog rules).
+Ultra Dock uses the available space on each taskbar. If there isn't room for a usable group, the regular Windows buttons stay available. The groups hide for full-screen apps and follow taskbar auto-hide. You can still reach Settings from the notification area.
 
-## Build
+If you want a fresh start, open Advanced to restore the default categories, order and Keep list.
 
-From the repo root: `build_release.ps1` (needs Rust MSVC, Visual Studio Build Tools C++, Node.js, Python with PyInstaller and Pillow).
-For development, `dev.ps1` runs everything from source with live reload.
+The standalone app organizes your taskbar without running an alarm or hardware monitor. For updates, choose Ultra Dock in the [Windows downloads](../README.md#download-for-windows-x64). Want all three apps and an update notice in one hub? [Compare the suite](../README.md#all-three-in-one-place).

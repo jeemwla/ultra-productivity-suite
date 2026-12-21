@@ -68,8 +68,20 @@ pub enum CoreReadiness { Absent, Unidentified, Starting, Ready, Conflict }
 /// A missing response is Unidentified, so callers can keep a bounded loading
 /// window without attaching or spawning. Only observed invalid metadata conflicts.
 /// Closures allow tests to model startup without sockets or child processes.
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn core_readiness(
     profile: &'static EditionProfile,
+    occupied: impl FnMut(u16) -> bool,
+    get: impl FnMut(u16, &str) -> Option<String>,
+) -> CoreReadiness {
+    core_readiness_for(profile, &["alarm", "sentinel"], occupied, get)
+}
+
+/// Like core_readiness, but Ready once the services this app needs answer. A standalone app's core
+/// may serve only its own service; observed foreign metadata on either primary port still conflicts.
+pub fn core_readiness_for(
+    profile: &'static EditionProfile,
+    required: &[&str],
     mut occupied: impl FnMut(u16) -> bool,
     mut get: impl FnMut(u16, &str) -> Option<String>,
 ) -> CoreReadiness {
@@ -85,9 +97,9 @@ pub fn core_readiness(
         if about.is_none() { unidentified = true; continue; }
         if !identity_matches(profile, about.as_deref()) { return CoreReadiness::Conflict; }
         identified += 1;
-        if view.response_ready(get(view.port, view.probe).as_deref()) { ready += 1; }
+        if required.contains(&name) && view.response_ready(get(view.port, view.probe).as_deref()) { ready += 1; }
     }
-    if ready == 2 { CoreReadiness::Ready }
+    if !required.is_empty() && ready == required.len() { CoreReadiness::Ready }
     else if unidentified { CoreReadiness::Unidentified }
     else if identified > 0 { CoreReadiness::Starting }
     else { CoreReadiness::Unidentified }
@@ -98,6 +110,16 @@ pub struct BackgroundWorkers { pub alarm_watch: bool, pub wake_timer: bool, pub 
 impl BackgroundWorkers {
     pub fn for_profile(profile: &EditionProfile) -> Self {
         Self::for_capabilities(profile.is_dev(), profile.capabilities())
+    }
+    /// The edition's plan, narrowed to what this app owns: no alarm delivery outside the Suite and
+    /// Code Red Alarm, and no update notices without a core.
+    pub fn for_app(profile: &EditionProfile, app: crate::standalone::App) -> Self {
+        let w = Self::for_profile(profile);
+        Self {
+            alarm_watch: w.alarm_watch && app.alarm_delivery(),
+            wake_timer: w.wake_timer && app.alarm_delivery(),
+            update_notifier: w.update_notifier && app.update_notices(),
+        }
     }
     fn for_capabilities(is_dev: bool, caps: &edition::Capabilities) -> Self {
         Self {
@@ -336,6 +358,32 @@ mod tests {
         assert_eq!(BackgroundWorkers::for_capabilities(false, &caps), BackgroundWorkers { alarm_watch: false, wake_timer: false, update_notifier: false });
         // The worker plan never consults runtime_ready, so removing the native
         // startup refusal in a future milestone cannot enable these workers.
+    }
+
+    #[test]
+    fn standalone_apps_need_only_their_own_service_and_workers() {
+        use crate::standalone::App;
+        use CoreReadiness::*;
+        let profile = edition::profile("Public").unwrap();
+        let alarm = profile.port("alarm").unwrap();
+        let sentinel = profile.port("sentinel").unwrap();
+        let get = |port, path: &str| Some(if path == "/api/about" { about(Some("Public")) }
+            else if port == alarm { r#"{"is_ringing":false}"#.into() } else { r#"{"ok":true}"#.into() });
+        assert_eq!(core_readiness_for(profile, App::Alarm.required_services(), |p| p == alarm, get), Ready);
+        assert_eq!(core_readiness_for(profile, App::Sentinel.required_services(), |p| p == alarm, get), Starting);
+        assert_eq!(core_readiness_for(profile, App::Sentinel.required_services(), |p| p == sentinel, get), Ready);
+        assert_eq!(core_readiness_for(profile, App::Suite.required_services(), |p| p == sentinel, get), Starting);
+        assert_eq!(core_readiness_for(profile, App::Alarm.required_services(), |_| false, get), Absent);
+        assert_eq!(core_readiness_for(profile, App::Alarm.required_services(), |p| p == alarm || p == sentinel, |port, path| {
+            if port == sentinel && path == "/api/about" { Some(about(Some("Dev"))) } else { get(port, path) }
+        }), Conflict, "a foreign sibling still conflicts");
+        let all = BackgroundWorkers { alarm_watch: true, wake_timer: true, update_notifier: true };
+        assert_eq!(BackgroundWorkers::for_app(profile, App::Suite), all);
+        assert_eq!(BackgroundWorkers::for_app(profile, App::Alarm), all);
+        assert_eq!(BackgroundWorkers::for_app(profile, App::Sentinel), BackgroundWorkers { alarm_watch: false, wake_timer: false, update_notifier: true });
+        assert_eq!(BackgroundWorkers::for_app(profile, App::Dock), BackgroundWorkers { alarm_watch: false, wake_timer: false, update_notifier: false });
+        let dev = edition::profile("Dev").unwrap();
+        assert_eq!(BackgroundWorkers::for_app(dev, App::Alarm), BackgroundWorkers { alarm_watch: false, wake_timer: false, update_notifier: false });
     }
 
     #[test]

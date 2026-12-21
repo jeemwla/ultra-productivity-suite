@@ -11,7 +11,8 @@
   --ink:#ffffff; --ink-2:rgba(255,255,255,.72); --ink-3:rgba(255,255,255,.46);
   --hover:rgba(255,255,255,.075); --press:rgba(255,255,255,.04); --open:rgba(255,255,255,.1);
   --bar:rgba(255,255,255,.55); --bar-active:#60cdff; --line:rgba(255,255,255,.12);
-  --font:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; --ease:cubic-bezier(.2,.9,.25,1);
+  /* Ease-out cubic: a steady glide that settles, not a jump that then crawls. */
+  --font:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; --ease:cubic-bezier(.33,1,.68,1);
 }
 @media (prefers-color-scheme: light){:root{ --ink:#000; --ink-2:rgba(0,0,0,.66); --ink-3:rgba(0,0,0,.42);
   --hover:rgba(0,0,0,.05); --press:rgba(0,0,0,.03); --open:rgba(0,0,0,.07); --bar:rgba(0,0,0,.42); --bar-active:#005fb8; --line:rgba(0,0,0,.1); }}
@@ -55,11 +56,12 @@ button:focus-visible{outline:2px solid var(--bar-active);outline-offset:-2px}
 .grp[aria-expanded=true]:hover .collapse-mark::after{background:var(--ink)}
 .grp.now,.grp.now .folder,.grp.now .collapse-mark{transition:none}
 @media(prefers-reduced-motion:reduce){.grp,.grp .folder,.grp .collapse-mark,.tray,.tray.open .win{transition:none!important}}
-/* Phone-style folder tile: up to 4 real app icons in a 2x2 grid, fully opaque, no overlap */
+/* Folder previews scale with the measured icon size, keeping each app recognizable on HiDPI taskbars. */
 .folder{position:relative;width:var(--app-icon-size,24px);height:var(--app-icon-size,24px);border-radius:6px;background:rgba(255,255,255,.14);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);
-  display:grid;grid-template-columns:repeat(2,calc(var(--app-icon-size,24px)*3/8));grid-template-rows:repeat(2,calc(var(--app-icon-size,24px)*3/8));gap:calc(var(--app-icon-size,24px)/12);padding:calc(var(--app-icon-size,24px)/12);place-content:center}
-.folder img,.folder .ph{width:calc(var(--app-icon-size,24px)*3/8);height:calc(var(--app-icon-size,24px)*3/8);border-radius:3px;display:block}
-.folder:not(:has(> :nth-child(3))){grid-template-rows:calc(var(--app-icon-size,24px)*3/8)}
+  display:grid;grid-template-columns:repeat(2,calc(var(--app-icon-size,24px)*5/12));grid-template-rows:repeat(2,calc(var(--app-icon-size,24px)*5/12));gap:calc(var(--app-icon-size,24px)/24);padding:calc(var(--app-icon-size,24px)/24);place-content:center}
+.folder img,.folder .ph{width:calc(var(--app-icon-size,24px)*5/12);height:calc(var(--app-icon-size,24px)*5/12);border-radius:3px;display:block;object-fit:contain}
+.folder.n2{grid-template-rows:calc(var(--app-icon-size,24px)/2);grid-template-columns:repeat(2,1fr);padding:0;gap:0}
+.folder.n2 img,.folder.n2 .ph{width:calc(var(--app-icon-size,24px)/2);height:calc(var(--app-icon-size,24px)/2)}
 .folder.n1{grid-template-columns:var(--app-icon-size,24px);grid-template-rows:var(--app-icon-size,24px);padding:0}.folder.n1 img,.folder.n1 .ph{width:var(--app-icon-size,24px);height:var(--app-icon-size,24px);border-radius:6px}
 .folder .more-n{position:absolute;right:-7px;top:-6px;min-width:14px;height:14px;padding:0 3px;border-radius:7px;background:#3a3a3a;color:#fff;
   font:600 9px/14px var(--font);text-align:center;font-variant-numeric:tabular-nums;box-shadow:0 0 0 2px #1c1c1c}
@@ -145,6 +147,7 @@ body.survey{overflow:auto;background:#f6f7f9;color:#111;font-size:14px;line-heig
 @media(max-width:360px){.dock-menu{grid-template-columns:repeat(2,minmax(max-content,1fr));padding:6px;gap:2px}}
 /* Windows contrast themes: kept last so it overrides the badge and bar colors above */
 @media (forced-colors: active){.runbar,.folder,.folder .more-n,.win .wn{forced-color-adjust:none}.runbar{background:CanvasText!important}.grp.has-active .runbar,.win.active .runbar{background:Highlight!important}.folder{background:Canvas;box-shadow:inset 0 0 0 1px CanvasText}.folder .more-n,.win .wn{background:CanvasText;color:Canvas;box-shadow:none}.collapse-mark::after{background:CanvasText}button:focus-visible{outline-color:Highlight}.wt.active{text-decoration:underline}}
+.dock-only [data-act="sentinel"],.dock-only [data-act="alarm"]{display:none}
 </style>
 </head>
 <body>
@@ -195,7 +198,12 @@ function beginStripPointer(event){
   stripPointerDown = true;
   // A moving native taskbar must not take the release event away from this button.
   const target = event.target.closest?.("button") || event.currentTarget;
-  target.setPointerCapture(event.pointerId);
+  try { target.setPointerCapture(event.pointerId); } catch { /* Windows may already own capture */ }
+  // Auto-hide can pull the WebView away before pointerup. Open on the primary
+  // mouse press; leave touch, keyboard and assistive clicks on their normal path.
+  if (event.pointerType === 'mouse' && event.button === 0 && target.dataset?.cat === '__menu' && invoke) {
+    handleDockClick(event);
+  }
 }
 $("strip").addEventListener("pointerdown", beginStripPointer, true);
 function finishStripPointer(){
@@ -304,15 +312,17 @@ function render(){
   const html = items.map((it, index) => {
     const ws = state.windows.filter(w => it.exes.includes(w.exe));
     if (!ws.length) return "";
-    ws.forEach(w => shown.add(w.hwnd));
     const cat = it.key, label = it.label || it.key;
     const uniq = it.exes.map(e => ws.find(w => w.exe === e)).filter(Boolean);
+    // A window can close between a layout snapshot and a redraw. Leave its last peer to Windows.
+    if (it.folder && uniq.length < 2) return "";
+    ws.forEach(w => shown.add(w.hwnd));
     const active = ws.some(w => w.active);
     // One app: a folder would only add a click, so show the app itself (never a one-app folder)
     if (!it.folder || uniq.length === 1) return `<div class="group solo" data-cat="${esc(cat)}">${appButton(uniq[0].exe, ws.filter(w => w.exe === uniq[0].exe))}</div>`;
     return `<div class="group" data-cat="${esc(cat)}">
       <button class="grp ${active ? "has-active" : ""} ${open === cat ? "now" : ""}" data-cat="${esc(cat)}" data-label="${esc(label)}" aria-expanded="${open === cat}" aria-controls="group-tray-${index}" aria-label="${esc((open === cat ? "Collapse " : "Expand ") + label)}">
-        <span class="folder" aria-hidden="true">${uniq.slice(0, 4).map(w => img(w.exe)).join("")}${uniq.length > 4 ? `<span class="more-n">${uniq.length}</span>` : ""}</span><span class="collapse-mark" aria-hidden="true"></span><span class="runbar"></span></button>
+        <span class="folder n${Math.min(uniq.length, 4)}" aria-hidden="true">${uniq.slice(0, 4).map(w => img(w.exe)).join("")}${uniq.length > 4 ? `<span class="more-n">${uniq.length}</span>` : ""}</span><span class="collapse-mark" aria-hidden="true"></span><span class="runbar"></span></button>
       <div id="group-tray-${index}" class="tray ${open === cat ? "open now" : ""}" aria-hidden="${open !== cat}" ${open !== cat ? "inert" : ""}><div class="inner">${uniq.map(u => appButton(u.exe, ws.filter(w => w.exe === u.exe))).join("")}</div></div></div>`;
   }).join("");
   shownHwnds = [...shown];
@@ -347,7 +357,7 @@ function scheduleReport(){
   requestAnimationFrame(send);
   setTimeout(send, 250);
 }
-/* Only windows the strip actually shows may lose their native button; the rest stay on the taskbar */
+/* Report what actually rendered for layout and health checks. Windows retains its own task list. */
 function report(){
   if (!invoke) return;
   let diagnostics;
@@ -370,6 +380,9 @@ function setOpen(cat){
   const prev = open; open = cat;
   if (cat === "__menu" || prev === "__menu") { render(); return; }
   if (pick && prev !== cat) { pick = null; render(); }  // a window list never outlives its folder
+  // A poll landing mid-slide would rebuild the strip and snap the folder to its end;
+  // poll() holds its render until this open or close transition has finished.
+  setOpen.settleUntil = Date.now() + 380;
   $("strip").querySelectorAll(".group:not(.solo)").forEach(g => {
     const isOpen = g.dataset.cat === cat, tray = g.querySelector(".tray"), b = g.querySelector(".grp,.more");
     b.setAttribute("aria-expanded", isOpen);
@@ -384,12 +397,16 @@ function setOpen(cat){
     if (isOpen) { // grow the window first, then slide in
       const w = tray.querySelector(".inner").scrollWidth;
       applyFocus();
-      if (invoke) invoke("set_strip_width", { width: Math.min(Math.ceil($("strip").scrollWidth + w) + 4, room() + 2) });
       // A covered or hidden strip can stop animation frames; the timer still opens
       // the folder at full size instead of leaving an empty bar.
       let slid = false;
       const slide = () => { if (slid || !g.isConnected || open !== g.dataset.cat) return; slid = true; tray.style.width = w + "px"; tray.classList.add("open"); };
-      requestAnimationFrame(slide); setTimeout(slide, 120);
+      // The native window grows on the tracker's next pass (it is woken at once); start the
+      // slide two frames later so the folder never slides into a window that is still narrow.
+      const afterGrow = () => requestAnimationFrame(() => requestAnimationFrame(slide));
+      if (invoke) Promise.resolve(invoke("set_strip_width", { width: Math.min(Math.ceil($("strip").scrollWidth + w) + 4, room() + 2) })).then(afterGrow, afterGrow);
+      else afterGrow();
+      setTimeout(slide, 160);
     } else { tray.style.width = "0px"; tray.classList.remove("open"); }
   });
   if (cat === null) applyFocus();
@@ -408,6 +425,7 @@ async function handleDockClick(e){
   const g = e.target.closest(".grp,.more"), w = e.target.closest(".win"), t = e.target.closest(".wt"), a = e.target.closest(".act");
   if (g) {
     if (g.dataset.cat === "__menu" && invoke) {
+      if (e.type === 'click' && e.pointerType === 'mouse' && e.detail > 0) return;
       if (menuOpening) return;
       menuOpening = true;
       closeAll();
@@ -486,7 +504,12 @@ async function poll(){
     state = s;
     // Commit the signature only after a successful render. Otherwise a transient
     // render exception would prevent retries while polling still looked healthy.
-    if (nsig !== sig) { render(); sig = nsig; }
+    const wait = ((typeof setOpen === "function" && setOpen.settleUntil) || 0) - Date.now();
+    if (nsig !== sig && wait > 0) {
+      clearTimeout(poll.deferred);
+      poll.deferred = setTimeout(() => { if (nsig !== sig) { render(); sig = nsig; } }, wait);
+    }
+    else if (nsig !== sig) { render(); sig = nsig; }
     else report();
     poll.error = null;
   } catch (error) { poll.error = String(error); }
@@ -494,7 +517,8 @@ async function poll(){
 /* ---------------- Update dot ----------------
    The core checks GitHub (cached for 6 hours); a dot on the menu chevron says a new version is out. */
 let CORE = "http://127.0.0.1:8081", SELF_UPDATE = true;
-if (invoke) invoke("edition_info").then((e) => { CORE = `http://127.0.0.1:${e.ports.alarm}`; SELF_UPDATE = e.self_update !== false; }).catch(() => {});
+if (invoke) invoke("edition_info").then((e) => { CORE = `http://127.0.0.1:${e.ports.alarm}`; SELF_UPDATE = e.self_update !== false;
+  if (e.app === 'dock') document.documentElement.classList.add('dock-only'); }).catch(() => {});
 let update = null;
 async function checkUpdate(){
   if (!SELF_UPDATE) { if (update) { update = null; render(); } return; }  // Dev: local builds only

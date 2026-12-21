@@ -6,6 +6,21 @@ const app=(n,extra={})=>({file:`${n}.exe`,exe:`C:\\Apps\\${n}.exe`,keep_entry:`\
 const cfg=()=>({categories:{Work:['apps']},order:['Work','Other'],overrides:{},keep:[]});
 const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject};};
 
+test('native buttons combine a whole category, excluding pins and Keep apps',()=>{
+  const c={...cfg(),native_folder_buttons:true,keep:['separate.exe']};
+  const apps=[app('pinned',{pinned:true}),app('separate'),...Array.from({length:8},(_,i)=>app(String(i)))];
+  assert.deepEqual(E.board(c,apps).map(x=>[!!x.folder,x.apps.length]),[[false,1],[false,1],[true,8]]);
+  assert.equal(E.board(c,[app('solo')])[0].folder,false);
+});
+
+test('default categories recognize AI clients and native app executables',()=>{
+  const c=require('../ultra_dock/config/organizer.json');
+  for(const n of ['DeepSeek Harness','rho-ui','UltraSuite4','PCSentinel4','UltraDock4','CodeRedAlarm4']){
+    const tile=E.board({...c,native_folder_buttons:true},[app(n)])[0];
+    assert.equal(tile.category,['DeepSeek Harness','rho-ui'].includes(n)?'AI':'Tools');
+  }
+});
+
 test('real folder algorithm splits at six and renders singleton remainders as apps',()=>{
   for(let n=0;n<=40;n++){
     const apps=Array.from({length:n},(_,i)=>app(String(i)));

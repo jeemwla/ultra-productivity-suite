@@ -20,6 +20,7 @@ from .net_monitor import get_live_ping_snapshot, run_on_demand_speedtest
 from .glinet_vpn import vpn_controller
 from . import speedtest
 from . import preferences
+from . import lighting
 
 VPN_OFF = {"supported": False, "message": "Enable router controls in Settings / Extras."}
 latest = {"hardware": {"live": False, "source": "starting", "groups": [], "summary": {}},
@@ -148,7 +149,7 @@ def _stale(previous):
 
 
 async def poll_once():
-    prefs = preferences.load()
+    prefs = preferences.effective()
     if PREVIEW:
         latest.update(PREVIEW.snapshot(), vpn=dict(VPN_OFF), preferences=prefs)
         history.append(history_sample(latest))
@@ -196,6 +197,8 @@ if PREVIEW:  # registered first so its fixture routes answer before the real one
     PREVIEW.register(app)
     print(f"[sentinel] preview mode ({PREVIEW_KIND}): fixture data, no changes to this PC")
 preferences.register(app)
+from . import configurations  # noqa: E402
+configurations.register(app)
 
 from . import power_context  # noqa: E402  optional local desktop PSU context, no hardware writes
 power_context.register(app)
@@ -230,12 +233,65 @@ class VPNTogglePayload(BaseModel):
     enable: Optional[bool] = None
 
 
+class LightingPayload(BaseModel):
+    device: str
+    zone: int
+    color: str
+    count: Optional[int] = None
+
+
+class FanFrame(BaseModel):
+    device: str
+    zone: int
+    pixels: str
+    sync_rings: bool = False
+
+
+@app.post("/api/lighting/frame")
+async def set_fan_frame(payload: FanFrame):
+    if os.environ.get("SENTINEL_PREVIEW"):
+        return {"ok": False, "error": "Preview does not write to hardware."}
+    if (not payload.device.startswith("native:") or len(payload.device) > 64
+            or payload.zone not in (-1, 0, 1, 2) or not 6 <= len(payload.pixels) <= 1536
+            or len(payload.pixels) % 6 or any(ch not in "0123456789abcdefABCDEF" for ch in payload.pixels)):
+        return {"ok": False, "error": "Invalid fan lighting frame."}
+    try:
+        await asyncio.to_thread(lighting.apply_frame, payload.device, payload.zone, payload.pixels,
+                                sync_rings=payload.sync_rings)
+        return {"ok": True}
+    except Exception:
+        return {"ok": False, "error": "Lighting paused. Close other RGB apps, check the LED count and refresh."}
+
+
+@app.get("/api/lighting")
+async def get_lighting():
+    try:
+        return {"devices": await asyncio.to_thread(lighting.list_devices), "sync_rings": True}
+    except Exception:
+        return {"devices": [], "error": "Could not access the motherboard lighting controller."}
+
+
+@app.post("/api/lighting")
+async def set_lighting(payload: LightingPayload):
+    if not payload.device or len(payload.device) > 256 or payload.zone < -1:
+        return {"ok": False, "error": "Invalid device or zone"}
+    if len(payload.color) != 7 or payload.color[0] != "#" or any(c not in "0123456789abcdefABCDEF" for c in payload.color[1:]):
+        return {"ok": False, "error": "Color must be #rrggbb"}
+    try:
+        await asyncio.to_thread(lighting.apply, payload.device, payload.zone, payload.color, payload.count)
+        return {"ok": True}
+    except OSError:
+        return {"ok": False, "error": "The lighting controller is busy or unavailable. Close other lighting tools and refresh."}
+    except Exception:
+        return {"ok": False, "error": "Could not apply the color. Refresh to check this connection."}
+
+
 @app.get("/")
 async def serve_dashboard():
     return FileResponse(os.path.join(os.path.dirname(__file__), "..", "frontend", "index.html"), headers={"Cache-Control": "no-cache"})
 
 
-UI_SCRIPTS = {"battery_view.js", "edit_layout.js", "sentinel_panels.js", "hardware_panels.js", "fan_motion.js"}
+UI_SCRIPTS = {"configurations.js", "battery_view.js", "edit_layout.js", "sentinel_panels.js", "hardware_panels.js", "fan_motion.js", "lighting.js", "fan_effects.js", "fan_curves.js", "fan_graphs.js", "fan_monitor.js", "resource_view.js"}
 
 
 @app.get("/ui/{name}", include_in_schema=False)
@@ -277,18 +333,18 @@ async def trigger_speedtest():
 
 @app.get("/api/vpn/status")
 async def get_vpn_status():
-    if not preferences.owner_extras_enabled():
+    if not preferences.owner_tools():
         raise HTTPException(404, "Not found")
-    if not preferences.load()["router_vpn"]:
+    if not preferences.effective()["router_vpn"]:
         return dict(VPN_OFF)
     return vpn_controller.status()
 
 
 @app.post("/api/vpn/toggle")
 async def toggle_glinet_vpn(payload: VPNTogglePayload):
-    if not preferences.owner_extras_enabled():
+    if not preferences.owner_tools():
         raise HTTPException(404, "Not found")
-    if not preferences.load()["router_vpn"]:
+    if not preferences.effective()["router_vpn"]:
         raise HTTPException(409, "Router VPN controls are disabled in Settings / Extras.")
     result = await vpn_controller.toggle_vpn(payload.enable)
     latest["vpn"] = result

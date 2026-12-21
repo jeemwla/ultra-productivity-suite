@@ -1,0 +1,9 @@
+[package]
+name = "ultra-lighting"
+version = "4.0.0-alpha.7"
+edition = "2021"
+publish = false
+
+[target.'cfg(windows)'.dependencies]
+sha2 = "0.10.9"
+windows = { version = "0.61.3", features = ["Devices_Lights", "Devices_Enumeration", "Foundation_Collections", "UI", "Win32_System_WinRT", "Win32_Foundation", "Win32_Security", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_System_SystemInformation"] }

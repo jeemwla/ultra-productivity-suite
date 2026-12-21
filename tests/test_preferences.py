@@ -3,7 +3,6 @@ import asyncio
 import copy
 import importlib.util
 import json
-import os
 import tempfile
 import unittest
 from collections import deque
@@ -29,10 +28,6 @@ class Preferences(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory(dir=ROOT / "private")
         self.addCleanup(self.temp.cleanup)
         self.file = Path(self.temp.name) / "preferences.json"
-        # Persistence tests run as Dev, where router extras can be saved; OwnerExtras covers Public.
-        owner = patch.dict(os.environ, {"ULTRASUITE_OWNER_FEATURES": "1"})
-        owner.start()
-        self.addCleanup(owner.stop)
 
     def test_public_defaults_off_and_battery_automatic(self):
         value = prefs.load(_test_path=self.file)

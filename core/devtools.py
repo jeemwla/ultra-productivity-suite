@@ -31,6 +31,27 @@ THEMES = {"system", "light", "dark", "midnight", "sakura", "matcha", "ember", "a
 _upd = {"at": 0.0, "data": None}
 ALARM_PORT = int(os.environ.get("ULTRASUITE_ALARM_PORT", "8081"))
 UPDATE_ALARM_MARGIN_SEC = 30 * 60
+INSTALLERS = {"suite": "UltraSuite", "sentinel": "PCSentinel", "alarm": "CodeRedAlarm"}
+
+
+async def update_release(client, product):
+    """Latest vX.Y.Z stays suite-only for legacy clients that install the first exe.
+    Publish standalone installers separately under apps-vX.Y.Z, never marked Latest.
+    """
+    base = f"https://api.github.com/repos/{REPO}/releases"
+    release = (await client.get(f"{base}/latest")).json()
+    match = re.fullmatch(r"v([0-9]+\.[0-9]+\.[0-9]+)", release.get("tag_name", ""))
+    if not match:
+        raise ValueError("Unexpected latest release tag")
+    number = match[1]
+    if product != "suite":
+        tag = f"apps-v{number}"
+        release = (await client.get(f"{base}/tags/{tag}")).json()
+        if release.get("tag_name") != tag:
+            raise ValueError("Unexpected apps release tag")
+    name = f"{INSTALLERS[product]}-Setup-{number}-x64.exe"
+    matches = [a for a in release.get("assets", []) if a.get("name") == name]
+    return number, release, matches[0] if len(matches) == 1 else None
 
 
 def expected_sha256(asset):
@@ -218,6 +239,7 @@ def write_json_atomic(path, value):
 
 
 def add_shared_routes(app, frontend_dir: str):
+    product = os.environ.get("ULTRASUITE_APP", "suite")
     dev = os.environ.get("ULTRASUITE_DEV") == "1"
     edition = os.environ.get("ULTRASUITE_EDITION", "Public")
     self_update = edition != "Dev" and os.environ.get("ULTRASUITE_SELF_UPDATE") != "0"
@@ -282,23 +304,22 @@ def add_shared_routes(app, frontend_dir: str):
         if not self_update:
             cur = version()
             return {"current": cur, "latest": cur, "available": False, "edition": edition}
-        if _upd["data"] and not force and time.time() - _upd["at"] < 6 * 3600:
+        if _upd.get("product") == product and _upd["data"] and not force and time.time() - _upd["at"] < 6 * 3600:
             return _upd["data"]
         cur = version()
         out = {"current": cur, "latest": cur, "available": False}
         try:
             async with httpx.AsyncClient(timeout=8, headers={"Accept": "application/vnd.github+json", "User-Agent": "ultra-suite"}) as c:
-                r = (await c.get(f"https://api.github.com/repos/{REPO}/releases/latest")).json()
-            tag = r.get("tag_name") or cur
-            asset = next((a for a in r.get("assets", []) if a.get("name", "").lower().endswith(".exe") and "laptop" not in a["name"].lower()), None)
-            out.update(latest=tag.lstrip("vV"), available=_vtuple(tag) > _vtuple(cur), notes=(r.get("body") or "")[:4000],
+                tag, r, asset = await update_release(c, product)
+            out.update(latest=tag, available=bool(asset and asset.get("browser_download_url")) and _vtuple(tag) > _vtuple(cur),
+                       notes=(r.get("body") or "")[:4000],
                        summary=summarize_notes(r.get("body") or ""),
                        url=r.get("html_url"), asset=asset.get("browser_download_url") if asset else None,
                        asset_sha256=expected_sha256(asset),
                        published=r.get("published_at"))
         except Exception as exc:
             out["error"] = exc.__class__.__name__
-        _upd.update(at=time.time(), data=out)
+        _upd.update(at=time.time(), data=out, product=product)
         return out
 
     @app.post("/api/update/install")
@@ -311,6 +332,8 @@ def add_shared_routes(app, frontend_dir: str):
         if not info.get("asset_sha256"):
             raise HTTPException(409, "This release has no published checksum, so it can't be verified. Download it from GitHub instead.")
         async def check_alarm_state():
+            if product == "sentinel":  # this installer never restarts an alarm process
+                return None
             try:
                 async with httpx.AsyncClient(timeout=5) as c:
                     nxt = await c.get(f"http://127.0.0.1:{ALARM_PORT}/api/next")
@@ -335,7 +358,7 @@ def add_shared_routes(app, frontend_dir: str):
                     async with c.stream("GET", info["asset"]) as r:
                         r.raise_for_status()
                         # A unique candidate cannot overwrite an older download or unrelated file.
-                        with tempfile.NamedTemporaryFile(prefix="UltraSuite-Setup-", suffix=".exe", delete=False) as f:
+                        with tempfile.NamedTemporaryFile(prefix=f"{INSTALLERS[product]}-Setup-", suffix=".exe", delete=False) as f:
                             dest = f.name
                             async for chunk in r.aiter_bytes():
                                 h.update(chunk)

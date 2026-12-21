@@ -568,6 +568,8 @@ async def collect_hardware_telemetry() -> Dict:
            "cooling": cooling_report(glist), "power": power_report(glist, summary), "drives": drives,
            "device": info, "monitors": _mon_cache["data"], "sensor_count": sum(len(g["sensors"]) for g in glist)}
     from . import sensor_setup
+    if source_id == "helper" and health and health.get("sample_time"):
+        out["cooling"]["sample_time"] = health["sample_time"]
     out["sensor_setup"] = sensor_setup.guide(_mon_cache["data"], _mon_cache.get("drivers"), level, glist,
                                              helper=helper, source_id=source_id)
     if level == "basic":

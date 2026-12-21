@@ -111,6 +111,16 @@ code{font-family:var(--font-mono);font-size:var(--t-1);color:var(--ink-2);word-b
 .tile .member > button[data-file]:not(:disabled):hover{background:var(--hover);color:var(--ink)}
 .tile .member .remove{padding:2px var(--s-2);border-radius:var(--r-2);transition:background var(--d-1) var(--ease)}
 .tile .member .remove:hover{background:var(--accent-soft)}
+#app-board .tile[data-folder] .members{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s-2);align-items:start}
+#app-board .tile[data-folder] .member{min-width:0}
+#app-board .tile[data-folder] .member > button[data-file]{width:100%;min-width:0;min-height:56px}
+#app-board .tile[data-folder] .member > button[data-file] img,
+#app-board .tile[data-folder] .member > button[data-file] .ph{width:clamp(32px,3rem,48px);height:clamp(32px,3rem,48px);object-fit:contain}
+/* In two-app groups, give each icon generous room; larger groups keep a compact 2x2+ layout. */
+#app-board .tile[data-folder] .members:has(> .member:nth-child(3)) .member > button[data-file] img,
+#app-board .tile[data-folder] .members:has(> .member:nth-child(3)) .member > button[data-file] .ph{width:32px;height:32px}
+@media (max-width:400px){#app-board .tile[data-folder] .member > button[data-file]{min-height:48px;padding:var(--s-1)}#app-board .tile[data-folder] .member > button[data-file] img,#app-board .tile[data-folder] .member > button[data-file] .ph{width:clamp(28px,12vw,40px);height:clamp(28px,12vw,40px)}}
+#app-board .tile[data-folder] .member > button[data-file]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 #editor-help{font-size:var(--t-2)}
 /* In edit mode (app buttons enabled) every tile shows a dashed edge: each one is a place an app can be dropped */
 .board:has(button[data-file]:not(:disabled)) .tile{border-style:dashed;border-color:var(--line-2)}
@@ -121,14 +131,14 @@ code{font-family:var(--font-mono);font-size:var(--t-1);color:var(--ink-2);word-b
 <main>
   <section class="hero" aria-labelledby="title">
     <img src="hubicons/dock.png" alt="" />
-    <div class="grow"><h1 id="title">Dock settings</h1><p id="note">Loading…</p></div>
+    <div class="grow"><h1 id="title">Dock settings</h1><small id="installed-version"></small><p id="note">Loading…</p></div>
     <span class="pill" id="pill">Checking</span>
     <button class="sw" role="switch" id="dock-on" aria-checked="false" aria-label="Ultra Dock on"></button>
   </section>
 
   <section class="card" aria-labelledby="h-layout">
     <h2 id="h-layout">Layout</h2>
-    <p class="lead">How the Dock shows the apps you have open. Folders hold up to 6 apps and never just one.</p>
+    <p class="lead">Group two or more apps. Choose native buttons to avoid extra shortcuts on the taskbar.</p>
     <div class="row">
       <label class="txt" for="organize"><b>Group apps into folders</b><span>Off: every app keeps its normal taskbar button.</span></label>
       <button class="sw" role="switch" id="organize" aria-checked="false" aria-label="Group apps into folders"></button>
@@ -138,7 +148,7 @@ code{font-family:var(--font-mono);font-size:var(--t-1);color:var(--ink-2);word-b
       <button class="sw" role="switch" id="window-list" aria-checked="false" aria-label="Window list on click"></button>
     </div>
     <div class="row">
-      <label class="txt" for="native-folders"><b>Native folder buttons</b><span>On: each folder becomes one taskbar button with its apps inside, and Alt+Tab keeps every window. Folders leave the Dock strip.</span></label>
+      <label class="txt" for="native-folders"><b>Native folder buttons</b><span>On: Windows can combine each folder into one taskbar button. Choose Always in Windows taskbar settings to keep them combined. Off: the Dock adds live folders alongside your normal buttons. Alt+Tab keeps every window in both modes.</span></label>
       <button class="sw" role="switch" id="native-folders" aria-checked="false" aria-label="Native folder buttons"></button>
     </div>
     <div class="row">
@@ -296,7 +306,7 @@ function renderBoard(){
   for(const file of selectedApps) if(!available.has(file)) selectedApps.delete(file);
   const q = $("find").value.trim().toLowerCase();
   $("group-apps").disabled = selectedApps.size<2;
-  $("app-board").innerHTML = DockEditor.board(S.config,S.apps,S.organize?S.cap:S.apps.length).filter(item=>!q || item.apps.some(a=>a.name.toLowerCase().includes(q)||a.file.toLowerCase().includes(q))).map(item => {
+  $("app-board").innerHTML = DockEditor.board(S.config,S.apps,S.organize?(S.config.native_folder_buttons?null:S.cap):S.apps.length).filter(item=>!q || item.apps.some(a=>a.name.toLowerCase().includes(q)||a.file.toLowerCase().includes(q))).map(item => {
     const members = item.apps.map(a=> {
       const u=iconFor(a);
       return `<div class="member"><button type="button" data-file="${esc(a.file)}" draggable="false" aria-pressed="${selectedApps.has(a.file)}" aria-label="Select ${esc(a.name)}" ${!editing||a.pinned?'disabled':''}>${u?`<img src="${esc(u)}" alt="" draggable="false" data-icon="${esc(a.exe)}">`:`<span class="ph" data-icon="${esc(a.exe)}"></span>`}<br>${esc(a.name)}</button>${editing&&item.folder&&!a.pinned?`<button class="remove" data-out="${esc(a.file)}">Move ${esc(a.name)} out</button>`:''}</div>`;
@@ -308,9 +318,9 @@ async function applyGroup(files, name, existing){
   try {
     change(DockEditor.group(S.config,S.apps,files,name,existing)); selectedApps.clear();
     await save(); if(dirty)return;
-    if(S.cap!==null) await queueCap('auto');
+    if(!S.config.native_folder_buttons && S.cap!==null) await queueCap('auto');
     renderApps(); renderCats(); renderKeep();
-    $("editor-message").textContent=S.cap===null?`Grouped in ${name}.`:`Folder saved. Choose Automatic to show it on the taskbar.`;
+    $("editor-message").textContent=S.config.native_folder_buttons||S.cap===null?`Grouped in ${name}.`:`Folder saved. Choose Automatic to show it on the taskbar.`;
   }
   catch(error){ $("editor-message").textContent=error.message; status(error.message,true); }
 }
@@ -318,7 +328,7 @@ $("edit-mode").onclick = () => {
   editing=!editing; dragging=null; selectedApps.clear(); hover.reset();
   $("edit-mode").textContent=editing?'Done':'Edit'; $("edit-mode").setAttribute('aria-pressed',String(editing));
   $("edit-tools").hidden=!editing;
-  $("editor-help").textContent=editing?'Drag an app onto another app or folder, or select apps and choose Group selected. Grouping switches the app count to Automatic so your folder appears on the taskbar.':'Edit the app grid to create folders. Category controls remain below.';
+  $("editor-help").textContent=editing?'Drag an app onto another app or folder, or select apps and choose Group selected. In strip mode, grouping switches the app count to Automatic.':'Edit the app grid to create folders. Category controls remain below.';
   renderBoard(); if(!editing) save();
 };
 $("group-apps").onclick=()=>applyGroup([...selectedApps],$("folder-name").value,false);
@@ -388,6 +398,9 @@ function renderTop(){
   $("organize").setAttribute("aria-checked", String(S.organize)); $("organize").disabled = !on;
   $("window-list").setAttribute("aria-checked", String(S.config.inline_window_list === true));
   $("native-folders").setAttribute("aria-checked", String(S.config.native_folder_buttons === true));
+  for (const id of ["window-list", "cap-label"]) {
+    $(id).closest(".row").style.display = S.config.native_folder_buttons ? "none" : "";
+  }
   renderCap();
   $("path").textContent = S.path || "";
 }
@@ -452,7 +465,7 @@ async function refresh(keepConfig, readCap = false){
 /* ---------- events ---------- */
 $("dock-on").onclick = async () => { if (!invoke) return; const on = !S.dock_on; S.dock_on = on; renderTop(); try { await invoke("hub_set_dock", { on }); } catch {} refresh(true); };
 $("window-list").onclick = () => { change({ ...S.config, inline_window_list: S.config.inline_window_list !== true }); renderTop(); };
-$("native-folders").onclick = () => { change({ ...S.config, native_folder_buttons: S.config.native_folder_buttons !== true }); renderTop(); };
+$("native-folders").onclick = () => { change({ ...S.config, native_folder_buttons: S.config.native_folder_buttons !== true }); renderTop(); renderBoard(); };
 $("organize").onclick = async () => { if (!invoke || !S.dock_on) return; S.organize = !S.organize; renderTop(); try { await invoke("set_organize", { on: S.organize }); } catch {} refresh(true); };
 $("cap-minus").onclick = () => queueCap(-1);
 $("cap-plus").onclick = () => queueCap(1);
@@ -509,6 +522,7 @@ async function loadEdition(){
   if (!invoke) return;
   try {
     const e = await invoke("edition_info");
+    if (e?.version) $("installed-version").textContent = `v${e.version} · ${e.edition === 'Dev' ? 'Dev' : 'Public'}`;
     if (!e || e.edition !== "Dev") return;
     document.querySelectorAll('img[src^="hubicons/"]').forEach(i => { i.src = i.getAttribute("src").replace("hubicons/", "hubicons/dev/"); });
     const name = (e.names && e.names.dock) || "Ultra Dock (Dev)";

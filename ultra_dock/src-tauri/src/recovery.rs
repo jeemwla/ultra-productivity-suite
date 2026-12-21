@@ -190,6 +190,20 @@ mod win {
         result
     }
 
+    // The transaction lock must be held by every caller. Removing only a validated,
+    // acknowledged empty journal is safe; nonempty intents always use atomic replacement.
+    fn persist_journal(path: &Path, journal: &Journal) -> io::Result<()> {
+        if journal.windows.is_empty() {
+            match fs::remove_file(path) {
+                Ok(()) => Ok(()),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+                Err(e) => Err(e),
+            }
+        } else {
+            atomic_save(path, journal)
+        }
+    }
+
     fn load(path: &Path, owner: Owner) -> io::Result<Journal> {
         let file = fs::File::open(path)?;
         let mut bytes = vec![];
@@ -218,24 +232,6 @@ mod win {
         CURRENT.get_or_init(|| process_owner(std::process::id()).map(|owner| Mutex::new(State { journal: Journal::new(owner), hidden: HashSet::new() }))).as_ref()
     }
 
-    pub fn hide_window(hwnd: isize, reapply: bool, taskbar: &ITaskbarList) -> bool {
-        let Some(window) = window_owner(hwnd) else { return false; };
-        let Some(mut state) = state().and_then(|s| s.lock().ok()) else { return false; };
-        if !reapply && state.hidden.contains(&window) { return true; }
-        let owner = state.journal.owner;
-        let Some(_lock) = lock_generation(owner) else { return false; };
-        let path = journal_path(owner);
-        let previously_hidden = state.hidden.contains(&window);
-        let success = if state.journal.windows.contains(&window) && path.is_file() {
-            unsafe { taskbar.DeleteTab(HWND(hwnd as _)).is_ok() }
-        } else {
-            state.journal.hide_with(window, |journal| atomic_save(&path, journal), || unsafe { taskbar.DeleteTab(HWND(hwnd as _)).is_ok() })
-        };
-        if success { state.hidden.insert(window); }
-        success || previously_hidden
-    }
-
-    pub fn restore_window(hwnd: isize, taskbar: &ITaskbarList) { let _ = restore_current(Some(hwnd), taskbar); }
     pub fn restore_all(taskbar: &ITaskbarList) -> io::Result<()> { restore_current(None, taskbar) }
     /// Read-only view of this process's unacknowledged intents, for recovery access in the strip.
     /// This neither acknowledges recovery nor reads profile files. Unknown identity stays pending;
@@ -256,7 +252,7 @@ mod win {
         let owner = state.journal.owner;
         let Some(_lock) = lock_generation(owner) else { return; };
         let path = journal_path(owner);
-        let _ = state.journal.restore_with(|w| !unsafe { IsWindow(Some(HWND(w.hwnd as _))).as_bool() }, |j| atomic_save(&path, j));
+        let _ = state.journal.restore_with(|w| !unsafe { IsWindow(Some(HWND(w.hwnd as _))).as_bool() }, |j| persist_journal(&path, j));
         let outstanding: HashSet<_> = state.journal.windows.iter().copied().collect();
         state.hidden.retain(|w| outstanding.contains(w));
     }
@@ -273,9 +269,13 @@ mod win {
         if records.iter().any(|r| r.path == path && r.journal.windows != state.journal.windows) {
             return Err(io::Error::other("own recovery journal disagrees with memory"));
         }
+        if state.journal.windows.is_empty() {
+            if records.iter().any(|r| r.path == path) { let _ = persist_journal(&path, &state.journal); }
+            return Ok(());
+        }
         let others: Vec<_> = records.into_iter().filter(|r| r.path != path).map(|r| r.journal).collect();
         let result = restore_unclaimed(&mut state.journal, &others, owner_alive,
-            |w| (only.is_none() || only == Some(w.hwnd)) && restore(w, taskbar), |j| atomic_save(&path, j));
+            |w| (only.is_none() || only == Some(w.hwnd)) && restore(w, taskbar), |j| persist_journal(&path, j));
         let outstanding: HashSet<_> = state.journal.windows.iter().copied().collect();
         state.hidden.retain(|w| outstanding.contains(w));
         result
@@ -288,16 +288,21 @@ mod win {
         let Ok(mut records) = scan_roots(&roots) else { return; };
         for index in 0..records.len() {
             if records[index].journal.owner == owner {
-                let _ = recover_record(&mut records, index, owner_alive, |w| restore(w, taskbar), atomic_save);
+                let _ = recover_record(&mut records, index, owner_alive, |w| restore(w, taskbar), persist_journal);
             }
         }
     }
 
     fn recover_record(records: &mut [Record], index: usize, alive: impl Fn(Owner) -> Option<bool>,
         restore: impl Fn(&Window) -> bool, persist: impl Fn(&Path, &Journal) -> io::Result<()>) -> io::Result<()> {
+        // Older versions left empty acknowledgements. The caller verified the owner is dead.
+        if records[index].journal.windows.is_empty() {
+            // No recovery intent remains, so a locked file can wait for a later pass.
+            let _ = persist(&records[index].path, &records[index].journal);
+            return Ok(());
+        }
         let others: Vec<_> = records.iter().enumerate().filter(|(i, _)| *i != index).map(|(_, r)| r.journal.clone()).collect();
         let record = &mut records[index];
-        // Keep the durable empty document as acknowledgement, avoiding unchecked deletion failures.
         restore_unclaimed(&mut record.journal, &others, alive, restore, |j| persist(&record.path, j))
     }
 
@@ -309,16 +314,18 @@ mod win {
         let me = process_owner(std::process::id()).ok_or_else(|| io::Error::other("current process identity unavailable"))?;
         let _lock = lock_generation(me).ok_or_else(|| io::Error::other("recovery transaction lock unavailable"))?;
         let mut records = scan_roots(&journal_roots()?)?;
-        recover_records(&mut records, owner_alive, |w| restore(w, taskbar), atomic_save)
+        recover_records(&mut records, owner_alive, |w| restore(w, taskbar), persist_journal)
     }
 
     fn recover_records(records: &mut [Record], alive: impl Fn(Owner) -> Option<bool>,
         restore: impl Fn(&Window) -> bool, persist: impl Fn(&Path, &Journal) -> io::Result<()>) -> io::Result<()> {
         let mut complete = true;
         for index in 0..records.len() {
-            if records[index].journal.windows.is_empty() { continue; }
             match alive(records[index].journal.owner) {
-                Some(false) => { if recover_record(records, index, &alive, &restore, &persist).is_err() { complete = false; } }
+                Some(false) => {
+                    if recover_record(records, index, &alive, &restore, &persist).is_err() { complete = false; }
+                }
+                _ if records[index].journal.windows.is_empty() => {}, // empty live journals carry no recovery intent
                 _ => complete = false, // a live or inaccessible prior owner is not restoration acknowledgement
             }
         }
@@ -361,6 +368,21 @@ mod win {
         fn window(hwnd: isize) -> Window { Window { hwnd, process: owner(7) } }
 
         #[test]
+        fn only_empty_journals_with_confirmed_dead_owners_are_pruned() {
+            let fixture = Fixture::new();
+            let dead = fixture.write("Dev", &Journal::new(owner(1)));
+            let live = fixture.write("Public", &Journal::new(owner(2)));
+            let unknown = fixture.write("Dev", &Journal::new(owner(3)));
+            let mut records = scan_roots(&fixture.roots()).unwrap();
+            recover_records(&mut records, |_| Some(false), |_| panic!("no AddTab"),
+                |_, _| Err(io::Error::other("locked empty file"))).unwrap();
+            assert!(dead.exists());
+            recover_records(&mut records, |o| match o.pid { 1 => Some(false), 2 => Some(true), _ => None },
+                |_| panic!("empty files cannot need AddTab"), persist_journal).unwrap();
+            assert!(!dead.exists() && live.exists() && unknown.exists());
+        }
+
+        #[test]
         fn checked_gate_retries_partial_dead_owner_recovery_and_failed_persistence() {
             let fixture = Fixture::new();
             let dead = Journal { windows: vec![window(1), window(2)], ..Journal::new(owner(1)) };
@@ -373,8 +395,8 @@ mod win {
             assert_eq!(load(&path, owner(1)).unwrap().windows, vec![window(2)]);
             // Restart from disk, rather than relying on an in-memory success flag.
             let mut records = scan_roots(&fixture.roots()).unwrap();
-            recover_records(&mut records, |_| Some(false), |_| true, atomic_save).unwrap();
-            assert!(load(&path, owner(1)).unwrap().windows.is_empty());
+            recover_records(&mut records, |_| Some(false), |_| true, persist_journal).unwrap();
+            assert!(!path.exists());
         }
 
         #[test]
@@ -472,7 +494,7 @@ mod win {
 }
 
 #[cfg(windows)]
-pub use win::{hide_window, journal_roots, owner_alive, own_pending_windows, process_owner, prune_closed, recover_owner, recover_previous, restore_all, restore_window};
+pub use win::{journal_roots, owner_alive, own_pending_windows, process_owner, recover_owner, recover_previous, restore_all};
 
 #[cfg(test)]
 mod tests {

@@ -116,6 +116,11 @@ Invoke-Csc -What "Sensor helper" -Arguments ($common + @("/target:exe", "/out:$e
     ($libs | ForEach-Object { "/reference:$_" }) + $sources)
 foreach ($l in $libs) { Copy-Item -LiteralPath $l -Destination $stage }
 
+# Optional interactive fan test. Separate executable; the service remains read-only.
+$fanTest = Join-Path $stage "SentinelFanTest.exe"
+Invoke-Csc -What "Fan test" -Arguments ($common + @("/target:winexe", "/out:$fanTest", "/reference:$Fx\System.Windows.Forms.dll", "/reference:$Fx\System.Drawing.dll") +
+    ($libs | ForEach-Object { "/reference:$_" }) + @(Join-Path $Src "calibration\FanTest.cs"))
+
 # Binding redirects to the exact library versions shipped next to the exe.
 $redirects = foreach ($l in $libs) {
     $n = [Reflection.AssemblyName]::GetAssemblyName($l)
@@ -135,6 +140,7 @@ $($redirects -join "`r`n")
   </runtime>
 </configuration>
 "@
+[IO.File]::WriteAllText("$fanTest.config", $config, (New-Object Text.UTF8Encoding($false)))
 [IO.File]::WriteAllText("$exe.config", $config, (New-Object Text.UTF8Encoding($false)))
 $notices = [IO.File]::ReadAllText((Join-Path $Src "THIRD_PARTY_NOTICES.txt"))
 foreach ($l in $licenses) {
