@@ -17,7 +17,8 @@ A sidebar (a compact bar on narrow windows) lists the pages, each with a one-lin
 | Overview | Health, live tiles and quick controls |
 | Performance | CPU, graphics and memory over the last 2 minutes |
 | Cooling | Available fan speeds, curve previews, saved profiles and a separate calibration test |
-| Power | System power, power plans and display refresh rates |
+| Power | System power, power plans, display refresh rates and a power supply check |
+| Hardware | Every display, graphics card, memory module, drive and network adapter |
 | Storage | Drive health, wear and space |
 | Network | Connection quality, latency and speed tests |
 | Speed test | Ping, download and upload in about 25 seconds |

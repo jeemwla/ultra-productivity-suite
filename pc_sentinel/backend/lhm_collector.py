@@ -187,13 +187,89 @@ _FC_CACHE = {"path": None, "mtime": 0, "data": None}
 _PEAK_RPM: Dict[str, float] = {}
 
 
+_FC_PATH = {"at": 0.0, "path": None}
+
+
+def _documents_folder():
+    """The real Documents folder, including a OneDrive-redirected one (Known Folder API), or None."""
+    if os.name != "nt":
+        return None
+    try:
+        import ctypes
+        import uuid
+        from ctypes import wintypes
+
+        class GUID(ctypes.Structure):
+            _fields_ = [("Data1", wintypes.DWORD), ("Data2", wintypes.WORD), ("Data3", wintypes.WORD), ("Data4", ctypes.c_ubyte * 8)]
+
+        u = uuid.UUID("{FDD39AD0-238F-46AF-ADB4-6C85480369C7}")  # FOLDERID_Documents
+        g = GUID(u.fields[0], u.fields[1], u.fields[2], (ctypes.c_ubyte * 8)(*u.bytes[8:]))
+        out = ctypes.c_wchar_p()
+        if ctypes.windll.shell32.SHGetKnownFolderPath(ctypes.byref(g), 0, None, ctypes.byref(out)) != 0:
+            return None
+        try:
+            return out.value
+        finally:
+            ctypes.windll.ole32.CoTaskMemFree(out)
+    except Exception:
+        return None
+
+
+def fancontrol_bases(environ=None, running_exes=(), documents=None, drives=()):
+    """Folders FanControl (Rem0o) may live in, on any PC: the folder of a running FanControl.exe first, then
+    Program Files, per-user installs, the Documents folder (OneDrive-redirected too) and X:\\FanControl on every
+    fixed drive (the portable zip's usual spot)."""
+    environ = os.environ if environ is None else environ
+    bases = [os.path.dirname(e) for e in running_exes if e]
+    for var in ("ProgramFiles(x86)", "ProgramW6432", "ProgramFiles"):
+        if environ.get(var):
+            bases.append(os.path.join(environ[var], "FanControl"))
+    if environ.get("LOCALAPPDATA"):
+        bases.append(os.path.join(environ["LOCALAPPDATA"], "Programs", "FanControl"))
+    for docs in (documents, os.path.join(environ["USERPROFILE"], "Documents") if environ.get("USERPROFILE") else None):
+        if docs:
+            bases.append(os.path.join(docs, "FanControl"))
+    for root in drives:
+        bases.append(os.path.join(root, "FanControl"))
+    seen, out = set(), []
+    for b in bases:
+        k = os.path.normcase(os.path.normpath(b))
+        if k not in seen:
+            seen.add(k)
+            out.append(b)
+    return out
+
+
+def _fancontrol_config_path():
+    """Cached for a minute: finding the folder lists processes and drives, which is too slow for every second."""
+    explicit = os.getenv("FANCONTROL_CONFIG", "")
+    if explicit and os.path.exists(explicit):
+        return explicit
+    now = time.time()
+    if now - _FC_PATH["at"] < 60 and (_FC_PATH["path"] is None or os.path.exists(_FC_PATH["path"])):
+        return _FC_PATH["path"]
+    running, drives = [], []
+    try:
+        import psutil
+        for p in psutil.process_iter(["name"]):
+            if (p.info.get("name") or "").lower() == "fancontrol.exe":
+                try:
+                    running.append(p.exe())
+                except Exception:
+                    pass
+        drives = [d.mountpoint for d in psutil.disk_partitions(all=False) if "fixed" in (d.opts or "").lower() or not d.opts]
+    except Exception:
+        pass
+    path = next((p for p in (os.path.join(b, "Configurations", "userConfig.json")
+                             for b in fancontrol_bases(running_exes=running, documents=_documents_folder(), drives=drives))
+                 if os.path.exists(p)), None)
+    _FC_PATH.update(at=now, path=path)
+    return path
+
+
 def _fancontrol_config():
     """FanControl (Rem0o) user config, if installed: fan nicknames and which curve drives each fan."""
-    cands = [os.getenv("FANCONTROL_CONFIG", "")]
-    for base in (r"D:\FanControl", r"C:\FanControl", os.path.expandvars(r"%ProgramFiles(x86)%\FanControl"),
-                 os.path.expandvars(r"%ProgramFiles%\FanControl"), os.path.expandvars(r"%USERPROFILE%\Documents\FanControl")):
-        cands.append(os.path.join(base, "Configurations", "userConfig.json"))
-    path = next((p for p in cands if p and os.path.exists(p)), None)
+    path = _fancontrol_config_path()
     if not path:
         return None
     mt = os.path.getmtime(path)
@@ -376,8 +452,8 @@ def _wmi_groups() -> Optional[List[dict]]:
         return _wmi_cache["groups"]
     import json, subprocess
     try:
-        raw = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", WMI_PS], capture_output=True, text=True,
-                             timeout=12, creationflags=0x08000000).stdout.strip()
+        from .console_text import run, UTF8_PS
+        raw = run(["powershell", "-NoProfile", "-NonInteractive", "-Command", UTF8_PS + WMI_PS], timeout=12).stdout.strip()
         d = json.loads(raw) if raw else None
     except Exception:
         d = None

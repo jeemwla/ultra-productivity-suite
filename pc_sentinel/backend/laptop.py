@@ -31,12 +31,8 @@ _cache = {}
 
 def _ps(cmd: str, timeout=20) -> str:
     """PowerShell output, or "" when PowerShell is missing, hangs past the timeout or fails to start."""
-    try:
-        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", cmd], capture_output=True, text=True,
-                           timeout=timeout, creationflags=NO_WINDOW if IS_WIN else 0)
-    except (OSError, subprocess.SubprocessError):
-        return ""
-    return (r.stdout or "").strip()
+    from .console_text import powershell  # UTF-8 output, so non-English names read correctly
+    return powershell(cmd, timeout=timeout).strip()
 
 
 _locks = {}

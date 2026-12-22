@@ -31,11 +31,8 @@ NO_WINDOW = 0x08000000
 
 
 def _ps(cmd: str, timeout=15) -> str:
-    try:
-        return subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", cmd], capture_output=True, text=True,
-                              timeout=timeout, creationflags=NO_WINDOW if IS_WIN else 0).stdout
-    except Exception:
-        return ""
+    from .console_text import powershell  # UTF-8 output, so non-English names read correctly
+    return powershell(cmd, timeout=timeout)
 
 
 # ----------------------------------------------------------------------------- PDH (Windows performance counters)
@@ -183,22 +180,46 @@ MONITORS = {
 
 
 def detect_monitors() -> dict:
-    running = {p.info["name"].lower() for p in psutil.process_iter(["name"]) if p.info.get("name")}
+    running, lhm_paths = set(), []
+    for p in psutil.process_iter(["name"]):
+        name = (p.info.get("name") or "").lower()
+        if name:
+            running.add(name)
+        if name == "librehardwaremonitor.exe":
+            try:
+                lhm_paths.append(p.exe())
+            except Exception:
+                pass
     found = [name for name, exes in MONITORS.items() if any(e.lower() in running for e in exes)]
-    lhm_installed = bool(shutil.which("LibreHardwareMonitor")) or any(
-        os.path.exists(p) for p in (os.path.expandvars(r"%ProgramFiles%\LibreHardwareMonitor\LibreHardwareMonitor.exe"),))
-    if not lhm_installed:
-        base = os.path.expandvars(r"%LOCALAPPDATA%\Microsoft\WinGet\Packages")
-        if os.path.isdir(base):
-            lhm_installed = any(d.lower().startswith("librehardwaremonitor") for d in os.listdir(base))
+    from .system_tools import find_lhm
+    lhm_installed = bool(lhm_paths) or bool(find_lhm(running=lhm_paths))
     return {"running": found, "lhm_installed": lhm_installed, "lhm_running": "LibreHardwareMonitor" in found}
+
+
+def nvidia_smi_path(environ=None, exists=os.path.exists, which=shutil.which):
+    """nvidia-smi from PATH, else the copy the NVIDIA driver puts in the Windows folder (on any drive letter)."""
+    environ = os.environ if environ is None else environ
+    found = which("nvidia-smi")
+    if found:
+        return found
+    for base in (environ.get("SystemRoot"), environ.get("windir")):
+        if base:
+            path = os.path.join(base, "System32", "nvidia-smi.exe")
+            if exists(path):
+                return path
+    program_files = environ.get("ProgramW6432") or environ.get("ProgramFiles")
+    if program_files:  # older drivers installed it under NVSMI
+        path = os.path.join(program_files, "NVIDIA Corporation", "NVSMI", "nvidia-smi.exe")
+        if exists(path):
+            return path
+    return None
 
 
 # ----------------------------------------------------------------------------- live sampler
 class NativeSampler:
     def __init__(self):
         self.pdh = Pdh([C_PERF, C_FREQ, C_THERM, C_GPU, C_GMEM]) if IS_WIN else None
-        self.nvsmi = shutil.which("nvidia-smi") or (r"C:\Windows\System32\nvidia-smi.exe" if os.path.exists(r"C:\Windows\System32\nvidia-smi.exe") else None)
+        self.nvsmi = nvidia_smi_path()
         self._last_io = None
         self._last_net = None
         self._last_t = time.time()

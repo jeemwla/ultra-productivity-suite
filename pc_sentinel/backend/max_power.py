@@ -136,8 +136,8 @@ def choose_profile(info):
 
 
 def _run(args):
-    return subprocess.run(args, capture_output=True, text=True, timeout=20,
-                          creationflags=0x08000000 if os.name == "nt" else 0)  # CREATE_NO_WINDOW
+    from .console_text import run  # hidden window; OEM/UTF-8 aware, so non-English plan names read correctly
+    return run(args, timeout=20)
 
 
 def _state_path():

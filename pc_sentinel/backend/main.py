@@ -206,6 +206,10 @@ from . import psu_catalog  # noqa: E402  offline factual picker, no telemetry-lo
 psu_catalog.register(app)
 from . import max_power  # noqa: E402  optional Max Performance plan, applied only on request
 max_power.register(app)
+from . import psu_check  # noqa: E402  PSU sizing verdict from the detected CPU and graphics card
+psu_check.register(app)
+from . import hardware_info  # noqa: E402  Hardware page: graphics, memory, network adapters, firmware
+hardware_info.register(app)
 
 from . import system_tools  # noqa: E402  power plans, refresh rate, top apps, LibreHardwareMonitor setup
 system_tools.register(app)
@@ -287,7 +291,7 @@ async def serve_dashboard():
     return FileResponse(os.path.join(os.path.dirname(__file__), "..", "frontend", "index.html"), headers={"Cache-Control": "no-cache"})
 
 
-UI_SCRIPTS = {"configurations.js", "battery_view.js", "edit_layout.js", "sentinel_panels.js", "lighting.js", "fan_effects.js", "fan_curves.js", "fan_graphs.js", "fan_monitor.js", "resource_view.js"}
+UI_SCRIPTS = {"configurations.js", "battery_view.js", "edit_layout.js", "sentinel_panels.js", "hardware_panels.js", "fan_motion.js", "lighting.js", "fan_effects.js", "fan_curves.js", "fan_graphs.js", "fan_monitor.js", "resource_view.js"}
 
 
 @app.get("/ui/{name}", include_in_schema=False)

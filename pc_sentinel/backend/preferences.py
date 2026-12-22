@@ -6,7 +6,7 @@ import threading
 import time
 from pathlib import Path
 
-PAGES = ("overview", "performance", "cooling", "power", "storage", "network", "speed", "sensors", "system", "battery", "lighting")
+PAGES = ("overview", "performance", "cooling", "power", "hardware", "storage", "network", "speed", "sensors", "system", "battery", "lighting")
 LOCK = threading.RLock()
 
 
@@ -112,7 +112,7 @@ def save(changes, *, _test_path=None):
         finally:
             if temporary is not None:
                 temporary.unlink(missing_ok=True)
-    return {**value, "revision": str(revision), "storage_status": "ok"}
+    return {**value, "pages": dict(value["pages"]), "revision": str(revision), "storage_status": "ok"}
 
 
 def owner_tools():

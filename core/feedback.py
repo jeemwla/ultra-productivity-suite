@@ -74,7 +74,8 @@ def add_feedback_route(app, app_name: str, version: Optional[str] = None):
             raise HTTPException(503, "Feedback is turned off in this build.")
         kind = fb.kind if fb.kind in KINDS else "idea"
         body = {"type": "feedback", "reason": f"{app_name}:{kind}"[:40], "message": msg, "version": sent_version,
-                "os": f"Windows {platform.release()}", "id": anon_id()}
+                "os": f"Windows {platform.release()}", "id": anon_id(),
+                "edition": os.environ.get("ULTRASUITE_EDITION") or "Public"}  # shown in the Dev feedback inbox
         try:
             async with httpx.AsyncClient(timeout=10) as c:
                 r = await c.post(url, json=body)

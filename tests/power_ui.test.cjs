@@ -7,14 +7,16 @@ const path=require('node:path');
 const html=fs.readFileSync(path.join(__dirname,'../pc_sentinel/frontend/index.html'),'utf8');
 const source=html.slice(html.indexOf('const validWatts ='),html.indexOf('/* ---------- performance ---------- */'));
 function harness(power,device={type:'desktop'},options={}){
- const boxes={},events={};const box=id=>boxes[id]??=( {textContent:'',innerHTML:'',hidden:false,value:'',dataset:{},addEventListener(type,fn){(events[id]??={})[type]=fn;}} );
+ const boxes={},events={};const box=id=>boxes[id]??=( {textContent:'',innerHTML:'',hidden:false,value:'',dataset:{},addEventListener(type,fn){((events[id]??={})[type]??=[]).push(fn);}} );
  let pendingFrame=null,now=0;
- const ctx=vm.createContext({snap:{hardware:{power,device}},$:box,document:{activeElement:null},api:options.api,
+ // The PSU verdict check (GET /api/power/psu-check) answers here, so tests that count saves see only their own calls.
+ const api=(url,...rest)=>String(url).startsWith('/api/power/psu-check')?Promise.resolve({state:'not_applicable'}):options.api?options.api(url,...rest):Promise.reject(new Error('no api in this test'));
+ const ctx=vm.createContext({snap:{hardware:{power,device}},$:box,document:{activeElement:null,querySelectorAll:()=>[]},api,SentinelPanels:require('../pc_sentinel/frontend/sentinel_panels.js'),setTimeout,clearTimeout,
   performance:{now:()=>now},requestAnimationFrame:fn=>(pendingFrame=fn,1),auto:String,
   n0:v=>String(Math.round(v)),n1:v=>Number(v).toFixed(1),esc:v=>String(v).replaceAll('<','&lt;').replaceAll('"','&quot;'),tween:(e,v)=>e.textContent=v==null?'–':String(v),setSt:(id,l,t)=>{box(id).textContent=t;}});
  if(options.realTween)vm.runInContext(html.slice(html.indexOf('const TW ='),html.indexOf('function smooth(')),ctx);
  vm.runInContext(source,ctx);return {ctx,boxes,box,
-  edit(id,value){const el=box(id);el.value=value;events[id]?.input?.({target:el,currentTarget:el});},
+  edit(id,value){const el=box(id);el.value=value;(events[id]?.input||[]).forEach(fn=>fn({target:el,currentTarget:el}));},
   frame(at){now=at;const fn=pendingFrame;pendingFrame=null;fn?.(at);}};
 }
 function deferred(){let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});return{promise,resolve,reject};}

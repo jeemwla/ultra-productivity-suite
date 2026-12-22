@@ -92,8 +92,8 @@ def drives(max_age=60):
     data = []
     if os.name == "nt":
         try:
-            raw = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", PS], capture_output=True, text=True,
-                                 timeout=20, creationflags=NO_WINDOW).stdout.strip()
+            from .console_text import powershell
+            raw = powershell(PS, timeout=20).strip()
             parsed = json.loads(raw) if raw else []
             data = parsed if isinstance(parsed, list) else [parsed]
         except Exception:

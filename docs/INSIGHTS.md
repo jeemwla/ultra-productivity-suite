@@ -16,6 +16,7 @@ The collector (127.0.0.1:8300, Dev 18300) receives events. The owner exposes it 
 | `reason` | uninstall reason or `app:kind` for feedback | first 40 characters |
 | `message` | feedback text | first 1,000 characters, line breaks kept |
 | `id` | random per-PC identifier | first 64 characters |
+| `edition` | `Public` or `Dev` (feedback from versions after 2.2.33; older rows have none) | `Public` or `Dev`, else empty |
 
 Control characters are removed before storing. Bodies over 4 KB, non-object JSON and unknown types get a 4xx
 answer. Each identifier may send 30 events an hour and each sender address 120. The address is kept in memory for
@@ -36,7 +37,11 @@ The next row has a line chart of installs, uninstalls and feedback per hour (Day
 uninstall reasons. Hovering, touching or using the arrow keys on the chart shows the numbers for one point; screen
 readers hear the same text.
 
-Then the Feedback inbox, newest first, with a Remove button on each message (it asks before deleting), and the
+Then the Feedback inbox: every message sent from every app (feedback and uninstall-survey text), newest first.
+Each one shows the app, the kind (idea, bug, love or uninstall reason), the edition, the version, Windows and the
+time. Messages without a recorded edition are marked "(assumed)": Dev never sends feedback, so they came from
+Public. Filters narrow the list by app and kind, a search box matches the text, and Show more loads older messages.
+Each message has a Remove button (it asks before deleting). Next to the inbox is the
 GitHub card with downloads, stars, forks, traffic when a token allows it, and the newest three releases. Problems
 with GitHub (rate limit, rejected token, missing access to traffic) are explained under the card, and the last good
 numbers stay visible.

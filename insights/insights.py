@@ -39,6 +39,7 @@ os.makedirs(DATA, exist_ok=True)
 DB = os.path.join(DATA, "insights.db")
 REPO = os.environ.get("INSIGHTS_REPO", "jeemwla/ultra-productivity-suite")
 TYPES = {"install", "uninstall", "feedback", "heartbeat"}
+EDITIONS = {"Public", "Dev"}
 REFERRAL_SOURCES = {"friend", "search", "video", "reddit", "social", "github", "other"}
 APP_SLUG = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
 CHART_TYPES = ("install", "uninstall", "feedback")
@@ -66,6 +67,8 @@ def _ensure_schema(path):
             c.execute("""CREATE TABLE IF NOT EXISTS referrals(
                          minute INTEGER NOT NULL, app TEXT NOT NULL, source TEXT NOT NULL, n INTEGER NOT NULL,
                          PRIMARY KEY(minute, app, source)) WITHOUT ROWID""")
+            if "edition" not in {row[1] for row in c.execute("PRAGMA table_info(events)")}:
+                c.execute("ALTER TABLE events ADD COLUMN edition TEXT")  # which edition sent it (versions after 2.2.33)
             c.commit()
         finally:
             c.close()
@@ -86,6 +89,10 @@ def db():
         raise
     finally:
         c.close()
+
+
+def _has_edition(c) -> bool:
+    return "edition" in {row[1] for row in c.execute("PRAGMA table_info(events)")}
 
 
 # ----------------------------------------------------------------------------- public collector
@@ -166,7 +173,7 @@ async def read_capped(request: Request, cap: int = MAX_BODY) -> bytes:
 
 def _insert_event(row):
     with db() as c:
-        c.execute("INSERT INTO events(ts,type,version,os,reason,message,anon) VALUES(?,?,?,?,?,?,?)", row)
+        c.execute("INSERT INTO events(ts,type,version,os,reason,message,anon,edition) VALUES(?,?,?,?,?,?,?,?)", row)
 
 
 def _count_referral(app, source):
@@ -207,8 +214,10 @@ async def event(request: Request):
     # rate limit by anonymous id and by the sender's address (address is used in memory only, never stored)
     if _limited(anon) or _limited("addr:" + client_key(request), 120):
         raise HTTPException(429, "slow down")
+    edition = _clean(e.get("edition"), 10)
     row = (time.time(), kind, _clean(e.get("version"), 20), _clean(e.get("os"), 20),
-           _clean(e.get("reason"), 40), _clean(e.get("message"), 1000, multiline=True), anon)
+           _clean(e.get("reason"), 40), _clean(e.get("message"), 1000, multiline=True), anon,
+           edition if edition in EDITIONS else None)
     await run_in_threadpool(_insert_event, row)
     return {"ok": True}
 
@@ -453,6 +462,59 @@ def delete_events(body: dict):
         if ids:
             n += c.execute(f"DELETE FROM events WHERE id IN ({','.join('?' * len(ids))})", ids).rowcount
     return {"ok": True, "deleted": n}
+
+
+# ----------------------------------------------------------------------------- feedback inbox (owner dashboard)
+APP_NAMES = {"sentinel": "PC Sentinel", "alarm": "Code Red Alarm", "dock": "Ultra Dock", "hub": "Ultra Suite hub",
+             "insights": "Insights", "uninstall": "Uninstall survey"}
+KIND_NAMES = {"idea": "Idea", "bug": "Bug", "love": "Love", "uninstall": "Uninstall reason"}
+INBOX_SCAN = 5000  # newest messages considered; feedback volume is small
+
+
+def feedback_item(row, default_edition):
+    """Pure: one events row to an inbox item: which app sent it, when, its text and edition."""
+    i, ts, kind, reason, message, version, os_name, edition = row
+    if kind == "uninstall":
+        app, sort = "uninstall", "uninstall"
+        detail = reason or None
+    else:
+        app, _, sort = (reason or "").partition(":")
+        app = app.strip().lower() or "unknown"
+        sort = sort.strip().lower() if sort.strip().lower() in ("idea", "bug", "love") else "idea"
+        detail = None
+    return {"id": i, "ts": ts, "app": app, "app_name": APP_NAMES.get(app, app.title()), "kind": sort,
+            "kind_name": KIND_NAMES.get(sort, sort.title()), "message": message or "", "reason": detail,
+            "version": version or None, "os": os_name or None,
+            "edition": edition if edition in EDITIONS else default_edition,
+            "edition_inferred": edition not in EDITIONS}
+
+
+def feedback_inbox(app=None, kind=None, q=None, limit=100, offset=0) -> dict:
+    """Every message sent from every app (feedback and uninstall-survey text), newest first, filterable."""
+    # Dev refuses to send feedback, so a row without an edition (versions before the edition field) came from Public.
+    default_edition = "Public"
+    with db() as c:
+        edition_col = "edition" if _has_edition(c) else "NULL"
+        rows = c.execute(f"SELECT id,ts,type,reason,message,version,os,{edition_col} FROM events "
+                         "WHERE type IN ('feedback','uninstall') AND COALESCE(message,'')<>'' "
+                         "ORDER BY ts DESC, id DESC LIMIT ?", (INBOX_SCAN,)).fetchall()
+    items = [feedback_item(r, default_edition) for r in rows]
+    apps = {}
+    for it in items:
+        apps[it["app"]] = apps.get(it["app"], 0) + 1
+    needle = (q or "").strip().casefold()
+    shown = [it for it in items if (not app or it["app"] == app) and (not kind or it["kind"] == kind)
+             and (not needle or needle in it["message"].casefold() or needle in (it["reason"] or "").casefold())]
+    limit = max(1, min(500, int(limit)))
+    offset = max(0, int(offset))
+    return {"total": len(shown), "all": len(items),
+            "apps": [{"app": k, "name": APP_NAMES.get(k, k.title()), "count": v} for k, v in sorted(apps.items(), key=lambda kv: -kv[1])],
+            "items": shown[offset:offset + limit], "limit": limit, "offset": offset}
+
+
+@dashboard.get("/api/feedback")
+def get_feedback(app: str = "", kind: str = "", q: str = "", limit: int = 100, offset: int = 0):
+    return feedback_inbox(app[:40] or None, kind[:20] or None, q[:200] or None, limit, offset)
 
 
 try:
