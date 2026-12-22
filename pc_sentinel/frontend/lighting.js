@@ -170,7 +170,9 @@
         title.append(detail);button.append(icon(g.kind),title);button.onclick=()=>choose(g);return button;
       }));
       choose(groups.find(g=>g.id===active?.id)||groups[0]);$('controls').hidden=false;
-      $('status').textContent=data.error||`${connected} controllable${detected?' · '+detected+' detected only':''}`;
+      const others=Array.isArray(data.other_tools)?data.other_tools.filter(x=>typeof x==='string'):[];
+      const hold=others.length?` · ${others.join(' and ')} ${others.length===1?'is':'are'} controlling your lights. Close ${others.length===1?'it':'them'} to use Lighting here.`:'';
+      $('status').textContent=(data.error||`${connected} controllable${detected?' · '+detected+' detected only':''}`)+hold;
     }catch{ $('status').textContent='Unable to find lights. Select Refresh to try again.';$('help').open=true; }
     finally{lock(false);}
   }

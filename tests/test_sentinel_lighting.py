@@ -95,3 +95,27 @@ class TestLighting(unittest.TestCase):
                 read=asyncio.run(main.get_lighting());write=asyncio.run(main.set_lighting(payload))
                 self.assertEqual(read['devices'],[]);self.assertFalse(write['ok'])
                 self.assertNotIn('private detail',str((read,write)))
+
+    def test_other_lighting_tools_named_by_image_only(self):
+        self.assertEqual(rgb.other_tools(['SignalRgb.exe','signal.exe','SignalRgbService.exe',None,'OpenRGB.EXE']),
+                         ['OpenRGB','SignalRGB'])
+        self.assertEqual(rgb.other_tools(['chrome.exe']),[])
+        self.assertEqual(rgb.busy_message('fallback',[]),'fallback')
+        self.assertEqual(rgb.busy_message('fallback',['SignalRGB']),
+                         'SignalRGB is controlling your lights. Close it, then select Refresh.')
+        self.assertIn('OpenRGB and SignalRGB are controlling',rgb.busy_message('fallback',['OpenRGB','SignalRGB']))
+        with patch('psutil.process_iter',side_effect=RuntimeError('denied')):
+            self.assertEqual(rgb.other_tools(),[])
+
+    def test_api_names_tool_holding_controller(self):
+        from pc_sentinel.backend import main
+        payload=main.LightingPayload(device='native:test',zone=0,color='#123456')
+        frame=main.FanFrame(device='native:'+'a'*24,zone=0,pixels='123456')
+        with patch.object(rgb,'other_tools',return_value=['SignalRGB']), patch.object(rgb,'list_devices',return_value=[]), \
+             patch.object(rgb,'apply',side_effect=OSError(32,'sharing violation')), patch.object(rgb,'apply_frame',side_effect=OSError(32,'x')):
+            read=asyncio.run(main.get_lighting());write=asyncio.run(main.set_lighting(payload));fan=asyncio.run(main.set_fan_frame(frame))
+        self.assertEqual(read['other_tools'],['SignalRGB'])
+        for result in (write,fan):
+            self.assertFalse(result['ok']);self.assertTrue(result['error'].startswith('SignalRGB is controlling'))
+        with patch.object(rgb,'other_tools',return_value=[]), patch.object(rgb,'apply',side_effect=OSError()):
+            self.assertIn('busy or unavailable',asyncio.run(main.set_lighting(payload))['error'])

@@ -33,6 +33,37 @@ class LightingError(Exception):
     pass
 
 
+# Lighting tools that open the same controller exclusively. Matched by process
+# image name only; Sentinel reports them and never closes them.
+OTHER_TOOLS = {
+    'signalrgb.exe': 'SignalRGB',
+    'openrgb.exe': 'OpenRGB',
+    'icue.exe': 'Corsair iCUE',
+    'rgbfusion.exe': 'RGB Fusion',
+}
+
+
+def other_tools(names=None):
+    """Display names of running lighting tools that can hold the controller."""
+    if names is None:
+        try:
+            import psutil
+            names = [p.info.get('name') for p in psutil.process_iter(['name'])]
+        except Exception:
+            return []
+    running = {name.lower() for name in names if isinstance(name, str)}
+    return sorted({label for exe, label in OTHER_TOOLS.items() if exe in running})
+
+
+def busy_message(default, tools=None):
+    tools = other_tools() if tools is None else tools
+    if not tools:
+        return default
+    if len(tools) == 1:
+        return f'{tools[0]} is controlling your lights. Close it, then select Refresh.'
+    return f'{", ".join(tools[:-1])} and {tools[-1]} are controlling your lights. Close them, then select Refresh.'
+
+
 def board_matches():
     if os.name != "nt":
         return False
