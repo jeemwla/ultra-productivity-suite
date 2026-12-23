@@ -29,6 +29,15 @@ def run(browser):
     ev = page.evaluate
     ev('loadLighting()')
     page.wait_for_selector('#sl-card')
+    page.click('#sl-advanced')
+    assert page.is_visible('#sl-details') and page.is_hidden('#rgb-controls')
+    assert page.locator('#sl-devices li').count() == 3
+    assert '2 RGB sticks' in page.inner_text('#sl-devices')
+    assert page.inner_text('#sl-output') == '#FFFFFF · 100%'
+    for width in [960, 640, 380, 320, 960]:
+        page.set_viewport_size({'width':width,'height':800})
+        assert ev('document.documentElement.scrollWidth') <= width, width
+    assert abs(page.locator('#sl-edit').bounding_box()['x'] - page.locator('#sl-devices').bounding_box()['x']) < 1
     assert ev('!sent.length && !calls.length')
     wheel = page.locator('#sl-wheel').bounding_box()
     x = wheel['x'] + wheel['width']/2
@@ -43,6 +52,15 @@ def run(browser):
     ev('''() => {const slider=document.querySelector('#sl-bright');
           slider.value=50;slider.dispatchEvent(new Event('input'))}''')
     assert ev('sent.at(-1).startsWith("#80")')
+    assert '50%' in page.inner_text('#sl-output')
+    page.wait_for_function('inflight===0')
+    previous = ev('sent.at(-1)')
+    page.click('#sl-power')
+    page.wait_for_function('inflight===0')
+    assert ev('sent.at(-1)==="#000000"')
+    page.click('#sl-power')
+    page.wait_for_function('inflight===0')
+    assert ev('sent.at(-1)') == previous and page.input_value('#sl-bright') == '50'
     page.click('#sl-white')
     page.wait_for_function('inflight===0')
     assert ev('sent.at(-1)==="#ffffff"') and page.input_value('#sl-bright') == '100'
@@ -52,6 +70,8 @@ def run(browser):
     assert 'Not confirmed' in page.inner_text('#sl-status')
     page.click('#rgb-refresh')
     page.wait_for_selector('#sl-card')
+    page.wait_for_function("document.querySelector('#sl-status').textContent.includes('#FFFFFF')")
+    assert page.is_visible('#sl-details') and page.inner_text('#sl-output') == '#FFFFFF · 100%'
     assert page.is_hidden('#rgb-controls')
     ev('tools=[];loadLighting()')
     assert page.is_hidden('#sl-card') and page.is_visible('#rgb-controls')
