@@ -7,7 +7,7 @@
   const hex = values => '#' + values.map(v => Math.round(v).toString(16).padStart(2,'0')).join('');
   const channels = color => color.slice(1).match(/../g).map(v => parseInt(v,16));
   const outputColor = () => hex(channels(color).map(v => v*level/100));
-  const presets = {Red:'#ff3939', Orange:'#ff8a24', Gold:'#ffd43b', Green:'#38d996', Teal:'#00c4be', Blue:'#328bff', Violet:'#7565ff', Pink:'#ff65bd'};
+  const presets = {Red:'#ff3939', Orange:'#ff8a24', Gold:'#ffd43b', Green:'#38d996', Teal:'#00c4be', Blue:'#328bff', Violet:'#7565ff', Pink:'#ff65bd', White:'#ffffff'};
   let color = '#ffffff', level = 100, pending = null, sending = null, generation = 0;
   let lastOn = {color,level};
 
@@ -29,7 +29,7 @@
         const text = await response.text();
         if (!response.ok || text !== 'ok') throw new Error(text.slice(0,100));
         if (pending === sending) pending = null;
-        if (!pending) status(`SignalRGB confirmed ${sending.toUpperCase()}`);
+        if (!pending) status('Synced with SignalRGB');
       } catch (e) {
         if (!pending) status(`Not confirmed. ${e.message || 'Check SignalRGB and select Refresh.'}`, true);
       } finally { sending = null; }
@@ -52,7 +52,9 @@
     const off = output==='#000000';
     if (!off) lastOn={color,level};
     $('sl-output').textContent = off ? 'Off · #000000' : `${output.toUpperCase()} · ${level}%`;
-    $('sl-power').textContent = off ? 'Turn on linked lights' : 'Turn off linked lights';
+    $('sl-power-label').textContent = off ? 'Turn on' : 'Turn off';
+    $('sl-power').classList.toggle('primary',off);
+    $('sl-power').setAttribute('aria-label',off ? 'Turn on linked lights' : 'Turn off linked lights');
     for (const button of $('sl-colors').children) {
       button.setAttribute('aria-pressed',String(button.dataset.color===color.toLowerCase()));
     }
@@ -81,59 +83,66 @@
     const box = document.createElement('section');
     box.id = 'sl-card';
     box.innerHTML = `<style>
-      #sl-card{margin:0 0 16px;padding:clamp(12px,2.2vw,28px);border:1px solid var(--line);border-radius:16px;background:var(--surface)}
-      #sl-card h2{font-size:18px;margin:0 0 5px}#sl-card p{color:var(--ink-2);margin:4px 0 12px}
-      #sl-card{container-type:inline-size}
-      #sl-main,#sl-details:not([hidden]){display:grid;grid-template-columns:minmax(180px,248px) minmax(0,1fr);gap:clamp(20px,5cqw,56px);align-items:center}
-      #sl-main{margin:24px 0}
-      #sl-wheel{position:relative;touch-action:none;cursor:crosshair;flex:none;width:min(100%,248px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle closest-side,white,transparent),conic-gradient(red,yellow,lime,cyan,blue,magenta,red)}
+      #sl-card{container-type:inline-size;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:clamp(16px,3vw,32px);margin-bottom:16px}
+      #p-lighting:has(#sl-card:not([hidden])) #rgb-status{font-weight:600;color:var(--ink);font-size:17px}
+      #sl-card button:focus-visible,#sl-wheel:focus-visible{outline:3px solid var(--accent);outline-offset:4px}
+      #sl-main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;max-width:1024px;margin:0 auto 28px}
+      #sl-wheel{position:relative;touch-action:none;cursor:crosshair;justify-self:center;width:clamp(220px,28cqw,288px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle closest-side,white,transparent),conic-gradient(red,yellow,lime,cyan,blue,magenta,red);box-shadow:0 0 0 7px var(--surface),0 0 0 8px var(--line)}
       #sl-marker{position:absolute;width:16px;height:16px;transform:translate(-50%,-50%);border:3px solid white;border-radius:50%;box-shadow:0 0 0 2px #1119;pointer-events:none}
-      #sl-edit{min-width:0;display:grid;gap:16px}
-      #sl-edit .rgb-line{justify-content:flex-start;gap:10px}#sl-sample{width:36px;height:36px;border-radius:9px;border:1px solid var(--line-strong)}
-      #sl-hex{width:102px;padding:8px;border:1px solid var(--line-strong);border-radius:8px;color:inherit;background:var(--surface-2);font:15px monospace}
-      #sl-bright{width:100%;accent-color:var(--accent);margin-top:10px}#sl-percent{float:right}
-      #sl-colors button{width:30px;height:30px;border-radius:50%;border:1px solid var(--line-strong);padding:0;cursor:pointer}
-      #sl-colors button[aria-pressed=true]{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--accent)}
-      #sl-colors button:hover{outline:2px solid var(--accent);outline-offset:2px}#sl-status{font-size:13px;color:var(--ink-2);min-height:20px}
-      #sl-advanced{display:flex;align-items:center;justify-content:space-between;width:100%;padding:16px 0 0;border:0;border-top:1px solid var(--line);color:var(--ink);background:none;cursor:pointer;font:inherit;font-weight:600;text-align:left}
-      #sl-advanced::after{content:'';width:8px;height:8px;margin-right:4px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
-      #sl-advanced[aria-expanded=true]::after{transform:rotate(225deg)}
-      #sl-details:not([hidden]){align-items:start;margin-top:16px}
-      #sl-details p,#sl-devices span{font-size:13px;color:var(--ink-2);overflow-wrap:anywhere}
-      #sl-output{display:flex;align-items:center;gap:10px;margin:8px 0;font-weight:600;font-variant-numeric:tabular-nums}
-      #sl-output::before{content:'';width:20px;height:20px;background:var(--linked-color);border-radius:6px;border:1px solid var(--line-strong)}
-      #sl-devices{padding:0;margin:0;list-style:none;min-width:0}
-      #sl-devices li{display:grid;grid-template-columns:24px minmax(0,1fr) minmax(0,1.6fr);align-items:center;gap:12px;padding:11px 0;overflow-wrap:anywhere}
-      #sl-devices li+li{border-top:1px solid var(--line)}#sl-devices svg{width:22px;height:22px;color:var(--accent)}#sl-devices span{text-align:right}
-      @container (max-width:620px){#sl-main,#sl-details:not([hidden]){grid-template-columns:minmax(0,1fr);gap:16px}#sl-wheel{justify-self:center;width:min(100%,190px)}#sl-edit{gap:12px}}
-      @container (max-width:400px){#sl-devices li{grid-template-columns:24px minmax(0,1fr);gap:3px 10px}#sl-devices span{grid-column:2;text-align:left}#sl-devices svg{grid-row:1/3}}
+      #sl-edit{display:grid;gap:22px;min-width:0;width:min(100%,440px);justify-self:center}
+      #sl-card .sl-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+      #sl-hex-group{display:flex;align-items:center;min-width:0;gap:10px;padding:0 12px;height:42px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface-2)}
+      #sl-hex-group:focus-within{outline:2px solid var(--accent)}
+      #sl-sample{width:22px;height:22px;flex:none;border-radius:6px;border:1px solid var(--line-strong)}
+      #sl-card #sl-hex{width:8ch;min-width:0;border:0;padding:0;background:transparent;font:600 15px Consolas,monospace;color:inherit;outline:none}
+      #sl-card #sl-power{height:42px;min-width:112px;flex:none;gap:8px}
+      #sl-power svg{width:17px;height:17px;color:var(--accent)}#sl-power.primary svg{color:inherit}
+      #sl-colors{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 3px}
+      #sl-colors button{width:clamp(22px,4cqw,34px);aspect-ratio:1;min-width:0;border-radius:50%;border:1px solid var(--line-strong);padding:0;cursor:pointer}
+      #sl-colors button[aria-pressed=true]{box-shadow:0 0 0 3px var(--surface),0 0 0 5px var(--accent)}
+      #sl-colors button:hover{outline:2px solid var(--ink-2);outline-offset:2px}
+      #sl-bright{display:block;width:100%;accent-color:var(--accent);margin:10px 0 0;cursor:pointer}
+      #sl-percent{font-weight:600;font-variant-numeric:tabular-nums}
+      #sl-status{font-size:13px;color:var(--ink-2);overflow-wrap:anywhere;min-height:18px}
+      #sl-advanced{display:flex;align-items:center;gap:10px;width:100%;padding:20px 0 0;border:0;border-top:1px solid var(--line);color:var(--ink);background:none;cursor:pointer;font:inherit;font-weight:600;text-align:left}
+      #sl-advanced::after{content:'';width:8px;height:8px;margin:0 5px 4px 6px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
+      #sl-advanced[aria-expanded=true]::after{transform:rotate(225deg);margin-bottom:-4px}
+      #sl-output{display:flex;align-items:center;gap:8px;margin-left:auto;font-size:13px;font-weight:400;font-variant-numeric:tabular-nums;color:var(--ink-2)}
+      #sl-output::before{content:'';width:14px;height:14px;background:var(--linked-color);border-radius:50%;border:1px solid var(--line-strong)}
+      #sl-devices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px;list-style:none;padding:0;margin:18px 0 12px}
+      #sl-devices li{display:grid;grid-template-columns:24px minmax(0,1fr);align-items:center;gap:4px 12px;padding:16px;border-radius:11px;background:var(--surface-2);overflow-wrap:anywhere}
+      #sl-devices svg{width:24px;height:24px;grid-row:1/3;color:var(--accent)}
+      #sl-devices span,#sl-details p{font-size:13px;color:var(--ink-2)}#sl-details p{margin:0;line-height:1.5}
+      @container (max-width:660px){#sl-main{grid-template-columns:minmax(0,1fr);gap:28px;margin:10px 0 22px}#sl-wheel{width:min(100%,200px)}#sl-edit{gap:18px}#sl-devices{grid-template-columns:1fr}}
+      @container (max-width:355px){#sl-card #sl-power{min-width:0;padding:0 10px}#sl-power svg,#sl-output::before{display:none}#sl-hex-group{gap:6px;padding:0 7px}#sl-output{font-size:12px}#sl-advanced{gap:6px}}
+      @container (max-width:260px){#sl-edit .sl-row:first-child{flex-wrap:wrap}#sl-advanced{flex-wrap:wrap}#sl-output{order:3;width:100%}#sl-advanced::after{margin-left:auto}}
     </style>
-    <h2>All linked lights</h2><p>SignalRGB applies one color to the whole setup, including linked memory.</p>
     <div id="sl-main">
       <div id="sl-wheel" tabindex="0" role="slider" aria-label="Color wheel" aria-description="Arrow keys adjust color"><span id="sl-marker"></span></div>
       <div id="sl-edit">
-        <div class="rgb-line"><span id="sl-sample"></span><input id="sl-hex" aria-label="Hex color" maxlength="7" spellcheck="false"><button class="btn primary" id="sl-white">Pure white</button></div>
-        <div id="sl-colors" class="rgb-line"></div>
-        <label>Brightness <output id="sl-percent" for="sl-bright"></output><input id="sl-bright" type="range" min="1" max="100" aria-label="Linked brightness"></label>
+        <div class="sl-row">
+          <label id="sl-hex-group"><span id="sl-sample"></span><input id="sl-hex" aria-label="Hex color" maxlength="7" spellcheck="false"></label>
+          <button class="btn" id="sl-power"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 2v10 M6 5a9 9 0 1 0 12 0"/></svg><span id="sl-power-label"></span></button>
+        </div>
+        <div id="sl-colors" role="group" aria-label="Color presets"></div>
+        <label><span class="sl-row">Brightness <output id="sl-percent" for="sl-bright"></output></span><input id="sl-bright" type="range" min="1" max="100" aria-label="Linked brightness"></label>
         <div id="sl-status" role="status"></div>
       </div>
     </div>
-    <button id="sl-advanced" aria-expanded="false" aria-controls="sl-details">Device controls</button>
+    <button id="sl-advanced" aria-expanded="false" aria-controls="sl-details">Device controls<span id="sl-output"></span></button>
     <div id="sl-details" hidden>
-      <div><strong>Linked color</strong><output id="sl-output"></output>
-        <button class="btn" id="sl-power">Turn off linked lights</button>
-        <p>Use the wheel above for all lights linked in SignalRGB. For separate device controls, close SignalRGB and select Refresh.</p></div>
-      <div><strong>Detected by Sentinel</strong><ul id="sl-devices"></ul><p id="sl-none" hidden>No devices detected directly.</p>
-        <p>SignalRGB determines which devices follow the linked color.</p></div>
+      <ul id="sl-devices" aria-label="Devices detected by Sentinel"></ul><p id="sl-none" hidden>No devices detected by Sentinel.</p>
+      <p>SignalRGB controls linked devices together. For individual controls, close SignalRGB and select Refresh.</p>
     </div>`;
     $('rgb-quick').before(box);
     for (const [name, value] of Object.entries(presets)) {
       const button = document.createElement('button');
-      button.title = name;
+      if (name==='White') button.id='sl-white';
+      button.title = name==='White' ? 'White at 100% brightness' : name;
       button.dataset.color = value;
       button.setAttribute('aria-label',name);
       button.style.background = value;
-      button.onclick = () => { color=value; render(); };
+      button.onclick = () => { color=value; if (name==='White') level=100; render(); };
       $('sl-colors').append(button);
     }
     const wheel = $('sl-wheel');
@@ -163,7 +172,6 @@
       point(parseFloat(marker.left)/50-1+dir[0]*.05,parseFloat(marker.top)/50-1+dir[1]*.05);
     };
     $('sl-bright').oninput = e => { level=Number(e.target.value); render(); };
-    $('sl-white').onclick = () => { color='#ffffff'; level=100; render(); };
     $('sl-power').onclick = () => {
       if (outputColor()==='#000000') ({color,level}=lastOn);
       else color='#000000';
@@ -193,8 +201,8 @@
     $('sl-card').hidden=false;
     $('rgb-quick').hidden=$('rgb-controls').hidden=true;
     deviceList();
-    if ($('p-lighting').classList.contains('active')) $('pg-sub').textContent='Drag the wheel or brightness slider to change linked lights live.';
-    $('rgb-status').textContent='SignalRGB connected · Close it before using direct device controls.';
+    if ($('p-lighting').classList.contains('active')) $('pg-sub').textContent='Changes apply live to all lights linked in SignalRGB.';
+    $('rgb-status').textContent='Linked lights';
     await readCurrent();
   }
   async function readCurrent() {
@@ -209,7 +217,7 @@
       if (!response.ok) throw Error();
       if (!valid(current)) { status('Choose a color to replace the current effect.'); return; }
       if (current.toLowerCase()!==outputColor()) { color=current; level=100; }
-      render(false); status(`SignalRGB · ${current.toUpperCase()}`);
+      render(false); status('Synced with SignalRGB');
     } catch { if (generation===version) status('Cannot read SignalRGB. Select Refresh.',true); }
   }
   function start() {
