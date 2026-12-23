@@ -111,14 +111,18 @@ pub fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wr
                 .header("Cache-Control", "no-store")
                 .header("Content-Type", "text/plain; charset=utf-8");
             if !allowed(ctx.webview_label(), &req, &origin) {
-                responder.respond(response.status(403).body("Forbidden").unwrap());
+                responder.respond(response.status(403).body("Forbidden".as_bytes()).unwrap());
             } else if req.method() == "GET" {
-                responder.respond(response.body(solid().unwrap_or_default()).unwrap());
+                responder.respond(
+                    response
+                        .body(solid().unwrap_or_default().into_bytes())
+                        .unwrap(),
+                );
             } else {
                 tauri::async_runtime::spawn_blocking(move || {
                     let (status, text) =
                         set_color(std::str::from_utf8(req.body()).unwrap_or_default());
-                    responder.respond(response.status(status).body(text).unwrap());
+                    responder.respond(response.status(status).body(text.as_bytes()).unwrap());
                 });
             }
         },
