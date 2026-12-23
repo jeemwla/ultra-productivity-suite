@@ -267,6 +267,8 @@ async def set_fan_frame(payload: FanFrame):
 
 @app.get("/api/lighting")
 async def get_lighting():
+    if os.environ.get("SENTINEL_PREVIEW"):
+        return {"devices": [], "preview": True, "other_tools": []}
     tools = await asyncio.to_thread(lighting.other_tools)
     try:
         return {"devices": await asyncio.to_thread(lighting.list_devices), "sync_rings": True,
@@ -278,6 +280,8 @@ async def get_lighting():
 
 @app.post("/api/lighting")
 async def set_lighting(payload: LightingPayload):
+    if os.environ.get("SENTINEL_PREVIEW"):
+        return {"ok": False, "error": "Preview does not write to hardware."}
     if not payload.device or len(payload.device) > 256 or payload.zone < -1:
         return {"ok": False, "error": "Invalid device or zone"}
     if len(payload.color) != 7 or payload.color[0] != "#" or any(c not in "0123456789abcdefABCDEF" for c in payload.color[1:]):

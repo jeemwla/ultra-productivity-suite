@@ -107,6 +107,16 @@ class TestLighting(unittest.TestCase):
         with patch('psutil.process_iter',side_effect=RuntimeError('denied')):
             self.assertEqual(rgb.other_tools(),[])
 
+    def test_preview_never_offers_or_writes_physical_lights(self):
+        from pc_sentinel.backend import main
+        payload = main.LightingPayload(device='native:test', zone=-1, color='#ffffff')
+        with patch.dict(main.os.environ, SENTINEL_PREVIEW='1'), patch.object(rgb, 'list_devices') as scan, \
+             patch.object(rgb, 'apply') as write:
+            self.assertTrue(asyncio.run(main.get_lighting())['preview'])
+            self.assertFalse(asyncio.run(main.set_lighting(payload))['ok'])
+            scan.assert_not_called()
+            write.assert_not_called()
+
     def test_api_names_tool_holding_controller(self):
         from pc_sentinel.backend import main
         payload=main.LightingPayload(device='native:test',zone=0,color='#123456')

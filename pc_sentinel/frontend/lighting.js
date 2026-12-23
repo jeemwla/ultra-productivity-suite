@@ -16,7 +16,54 @@
   }
   let groups=[], active, busy=false, off=false, selected='#00c4be',syncRings=false;
   const buttons=[];
-  function lock(flag){busy=$('controls').disabled=$('refresh').disabled=flag;}
+  function lock(flag){
+    busy=$('controls').disabled=$('refresh').disabled=flag;
+    for(const id of ['solid','route','apply','white'])$(id).disabled=flag;
+  }
+  const writable=()=>groups.filter(g=>!g.preview&&g.kind!=='memory'&&g.items[0].device.controllable!==false);
+  function routeNote(){
+    $('summary').textContent=$('route').value==='signal'
+      ?'Opens SignalRGB on this computer. Includes linked memory and replaces the active effect.'
+      :'One static update to '+writable().map(g=>g.name).join(', ')+'. Detected-only lights are skipped.';
+  }
+  async function applySolid(color){
+    if(busy||$('quick').hidden||!/^#[0-9a-f]{6}$/i.test(color))return;
+    const signal=$('route').value==='signal';
+    const devices=writable();
+    if(!signal&&(!devices.length||!confirm(`Apply ${color.toUpperCase()} to ${devices.map(g=>g.name).join(', ')}? Close other RGB apps first.`)))return;
+    lock(true);$('solid').value=color;$('summary').textContent='Applying…';
+    try{
+      await window.fanStudio.stop();
+      if(signal){
+        // Hand off once to the registered app, never write to its controllers in parallel.
+        const link=document.createElement('a');
+        link.href=`signalrgb://effect/apply/Solid%20Color?color=${encodeURIComponent(color)}&breathe=false&speed=0&-silentlaunch-`;
+        link.click();
+        $('summary').textContent=`Requested ${color.toUpperCase()} via SignalRGB. Allow the app to open if prompted.`;
+        return;
+      }
+      const failed=[];
+      for(const group of devices){
+        const device=group.items[0].device.id;
+        try{
+          const result=await api('/api/lighting',{method:'POST',body:JSON.stringify({device,zone:-1,color})});
+          if(!result?.ok){failed.push(group.name);continue;}
+          for(const row of group.items)row.zone.color=color;
+          if(group.kind==='fans')window.fanStudio.setSolid(color);
+          if(group===active)showSelection();
+        }catch{failed.push(group.name);}
+      }
+      $('summary').textContent=`Sent ${color.toUpperCase()} to ${devices.length-failed.length} of ${devices.length} groups.`+
+        (failed.length?` Failed: ${failed.join(', ')}. If SignalRGB is running, select it above.`:'');
+    }finally{lock(false);}
+  }
+  $('route').onchange=()=>{
+    // Older services do not report running RGB apps. Keep the user's choice on those builds.
+    try{localStorage.setItem('sentinel.solidRoute',$('route').value);}catch{}
+    routeNote();
+  };
+  $('white').onclick=()=>applySolid('#ffffff');
+  $('apply').onclick=()=>applySolid($('solid').value);
   function targets(){return active.items.filter((_,i)=>$('zone').value==='all'||String(i)===$('zone').value);}
   function groupDevices(devices){
     const map=new Map();
@@ -154,7 +201,7 @@
     $('zone').replaceChildren(...options);showSelection();
   }
   async function load(){
-    if(busy)return;lock(true);$('controls').hidden=true;$('status').textContent='Looking for lights…';
+    if(busy)return;lock(true);$('controls').hidden=$('quick').hidden=true;$('status').textContent='Looking for lights…';
     try{
       await window.fanStudio.stop();
       const data=await api('/api/lighting').catch(()=>({error:'Controller unavailable. Try Refresh.'}));
@@ -171,7 +218,16 @@
       }));
       choose(groups.find(g=>g.id===active?.id)||groups[0]);$('controls').hidden=false;
       const others=Array.isArray(data.other_tools)?data.other_tools.filter(x=>typeof x==='string'):[];
-      const hold=others.length?` · ${others.join(' and ')} ${others.length===1?'is':'are'} controlling your lights. Close ${others.length===1?'it':'them'} to use Lighting here.`:'';
+      let signal=others.includes('SignalRGB');
+      if(!Array.isArray(data.other_tools)){
+        try{signal=localStorage.getItem('sentinel.solidRoute')==='signal';}catch{}
+      }
+      const direct=writable().length>0;
+      $('quick').hidden=!!data.preview||(!direct&&!signal);
+      $('route').options[0].disabled=!direct;
+      $('route').value=signal||!direct?'signal':'direct';
+      routeNote();
+      const hold=others.length?` · ${others.join(' and ')} running. Close other RGB apps before using direct controls.`:'';
       $('status').textContent=(data.error||`${connected} controllable${detected?' · '+detected+' detected only':''}`)+hold;
     }catch{ $('status').textContent='Unable to find lights. Select Refresh to try again.';$('help').open=true; }
     finally{lock(false);}

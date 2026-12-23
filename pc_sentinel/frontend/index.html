@@ -609,6 +609,18 @@ button,select,input,textarea{font-family:inherit}
 
       <section class="page" id="p-lighting">
         <div id="rgb-bar"><span id="rgb-status" role="status">Looking for lights...</span><button class="btn" id="rgb-refresh">Refresh</button></div>
+        <div id="rgb-quick" hidden style="margin-bottom:18px">
+          <div class="rgb-line" style="justify-content:flex-start">
+            <label>Solid color <input id="rgb-solid" type="color" value="#ffffff"></label>
+            <select id="rgb-route" aria-label="Lighting controller">
+              <option value="direct">Sentinel · writable lights</option>
+              <option value="signal">SignalRGB · all linked lights</option>
+            </select>
+            <button type="button" class="btn" id="rgb-apply">Apply color</button>
+            <button type="button" class="btn" id="rgb-white">Pure white</button>
+          </div>
+          <small id="rgb-summary" role="status"></small>
+        </div>
         <fieldset id="rgb-controls" hidden>
           <section><h2>Lights</h2><div id="rgb-targets" aria-label="Choose lights"></div></section>
           <section id="rgb-editor">

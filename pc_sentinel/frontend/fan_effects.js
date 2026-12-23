@@ -185,7 +185,9 @@
   $('send').onclick=()=>start(true);$('stop').onclick=()=>stop('Stopped');
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
   window.addEventListener('pagehide',()=>stop());
-  window.fanStudio={stop,solid:()=>'#'+frame(1,0,{...settings,mode:'Solid'})[0],select(target,solid){
+  window.fanStudio={stop,solid:()=>'#'+frame(1,0,{...settings,mode:'Solid'})[0],setSolid(color){
+    stop();$('mode').value='Solid';$('first').value=color;$('light').value='100';update();
+  },select(target,solid){
     stop();output=target;applySolid=solid;
     $('scope').textContent=target?.name||'Preview only';
     $('note').textContent=target?.note||'Preview first. Starting an effect changes only lighting. Stop holds the last frame.';
