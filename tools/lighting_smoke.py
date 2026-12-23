@@ -15,11 +15,12 @@ window.devices=[{id:'native:'+'2'.repeat(24),name:'Gigabyte B850M EAGLE WIFI6E I
   {id:'dimm:1',name:'Corsair Vengeance RGB',model:'CMH32GX5M2E6000C36',type:1,controllable:false,zones:[{name:'Memory 1'}]},
   {id:'dimm:2',name:'Corsair Dominator RGB',model:'CMT32GX5M2X7200C34',type:1,controllable:false,zones:[{name:'Memory 2'}]},
   {id:'led',name:'LED strip',type:0,zones:[{id:0,name:'LED_C',count:1,min:1,max:1}]}];
-window.sync=true;
+window.sync=true;window.tools=[];window.links=[];
+HTMLAnchorElement.prototype.click=function(){links.push(this.href)};
 window.api=async(path,opts)=>{
- if(!opts)return {devices,sync_rings:sync};
+ if(!opts)return {devices,sync_rings:sync,other_tools:tools};
  calls.push({path,body:JSON.parse(opts.body),at:performance.now()});peak=Math.max(peak,++busy);
- await new Promise(resolve=>setTimeout(resolve,130));busy--;return {ok:true};
+ await new Promise(resolve=>setTimeout(resolve,130));busy--;return {ok:JSON.parse(opts.body).device!==window.fail};
 };
 const draw=CanvasRenderingContext2D.prototype.drawImage;
 CanvasRenderingContext2D.prototype.drawImage=function(...args){if(this.canvas.id==='fx-canvas')frames++;return draw.apply(this,args);};
@@ -55,6 +56,7 @@ def run(browser):
     page.select_option('#fx-mode', 'Aurora')
     page.click('#fx-reverse')
     page.click('#fx-send')  # Browser dismisses confirmation by default.
+    page.click('#rgb-white')
     assert not ev('calls.length')
     page.on('dialog', lambda dialog: dialog.accept())
     page.click('#fx-send')
@@ -82,9 +84,30 @@ def run(browser):
     page.click('#fx-send')
     page.wait_for_function('busy===0')
     assert ev("calls.at(-1).path==='/api/lighting' && calls.at(-1).body.color==='#159687'")
+    ev('calls=[]')
+    page.click('#rgb-white')
+    page.wait_for_function('calls.length===2 && busy===0')
+    assert ev("calls.every(c=>c.path==='/api/lighting' && c.body.color==='#ffffff' && c.body.zone===-1)")
+    assert ev("calls[0].body.device.startsWith('native:') && calls[1].body.device==='led' && peak===1")
+    assert ev("fanStudio.solid()==='#ffffff' && document.querySelector('#fx-light').value==='100'")
+    ev("frames=0;fail='led'")
+    page.wait_for_timeout(310)
+    assert ev('frames===0 && calls.length===2'), 'Static output must stay idle'
+    page.fill('#rgb-solid', '#223344')
+    page.click('#rgb-apply')
+    page.wait_for_function('calls.length===4 && busy===0')
+    assert ev("calls.at(-1).body.color==='#223344'")
+    assert '1 of 2' in page.inner_text('#rgb-summary')
+    ev("tools=['SignalRGB'];loadLighting()")
+    assert page.input_value('#rgb-route') == 'signal'
+    page.click('#rgb-white')
+    assert ev("links.length===1 && links[0]==='signalrgb://effect/apply/Solid%20Color?color=%23ffffff&breathe=false&speed=0&-silentlaunch-'")
+    assert ev('calls.length===4'), 'SignalRGB handoff must not compete for the board'
+    ev('tools=[]')
     ev('sync=false;loadLighting()')
     assert page.is_disabled('#fx-send'), 'Mixed lengths need ring support'
     ev('devices=[];loadLighting()')
+    assert not page.is_visible('#rgb-quick')
     assert page.is_disabled('#fx-send') and page.is_visible('#fan-studio')
     assert not errors, errors
     print('Responsive layout, synchronized frames, confirmation, switching, slow writes and preview-only checks passed.')
