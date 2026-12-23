@@ -23,6 +23,8 @@ mod switcher_barrier;
 mod icon_geometry;
 mod taskbar_geometry;
 mod launch;
+#[cfg(windows)]
+mod sentinel_lighting;
 mod edition;
 mod dock_lease;
 mod native_groups;
@@ -2326,6 +2328,10 @@ fn open_view_worker(app: &AppHandle, view: launch::View) {
                 && payload.url().host_str() == Some("127.0.0.1") && payload.url().port() == Some(view.port);
             LAUNCHES.set_loaded(view, loaded);
         });
+    #[cfg(windows)]
+    let builder = if name == "sentinel" {
+        builder.initialization_script(sentinel_lighting::script(view.port))
+    } else { builder };
     match builder.build() {
       Ok(win) => {
         let w2 = win.clone();
@@ -3331,6 +3337,10 @@ fn main() {
             Ok(())
         });
     // Each app exposes only its own commands: Code Red Alarm and PC Sentinel get no Dock or hub commands, and the
+    #[cfg(windows)]
+    let builder = if matches!(APP, App::Suite | App::Sentinel) {
+        sentinel_lighting::register(builder)
+    } else { builder };
     // Dock gets no hub launcher for other apps or editions.
     let builder = match APP {
         App::Suite => builder.on_menu_event(handle_dock_menu)
